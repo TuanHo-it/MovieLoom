@@ -16,7 +16,7 @@ export default function Navbar({ onOpenAiChat }) {
   return (
     <header className="sticky top-0 z-50 w-full bg-[#0B0F17]/90 border-b border-slate-800/80 backdrop-blur-xl font-sans">
       <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 h-16 flex items-center justify-between gap-4">
-        
+
         {/* Logo Neo-Cinema Gradient */}
         <div className="flex items-center gap-8 shrink-0">
           <Link to="/" className="flex items-center gap-2.5 group cursor-pointer">
@@ -66,11 +66,26 @@ export default function Navbar({ onOpenAiChat }) {
         <div className="flex items-center gap-3 shrink-0">
           <button
             onClick={onOpenAiChat}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500/20 to-blue-500/20 hover:from-cyan-500/30 hover:to-blue-500/30 border border-cyan-500/40 text-xs font-bold text-cyan-300 transition shadow-sm cursor-pointer"
+            disabled={!onOpenAiChat}
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500/20 to-blue-500/20 hover:from-cyan-500/30 hover:to-blue-500/30 border border-cyan-500/40 text-xs font-bold text-cyan-300 transition shadow-sm cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
             <Sparkles size={14} className="text-cyan-400 animate-pulse" />
             <span className="hidden md:inline">Trợ lý AI</span>
           </button>
+
+          <Link
+            to="/login"
+            className="hidden sm:inline-flex items-center px-3 py-1.5 rounded-xl border border-white/20 text-xs font-bold text-slate-100 hover:border-cyan-400/60 hover:text-cyan-300 transition"
+          >
+            Đăng nhập
+          </Link>
+
+          <Link
+            to="/register"
+            className="hidden sm:inline-flex items-center px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#ffb800] to-[#ffc72c] text-xs font-black text-[#09090A] hover:brightness-105 transition shadow-[0_6px_18px_rgba(255,184,0,0.28)]"
+          >
+            Đăng ký
+          </Link>
 
           <button className="p-2 text-slate-300 hover:text-white hover:bg-slate-800/50 rounded-lg transition relative">
             <Bell size={18} />
@@ -78,8 +93,9 @@ export default function Navbar({ onOpenAiChat }) {
           </button>
 
           <Link
-            to="/profile"
+            to="/login"
             className="w-8 h-8 rounded-full bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center text-white font-bold text-xs hover:scale-105 transition cursor-pointer shadow-md shadow-cyan-500/20"
+            title="Đăng nhập hoặc đăng ký"
           >
             <User className="w-4 h-4" />
           </Link>
