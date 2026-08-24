@@ -1,0 +1,140 @@
+package com.moviestream.backend_service.controller;
+
+import com.moviestream.backend_service.dto.RecommendationRequestDTO;
+import com.moviestream.backend_service.entity.Movie;
+import com.moviestream.backend_service.repository.MovieRepository;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.*;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.client.RestTemplate;
+
+import java.time.LocalDate;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@RestController
+@RequestMapping("/api/v1/recommendation")
+@CrossOrigin(origins = "*")
+public class RecommendationController {
+
+    private final RestTemplate restTemplate;
+    private final MovieRepository movieRepository;
+
+    @Value("${ai.service.url:http://localhost:8000/api/v1/recommend}")
+    private String fastApiUrl;
+
+    @Value("${ai.sync.url:http://localhost:8000/api/v1/movies/sync}")
+    private String aiSyncUrl;
+
+    public RecommendationController(MovieRepository movieRepository) {
+        this.movieRepository = movieRepository;
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(5000); // 5 giây
+        factory.setReadTimeout(15000);   // 15 giây
+        this.restTemplate = new RestTemplate(factory);
+    }
+
+    @PostMapping("/chat")
+    public ResponseEntity<Object> processChat(@RequestBody RecommendationRequestDTO request) {
+        try {
+            Map<String, Object> aiRequestBody = new HashMap<>();
+            aiRequestBody.put("user_query", request.getUserQuery());
+            aiRequestBody.put("user_mood", request.getUserMood() != null ? request.getUserMood() : "Bình thường");
+            aiRequestBody.put("top_k", request.getTopK() != null ? request.getTopK() : 5);
+            aiRequestBody.put("user_favorite_genres",
+                    request.getUserFavoriteGenres() != null ? request.getUserFavoriteGenres() : Collections.emptyList());
+            aiRequestBody.put("release_year_min", request.getReleaseYearMin());
+            aiRequestBody.put("original_language", request.getOriginalLanguage());
+
+            if (request.getUserHistory() != null && !request.getUserHistory().isEmpty()) {
+                List<Map<String, Object>> historyList = new ArrayList<>();
+                for (var item : request.getUserHistory()) {
+                    Map<String, Object> hMap = new HashMap<>();
+                    hMap.put("movie_id", item.getMovieId());
+                    hMap.put("title", item.getTitle());
+                    hMap.put("action", item.getAction());
+                    historyList.add(hMap);
+                }
+                aiRequestBody.put("user_history", historyList);
+            } else {
+                aiRequestBody.put("user_history", Collections.emptyList());
+            }
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            HttpEntity<Map<String, Object>> entity = new HttpEntity<>(aiRequestBody, headers);
+
+            ResponseEntity<Object> response = restTemplate.postForEntity(fastApiUrl, entity, Object.class);
+            return ResponseEntity.ok(response.getBody());
+
+        } catch (HttpStatusCodeException e) {
+            return ResponseEntity.status(e.getStatusCode()).body(e.getResponseBodyAsString());
+        } catch (Exception e) {
+            Map<String, String> error = new HashMap<>();
+            error.put("error", "Lỗi khi kết nối tới AI Engine: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(error);
+        }
+    }
+
+    @PostMapping("/sync-ai")
+    public ResponseEntity<Object> syncDbMoviesToAi() {
+        try {
+            List<Map<String, Object>> payload = movieRepository.findAll()
+                    .stream()
+                    .map(this::toAiSyncPayload)
+                    .collect(Collectors.toList());
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            HttpEntity<List<Map<String, Object>>> entity = new HttpEntity<>(payload, headers);
+
+            ResponseEntity<Object> response = restTemplate.postForEntity(aiSyncUrl, entity, Object.class);
+
+            Map<String, Object> body = new HashMap<>();
+            body.put("status", "success");
+            body.put("synced_movies", payload.size());
+            body.put("ai_response", response.getBody());
+            return ResponseEntity.ok(body);
+        } catch (HttpStatusCodeException e) {
+            return ResponseEntity.status(e.getStatusCode()).body(e.getResponseBodyAsString());
+        } catch (Exception e) {
+            Map<String, String> error = new HashMap<>();
+            error.put("error", "Lỗi khi đồng bộ dữ liệu sang AI Engine: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(error);
+        }
+    }
+
+    private Map<String, Object> toAiSyncPayload(Movie movie) {
+        Map<String, Object> m = new HashMap<>();
+        m.put("id", movie.getId());
+        m.put("title", valueOrEmpty(movie.getTitle()));
+        m.put("overview", valueOrEmpty(movie.getOverview()));
+        m.put("genres_text", valueOrEmpty(movie.getGenresText()));
+        m.put("release_date", movie.getReleaseDate() != null ? movie.getReleaseDate().toString() : "");
+        m.put("popularity", movie.getPopularity() != null ? movie.getPopularity() : 0.0);
+        m.put("vote_average", movie.getVoteAverage() != null ? movie.getVoteAverage() : 0.0);
+        m.put("director", valueOrEmpty(movie.getDirector()));
+        m.put("top_cast", valueOrEmpty(movie.getTopCast()));
+        m.put("poster_path", valueOrEmpty(movie.getPosterPath()));
+        m.put("trailer_youtube_key", valueOrEmpty(movie.getTrailerYoutubeKey()));
+        m.put("status", inferStatus(movie));
+        return m;
+    }
+
+    private String inferStatus(Movie movie) {
+        if (movie.getStatus() != null && !movie.getStatus().isBlank()) {
+            return movie.getStatus();
+        }
+        LocalDate releaseDate = movie.getReleaseDate();
+        if (releaseDate == null) {
+            return "released";
+        }
+        return releaseDate.isAfter(LocalDate.now()) ? "upcoming" : "released";
+    }
+
+    private String valueOrEmpty(String input) {
+        return input == null ? "" : input;
+    }
+}

@@ -1,0 +1,118 @@
+import os
+import requests
+from datetime import datetime
+from sqlalchemy import create_engine
+from dotenv import load_dotenv
+
+load_dotenv()
+
+TMDB_KEY = os.getenv("TMDB_API_KEY", "")
+DB_URL = os.getenv("DB_URL", "mysql+pymysql://root:01238780545@localhost:3306/movieloom_db?charset=utf8mb4")
+
+session = requests.Session()
+
+def get_upcoming_movies(page=1):
+    """Goi endpoint upcoming chinh thuc cua TMDB"""
+    if not TMDB_KEY:
+        print(" Loi: Chua co TMDB_API_KEY trong file .env!")
+        return []
+    
+    url = f"https://api.themoviedb.org/3/movie/upcoming?api_key={TMDB_KEY}&language=vi-VN&page={page}&region=US"
+    res = session.get(url, timeout=10)
+    if res.status_code != 200 or not res.json().get("results"):
+        # Fallback sang tieng Anh neu tieng Viet khong co
+        url = f"https://api.themoviedb.org/3/movie/upcoming?api_key={TMDB_KEY}&language=en-US&page={page}&region=US"
+        res = session.get(url, timeout=10)
+    
+    return res.json().get("results", []) if res.status_code == 200 else []
+
+def get_movie_details(movie_id):
+    """Lay thong tin chi tiet: Dao dien, Dien vien, Backdrop va Trailer Youtube"""
+    url = f"https://api.themoviedb.org/3/movie/{movie_id}?api_key={TMDB_KEY}&append_to_response=videos,credits"
+    res = session.get(url, timeout=10)
+    if res.status_code != 200:
+        return None
+    
+    data = res.json()
+    
+    # 1. The loai
+    genres = " ".join([g.get("name", "") for g in data.get("genres", [])])
+    
+    # 2. Dao dien & Dien vien chinh
+    credits = data.get("credits", {})
+    director = next((c.get("name") for c in credits.get("crew", []) if c.get("job") == "Director"), "Dang cap nhat")
+    top_cast = ", ".join([c.get("name") for c in credits.get("cast", [])[:3]]) or "Dang cap nhat"
+    
+    # 3. Trailer Youtube Key
+    trailer_key = ""
+    for v in data.get("videos", {}).get("results", []):
+        if v.get("site") == "YouTube" and v.get("type") in ["Trailer", "Teaser"]:
+            trailer_key = v.get("key")
+            break
+
+    return {
+        "id": data.get("id"),
+        "title": data.get("title") or data.get("original_title"),
+        "original_title": data.get("original_title", ""),
+        "overview": data.get("overview") or "Chua co tom tat noi dung.",
+        "release_date": data.get("release_date") or datetime.now().strftime("%Y-%m-%d"),
+        "popularity": float(data.get("popularity", 50.0)),
+        "vote_average": float(data.get("vote_average", 0.0)),
+        "vote_count": int(data.get("vote_count", 0)),
+        "runtime": int(data.get("runtime") or 110),
+        "poster_path": data.get("poster_path") or "",
+        "backdrop_path": data.get("backdrop_path") or "",
+        "trailer_youtube_key": trailer_key,
+        "director": director,
+        "top_cast": top_cast,
+        "genres_text": genres,
+        "status": "upcoming"
+    }
+
+def main():
+    print("[1/2] Dang cao du lieu phim sap chieu rap tu TMDB...")
+    raw_list = get_upcoming_movies(page=1)
+    if not raw_list:
+        print("Khong tim thay phim sap chieu.")
+        return
+
+    processed = []
+    for item in raw_list[:12]:  # Lay 12 phim sap chieu noi bat nhat
+        detail = get_movie_details(item["id"])
+        if detail and detail["poster_path"]:
+            processed.append(detail)
+            print(f" -> Da lay: {detail['title']} (Ngay chieu: {detail['release_date']})")
+
+    if not processed:
+        return
+
+    # [2/2] Luu truc tiep vao MySQL
+    print("\n[2/2] Dang luu vao bang `movies` cua MySQL...")
+    engine = create_engine(DB_URL)
+    
+    sql = """
+    INSERT INTO movies (id, title, original_title, overview, release_date, popularity, 
+                        vote_average, vote_count, runtime, poster_path, backdrop_path, 
+                        trailer_youtube_key, director, top_cast, genres_text, status)
+    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+    ON DUPLICATE KEY UPDATE 
+        status = 'upcoming',
+        release_date = VALUES(release_date),
+        poster_path = VALUES(poster_path),
+        backdrop_path = VALUES(backdrop_path),
+        trailer_youtube_key = VALUES(trailer_youtube_key);
+    """
+
+    with engine.begin() as conn:
+        for m in processed:
+            conn.exec_driver_sql(sql, (
+                m["id"], m["title"], m["original_title"], m["overview"], m["release_date"],
+                m["popularity"], m["vote_average"], m["vote_count"], m["runtime"],
+                m["poster_path"], m["backdrop_path"], m["trailer_youtube_key"],
+                m["director"], m["top_cast"], m["genres_text"], m["status"]
+            ))
+
+    print(" Hoan tat! Da luu toan bo phim Upcoming thuc te vao MySQL Database.")
+
+if __name__ == "__main__":
+    main()

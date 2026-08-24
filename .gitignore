@@ -1,0 +1,132 @@
+# ==============================================================================
+# 1. GENERAL / OPERATING SYSTEM & EDITORS
+# ==============================================================================
+# OS Files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# IDEs & Editors
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+*.sublime-project
+*.sublime-workspace
+
+# Environment Variables & Secrets
+.env
+.env.local
+.env.*.local
+*.env
+secrets.json
+
+# Logs & Databases
+*.log
+*.sqlite
+*.sqlite3
+
+# ==============================================================================
+# 2. REACT (FRONTEND)
+# ==============================================================================
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build Outputs
+/frontend/build/
+/frontend/dist/
+build/
+dist/
+
+# Testing & Coverage
+coverage/
+.nyc_output/
+
+# Cache & Diagnostics
+.eslintcache
+.parcel-cache
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ==============================================================================
+# 3. SPRING BOOT / JAVA (BACKEND)
+# ==============================================================================
+# Compiled Class Files
+*.class
+
+# Maven & Gradle Outputs
+target/
+build/
+bin/
+out/
+.gradle/
+
+# Eclipse IDE
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings/
+.springBeans
+.sts4-cache
+
+# NetBeans IDE
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.built-jar-path
+
+# Jar / War Files
+*.jar
+*.war
+*.ear
+
+# ==============================================================================
+# 4. PYTHON / FASTAPI (BACKEND / ML / API)
+# ==============================================================================
+# Byte-compiled / Optimized Files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual Environments
+venv/
+.venv/
+env/
+.env/
+ENV/
+env.bak/
+venv.bak/
+
+# Distribution & Packaging
+develop-eggs/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Testing & Linting
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+.mypy_cache/
+.ruff_cache/
+
+# Jupyter Notebook Checkpoints
+.ipynb_checkpoints

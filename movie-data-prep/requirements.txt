@@ -1,0 +1,9 @@
+python-dotenv>=1.1.0
+numpy>=2.3.0
+pandas>=2.3.0
+requests>=2.32.0
+tqdm>=4.67.0
+sentence-transformers>=5.1.0
+faiss-cpu>=1.12.0
+pymysql>=1.1.0
+sqlalchemy>=2.0.0

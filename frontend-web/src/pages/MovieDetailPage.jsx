@@ -1,0 +1,328 @@
+import React, { useEffect, useState } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import {
+    Star, Play, Plus, Check, Heart, ArrowLeft,
+    Clock, Film, Sparkles
+} from 'lucide-react';
+import Navbar from '../components/Navbar';
+import MovieRow from '../components/MovieRow';
+import { getPosterUrl, getBackdropOrYoutubeThumbnail } from '../utils/movieHelper';
+import { apiUrl } from '../config/api';
+
+export default function MovieDetailPage() {
+    const { id } = useParams();
+    const navigate = useNavigate();
+
+    const [movie, setMovie] = useState(null);
+    const [similarMovies, setSimilarMovies] = useState([]);
+    const [isPlayingTrailer, setIsPlayingTrailer] = useState(false);
+    const [isSaved, setIsSaved] = useState(false);
+    const [isWatched, setIsWatched] = useState(false);
+    const [userRating, setUserRating] = useState(0);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        setIsPlayingTrailer(false);
+
+        const loadMovieData = async () => {
+            try {
+                setLoading(true);
+                // 1. Lấy chi tiết phim từ Spring Boot Backend
+                const res = await fetch(apiUrl(`/api/v1/movies/${id}`));
+                if (!res.ok) throw new Error('Không tìm thấy thông tin phim');
+                const data = await res.json();
+                setMovie(data);
+
+                // 2. Lấy top phim tương tự/gợi ý để hiển thị hàng dưới
+                const similarRes = await fetch(apiUrl('/api/v1/movies/top10'));
+                if (similarRes.ok) {
+                  const allTop = await similarRes.json();
+                  setSimilarMovies(allTop.filter((m) => String(m.id) !== String(id)).slice(0, 6));
+                }
+            } catch (err) {
+                console.error('Fetch movie detail error:', err);
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        if (id) {
+            loadMovieData();
+        }
+    }, [id]);
+
+    if (loading) {
+        return (
+            <div className="min-h-screen bg-[#09090A] text-white flex items-center justify-center">
+                <p className="font-mono text-sm text-[#ffb800] animate-pulse">Đang tải dữ liệu tác phẩm...</p>
+            </div>
+        );
+    }
+
+    if (!movie) {
+        return (
+            <div className="min-h-screen bg-[#09090A] text-white flex flex-col items-center justify-center gap-4 font-mono">
+                <p className="text-gray-400">Không tìm thấy thông tin tác phẩm này.</p>
+                <button
+                    onClick={() => navigate('/')}
+                    className="px-4 py-2 bg-[#ffb800] text-black font-bold text-xs rounded-xl"
+                >
+                    Về Trang Chủ
+                </button>
+            </div>
+        );
+    }
+
+    // Tách genres từ chuỗi text lưu trong MySQL (ví dụ: "Action Adventure Sci-Fi")
+    const genresList = movie.genresText ? movie.genresText.split(' ').filter(Boolean) : [];
+
+    return (
+        <div className="min-h-screen bg-[#09090A] text-white font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
+            <Navbar />
+
+            {/* 1. TOP HEADER & METADATA BAR */}
+            <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 pt-6">
+                <button
+                    onClick={() => navigate(-1)}
+                    className="flex items-center gap-2 text-xs font-mono text-gray-400 hover:text-[#ffb800] transition mb-4 cursor-pointer"
+                >
+                    <ArrowLeft size={16} /> Quay lại danh sách
+                </button>
+
+                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-white/10">
+                    <div>
+                        <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white">
+                            {movie.title}
+                        </h1>
+                        <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm text-[#9494A0] font-mono mt-2">
+                            <span>{movie.releaseDate?.substring(0, 4) || 'N/A'}</span>
+                            <span>•</span>
+                            <span className="border border-white/20 px-1.5 py-0.5 rounded text-[10px] text-gray-300">T13 (PG-13)</span>
+                            {movie.runtime && (
+                                <>
+                                    <span>•</span>
+                                    <span className="flex items-center gap-1">
+                                        <Clock size={14} /> {Math.floor(movie.runtime / 60)}h {movie.runtime % 60}m
+                                    </span>
+                                </>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Scoreboard */}
+                    <div className="flex items-center gap-4">
+                        <div className="flex flex-col items-start bg-[#121215] border border-white/10 px-3.5 py-2 rounded-xl">
+                            <span className="text-[10px] uppercase font-mono text-gray-400 tracking-wider">ĐIỂM ĐÁNH GIÁ</span>
+                            <div className="flex items-center gap-1.5 mt-0.5">
+                                <Star size={18} className="fill-[#ffb800] text-[#ffb800]" />
+                                <span className="text-lg font-black font-mono text-white">
+                                    {movie.voteAverage ? Number(movie.voteAverage).toFixed(1) : 'Chưa có'}
+                                </span>
+                                <span className="text-xs text-gray-500 font-mono">/10</span>
+                            </div>
+                        </div>
+
+                        <div className="flex flex-col items-start bg-[#121215] border border-white/10 px-3.5 py-2 rounded-xl">
+                            <span className="text-[10px] uppercase font-mono text-gray-400 tracking-wider">BẠN ĐÁNH GIÁ</span>
+                            <button
+                                onClick={() => setUserRating(userRating ? 0 : 9)}
+                                className="flex items-center gap-1.5 mt-0.5 text-[#5799ef] hover:text-[#ffb800] transition cursor-pointer font-mono font-bold text-sm"
+                            >
+                                <Star size={16} className={userRating ? "fill-current" : ""} />
+                                <span>{userRating ? `${userRating}/10` : '☆ Chấm điểm'}</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* 2. MEDIA HERO (POSTER + TRAILER) */}
+            <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-6">
+                <div className="w-full rounded-2xl overflow-hidden bg-[#101014] border border-white/10 shadow-2xl flex flex-col lg:flex-row items-stretch">
+
+                    {/* CỘT TRÁI: TRAILER VIDEO PLAYER */}
+                    <div className="w-full lg:w-[70%] relative bg-black aspect-[16/9] flex items-center justify-center shrink-0 border-b lg:border-b-0 lg:border-r border-white/10 overflow-hidden">
+                        {isPlayingTrailer && movie.trailerYoutubeKey ? (
+                            <iframe
+                                src={`https://www.youtube.com/embed/${movie.trailerYoutubeKey}?autoplay=1&rel=0`}
+                                title={movie.title}
+                                className="w-full h-full border-0"
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                allowFullScreen
+                            />
+                        ) : (
+                            <div
+                                className="relative w-full h-full cursor-pointer group flex items-center justify-center overflow-hidden"
+                                onClick={() => setIsPlayingTrailer(true)}
+                            >
+                                <img
+                                    src={getBackdropOrYoutubeThumbnail(movie)}
+                                    alt={movie.title}
+                                    className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                                />
+                                <div className="absolute inset-0 bg-black/50 group-hover:bg-black/30 transition-colors" />
+
+                                <div className="relative z-10 flex flex-col items-center gap-3">
+                                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-black/60 text-white border border-white/25 flex items-center justify-center backdrop-blur-md transition-all duration-300 group-hover:bg-[#ffb800] group-hover:text-[#09090A] group-hover:border-[#ffb800] group-hover:scale-110 shadow-2xl">
+                                        <Play className="w-7 h-7 sm:w-8 sm:h-8 fill-current translate-x-0.5" />
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* CỘT PHẢI: POSTER + METADATA */}
+                    <div className="w-full lg:w-[30%] bg-[#141419] p-4 sm:p-5 flex flex-col justify-between">
+                        <div>
+                            <div className="flex items-center justify-between text-[11px] font-mono text-[#ffb800] font-bold uppercase tracking-wider mb-3">
+                                <span className="flex items-center gap-1.5">
+                                    <Film size={13} /> Official Media
+                                </span>
+                                <span className="text-gray-400 font-normal">HD 1080p</span>
+                            </div>
+
+                            <div className="relative w-full aspect-[16/9] sm:aspect-[2/1] lg:aspect-[16/10] rounded-xl overflow-hidden bg-black/60 border border-white/10 shadow-md group">
+                                <img
+                                    src={getPosterUrl(movie.posterPath, 'w780')}
+                                    alt={movie.title}
+                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                                />
+                                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
+                                <span className="absolute bottom-2 left-2.5 text-[10px] font-mono bg-black/70 px-2 py-0.5 rounded text-gray-300 border border-white/10">
+                                    Poster Gốc
+                                </span>
+                            </div>
+
+                            <div className="mt-3.5 space-y-1.5">
+                                <h4 className="text-sm font-bold text-white leading-snug line-clamp-2 hover:text-[#ffd34d] transition-colors">
+                                    "{movie.title} - Official Theatrical Trailer"
+                                </h4>
+                            </div>
+                        </div>
+
+                        <div className="pt-3 mt-3 border-t border-white/10 space-y-2 text-xs font-mono">
+                            <div className="flex items-center justify-between text-gray-300">
+                                <span className="text-gray-400 flex items-center gap-1">
+                                    <Clock size={13} /> Thời lượng:
+                                </span>
+                                <span className="font-bold text-white">{movie.runtime ? `${movie.runtime}m` : 'N/A'}</span>
+                            </div>
+
+                            <div className="flex items-center justify-between text-gray-300">
+                                <span className="text-gray-400 flex items-center gap-1">
+                                    <Heart size={13} className="text-[#ffb800]" /> Độ phổ biến:
+                                </span>
+                                <span className="font-bold text-[#ffd34d]">{movie.popularity ? movie.popularity.toFixed(0) : '0'} pts</span>
+                            </div>
+
+                            <button
+                                onClick={() => setIsPlayingTrailer(true)}
+                                className="w-full mt-2 py-2 rounded-xl bg-white/5 hover:bg-[#ffb800] hover:text-[#09090A] border border-white/10 hover:border-[#ffb800] text-xs font-bold text-white transition flex items-center justify-center gap-1.5 cursor-pointer font-sans"
+                            >
+                                <Play size={13} className="fill-current" /> Phát ngay trên khung
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* 3. CHI TIẾT NỘI DUNG & THÔNG SỐ */}
+            <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <div className="lg:col-span-8 space-y-8">
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                        <div className="flex flex-wrap gap-2">
+                            {genresList.map((g, idx) => (
+                                <span key={idx} className="px-3 py-1 rounded-lg bg-white/5 border border-white/10 text-xs font-semibold text-gray-300">
+                                    {g}
+                                </span>
+                            ))}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                            <button
+                                onClick={() => setIsSaved(!isSaved)}
+                                className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer ${isSaved ? 'bg-[#ffb800]/15 border-[#ffb800]/60 text-[#ffd34d]' : 'bg-white/5 border-white/10 hover:border-white/25 text-white'}`}
+                            >
+                                <Plus size={14} /> {isSaved ? 'Trong Watchlist' : 'Thêm vào Watchlist'}
+                            </button>
+
+                            <button
+                                onClick={() => setIsWatched(!isWatched)}
+                                className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer ${isWatched ? 'bg-green-500/15 border-green-500/60 text-green-400' : 'bg-white/5 border-white/10 hover:border-white/25 text-white'}`}
+                            >
+                                <Check size={14} /> {isWatched ? 'Đã xem' : 'Đánh dấu đã xem'}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 className="text-base font-bold text-[#ffb800] uppercase tracking-wider font-mono mb-2.5">
+                            Cốt truyện tác phẩm
+                        </h3>
+                        <p className="text-sm sm:text-base leading-relaxed text-gray-300">
+                            {movie.overview || 'Chưa có thông tin tóm tắt.'}
+                        </p>
+                    </div>
+
+                    {movie.topCast && (
+                        <div>
+                            <h3 className="text-base font-bold text-[#ffb800] uppercase tracking-wider font-mono mb-2.5">
+                                Dàn diễn viên chính
+                            </h3>
+                            <p className="text-sm text-gray-300 bg-[#121215] p-4 rounded-xl border border-white/5">
+                                {movie.topCast}
+                            </p>
+                        </div>
+                    )}
+                </div>
+
+                <div className="lg:col-span-4 space-y-5">
+                    <div className="p-5 rounded-2xl bg-[#121215] border border-white/10 space-y-4">
+                        <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest font-mono border-b border-white/10 pb-2">
+                            Thông tin chi tiết
+                        </h3>
+
+                        <div className="text-xs space-y-3">
+                            <div className="flex justify-between">
+                                <span className="text-gray-400">Đạo diễn:</span>
+                                <span className="font-bold text-white">{movie.director || 'Chưa cập nhật'}</span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span className="text-gray-400">Ngày ra rạp:</span>
+                                <span className="font-bold text-white">{movie.releaseDate || 'Chưa rõ'}</span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span className="text-gray-400">Lượt bình chọn:</span>
+                                <span className="font-mono text-gray-200">{movie.voteCount?.toLocaleString() || '0'}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="p-5 rounded-2xl bg-[#ffb800]/10 border border-[#ffb800]/30 space-y-2">
+                        <div className="flex items-center gap-2 text-xs font-bold text-[#ffb800] uppercase font-mono">
+                            <Sparkles size={15} /> Nhận định điện ảnh AI
+                        </div>
+                        <p className="text-xs text-[#ffd34d] leading-relaxed">
+                            Dữ liệu đối soát từ TMDB cho thấy tác phẩm nhận được sự quan tâm lớn. Vector Index đánh giá mức độ tương thích cao với người xem yêu thích thể loại {movie.genresText || 'này'}.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            {/* 4. PHIM TƯƠNG TỰ */}
+            <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-10 border-t border-white/10">
+                <MovieRow
+                    title="Tác phẩm tương tự (More Like This)"
+                    subtitle="Gợi ý tự động dựa trên độ hot và danh mục phim"
+                    movies={similarMovies}
+                    onSelectMovie={(selected) => navigate(`/movie/${selected.id}`)}
+                />
+            </div>
+
+            <footer className="border-t border-white/10 bg-[#09090A] py-8 text-center text-xs font-mono text-[#828290]">
+                © 2026 MOVIESTREAM — RECOMMENDATION ENGINE · MOVIE DETAILS ARCHIVE
+            </footer>
+        </div>
+    );
+}
