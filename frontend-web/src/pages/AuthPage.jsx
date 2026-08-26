@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Film, ArrowLeft, Mail, Lock, User, Eye, EyeOff } from 'lucide-react';
+import { apiUrl } from '../config/api';
 
 export default function AuthPage({ mode = 'login' }) {
     const isRegisterMode = mode === 'register';
@@ -53,16 +54,40 @@ export default function AuthPage({ mode = 'login' }) {
         }
 
         setIsSubmitting(true);
-        await new Promise((resolve) => setTimeout(resolve, 700));
+        try {
+            const endpoint = isRegisterMode ? '/api/v1/auth/register' : '/api/v1/auth/login';
+            const body = isRegisterMode
+                ? { fullName: formData.fullName, email: formData.email, password: formData.password }
+                : { email: formData.email, password: formData.password };
+            const response = await fetch(apiUrl(endpoint), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+            const data = await response.json().catch(() => ({}));
 
-        if (isRegisterMode) {
-            setSubmitMessage('Đăng ký thành công (UI demo). Mời bạn đăng nhập để tiếp tục.');
-        } else {
-            setSubmitMessage('Đăng nhập thành công (UI demo). Đang chuyển về trang chủ...');
-            setTimeout(() => navigate('/'), 650);
+            if (!response.ok) {
+                throw new Error(data.message || 'Không thể kết nối tới máy chủ xác thực.');
+            }
+
+            if (isRegisterMode) {
+                setSubmitMessage('Đăng ký thành công. Đang chuyển tới trang đăng nhập...');
+                setTimeout(() => navigate('/login'), 700);
+            } else {
+                localStorage.setItem('authToken', data.token);
+                localStorage.setItem('authUser', JSON.stringify({
+                    userId: data.userId,
+                    fullName: data.fullName,
+                    email: data.email
+                }));
+                setSubmitMessage('Đăng nhập thành công');
+                setTimeout(() => navigate('/'), 700);
+            }
+        } catch (error) {
+            setSubmitMessage(error.message);
+        } finally {
+            setIsSubmitting(false);
         }
-
-        setIsSubmitting(false);
     };
 
     return (
