@@ -78,10 +78,11 @@ export default function AuthPage({ mode = 'login' }) {
                 localStorage.setItem('authUser', JSON.stringify({
                     userId: data.userId,
                     fullName: data.fullName,
-                    email: data.email
+                    email: data.email,
+                    role: data.role
                 }));
                 setSubmitMessage('Đăng nhập thành công');
-                setTimeout(() => navigate('/'), 700);
+                setTimeout(() => navigate(data.role === 'ADMIN' ? '/admin' : '/'), 700);
             }
         } catch (error) {
             setSubmitMessage(error.message);
