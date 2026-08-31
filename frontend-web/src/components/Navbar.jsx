@@ -10,7 +10,7 @@ export default function Navbar({ onOpenAiChat }) {
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     if (searchQuery.trim()) {
-      navigate(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
+      navigate(`/movies?q=${encodeURIComponent(searchQuery.trim())}`);
     }
   };
 
@@ -35,16 +35,22 @@ export default function Navbar({ onOpenAiChat }) {
 
           {/* Menu Điều hướng */}
           <nav className="hidden lg:flex items-center gap-6 text-xs font-semibold text-slate-300">
-            <Link to="/" className="text-cyan-400 hover:text-white transition-colors">
-              Khám phá
+            <Link to="/" className="hover:text-cyan-400 transition-colors">
+              Trang chủ
             </Link>
-            <Link to="/charts" className="hover:text-cyan-400 transition-colors">
+            <Link to="/movies" className="text-cyan-400 hover:text-white transition-colors">
+              Tất cả phim
+            </Link>
+            <Link to="/movies?sortBy=voteAverage" className="hover:text-cyan-400 transition-colors">
               Bảng xếp hạng
             </Link>
-            <Link to="/theaters" className="hover:text-cyan-400 transition-colors">
+            <Link to="/movies?status=released" className="hover:text-cyan-400 transition-colors">
               Đang chiếu rạp
             </Link>
-            <Link to="/watchlist" className="hover:text-cyan-400 transition-colors flex items-center gap-1.5">
+            <Link to="/movies?status=upcoming" className="hover:text-cyan-400 transition-colors">
+              Sắp chiếu
+            </Link>
+            <Link to="/profile" className="hover:text-cyan-400 transition-colors flex items-center gap-1.5">
               <Bookmark size={14} className="text-cyan-400" /> Watchlist
             </Link>
           </nav>

@@ -19,6 +19,25 @@ public class MovieController {
         this.movieService = movieService;
     }
 
+    // GET /api/v1/movies -> Lấy toàn bộ phim có phân trang, lọc đa tiêu chí, sắp xếp
+    @GetMapping
+    public ResponseEntity<Page<MovieDTO>> getAllMovies(
+            @RequestParam(value = "keyword", required = false) String keyword,
+            @RequestParam(value = "genre", required = false) String genre,
+            @RequestParam(value = "status", required = false) String status,
+            @RequestParam(value = "sortBy", defaultValue = "popularity") String sortBy,
+            @RequestParam(value = "order", defaultValue = "desc") String order,
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "18") int size) {
+        return ResponseEntity.ok(movieService.getAllMovies(keyword, genre, status, sortBy, order, page, size));
+    }
+
+    // GET /api/v1/movies/genres -> Danh sách thể loại
+    @GetMapping("/genres")
+    public ResponseEntity<List<String>> getGenres() {
+        return ResponseEntity.ok(movieService.getAvailableGenres());
+    }
+
     // GET /api/v1/movies/{id} -> Cho MovieDetailPage (/movie/:id) và MovieModal
     @GetMapping("/{id}")
     public ResponseEntity<MovieDTO> getMovieDetail(@PathVariable Long id) {

@@ -1,4 +1,4 @@
-import React from 'react';
+import { Link } from 'react-router-dom';
 import { Star, Plus, Eye, ChevronRight } from 'lucide-react';
 import { getPosterUrl } from '../utils/movieHelper';
 
@@ -6,7 +6,8 @@ export default function Top10Row({
     title = "Top 10 Phim Chiếu Rạp Tuần Này",
     subtitle = "Bảng xếp hạng phim được quan tâm và đánh giá cao nhất",
     movies = [],
-    onSelectMovie
+    onSelectMovie,
+    viewAllLink = '/movies?sortBy=popularity'
 }) {
     // Tách Top 1-3 (thẻ to) và Top 4-10 (thẻ nhỏ)
     const top3 = movies.slice(0, 3);
@@ -15,18 +16,30 @@ export default function Top10Row({
     return (
         <section className="font-sans text-white">
             {/* Header Section */}
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex items-end justify-between mb-4">
                 <div>
-                    <h2 className="flex items-center gap-2 text-xl sm:text-2xl font-bold tracking-tight text-white hover:text-[#ffb800] transition cursor-pointer">
+                    <Link
+                        to={viewAllLink}
+                        className="group flex items-center gap-2 text-xl sm:text-2xl font-bold tracking-tight text-white hover:text-[#ffb800] transition cursor-pointer"
+                    >
                         <span className="w-1.5 h-5 bg-[#ffb800] rounded-sm" />
-                        {title} <ChevronRight size={20} className="text-[#ffb800]" />
-                    </h2>
+                        {title} <ChevronRight size={20} className="text-[#ffb800] group-hover:translate-x-1 transition-transform" />
+                    </Link>
                     {subtitle && (
                         <p className="text-xs text-gray-400 mt-1 ml-3.5">
                             {subtitle}
                         </p>
                     )}
                 </div>
+
+                {viewAllLink && (
+                    <Link
+                        to={viewAllLink}
+                        className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-[#ffb800] hover:text-[#ffd34d] hover:underline transition font-mono"
+                    >
+                        Xem tất cả <ChevronRight size={14} />
+                    </Link>
+                )}
             </div>
 
             {/* ============================================================

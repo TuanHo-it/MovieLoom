@@ -97,6 +97,7 @@ export default function HomePage() {
           subtitle="Bảng xếp hạng dựa trên lượng tương tác và độ hot của phim"
           movies={top10Movies}
           onSelectMovie={handleSelectMovie}
+          viewAllLink="/movies?sortBy=popularity"
         />
 
         <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
@@ -108,6 +109,7 @@ export default function HomePage() {
           rowType="coming"
           movies={upcomingMovies}
           onSelectMovie={handleSelectMovie}
+          viewAllLink="/movies?status=upcoming"
         />
 
         <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
@@ -119,6 +121,7 @@ export default function HomePage() {
           rowType="classic"
           movies={classicMovies.slice(3, 12)}
           onSelectMovie={handleSelectMovie}
+          viewAllLink="/movies?status=released&sortBy=voteAverage"
         />
       </div>
 

@@ -1,18 +1,46 @@
 @import "tailwindcss";
 
 @keyframes cardIn {
-  from { opacity: 0; transform: translateY(22px) scale(0.98); }
+  from { opacity: 0; transform: translateY(18px) scale(0.99); }
   to { opacity: 1; transform: none; }
 }
 
 @keyframes shine {
-  from { transform: translateX(-80%); }
-  to { transform: translateX(80%); }
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
 }
 
 @keyframes heartPop {
   0% { transform: scale(1); }
-  30% { transform: scale(1.4); }
-  55% { transform: scale(0.9); }
+  30% { transform: scale(1.35); }
+  55% { transform: scale(0.92); }
   100% { transform: scale(1); }
+}
+
+/* Custom Cinema Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #09090a;
+}
+::-webkit-scrollbar-thumb {
+  background: #27272e;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #ffb800;
+}
+
+.animate-card-in {
+  animation: cardIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
