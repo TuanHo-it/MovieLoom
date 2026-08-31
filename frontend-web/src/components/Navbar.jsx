@@ -1,122 +1,259 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Film, Search, Bookmark, Sparkles, User, Bell } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Search, X, User, ChevronDown, Menu } from 'lucide-react';
 
-export default function Navbar({ onOpenAiChat }) {
-  const [searchQuery, setSearchQuery] = useState('');
-  const [isAuthenticated] = useState(() => Boolean(localStorage.getItem('authToken')));
-  const navigate = useNavigate();
+export default function Navbar() {
+  const [searchQuery, setSearchQuery]   = useState('');
+  const [searchOpen,  setSearchOpen]    = useState(false);
+  const [mobileOpen,  setMobileOpen]    = useState(false);
+  const [scrolled,    setScrolled]      = useState(false);
+  const [user,        setUser]          = useState(null);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+
+  const navigate   = useNavigate();
+  const location   = useLocation();
+  const searchRef  = useRef(null);
+  const userRef    = useRef(null);
+
+  // Read auth on mount + route change
+  useEffect(() => {
+    const raw = localStorage.getItem('authUser');
+    setUser(raw ? JSON.parse(raw) : null);
+  }, [location.pathname]);
+
+  // Shrink nav on scroll
+  useEffect(() => {
+    const handler = () => setScrolled(window.scrollY > 20);
+    window.addEventListener('scroll', handler, { passive: true });
+    return () => window.removeEventListener('scroll', handler);
+  }, []);
+
+  // Close dropdowns on outside click
+  useEffect(() => {
+    const handler = (e) => {
+      if (searchRef.current && !searchRef.current.contains(e.target)) setSearchOpen(false);
+      if (userRef.current   && !userRef.current.contains(e.target))   setUserMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     if (searchQuery.trim()) {
       navigate(`/movies?q=${encodeURIComponent(searchQuery.trim())}`);
+      setSearchQuery('');
+      setSearchOpen(false);
     }
   };
 
-  const handleProfileClick = () => {
-    navigate(localStorage.getItem('authToken') ? '/profile' : '/login');
+  const handleLogout = () => {
+    localStorage.removeItem('authToken');
+    localStorage.removeItem('authUser');
+    setUser(null);
+    setUserMenuOpen(false);
+    navigate('/');
   };
 
+  const isActive = (path) => location.pathname === path || location.pathname.startsWith(path + '?');
+
+  const navLinks = [
+    { label: 'Trang chủ',    to: '/' },
+    { label: 'Tất cả phim',  to: '/movies' },
+    { label: 'Đang chiếu',   to: '/movies?status=released' },
+    { label: 'Sắp chiếu',    to: '/movies?status=upcoming' },
+    { label: 'Top Rated',    to: '/movies?sortBy=voteAverage' },
+  ];
+
   return (
-    <header className="sticky top-0 z-50 w-full bg-[#0B0F17]/90 border-b border-slate-800/80 backdrop-blur-xl font-sans">
-      <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 h-16 flex items-center justify-between gap-4">
+    <header
+      className={`sticky top-0 z-50 w-full transition-all duration-300 font-sans ${
+        scrolled
+          ? 'bg-[#07090E]/95 backdrop-blur-xl shadow-lg shadow-black/40 border-b border-white/[0.05]'
+          : 'bg-gradient-to-b from-[#07090E] to-transparent backdrop-blur-sm border-b border-white/[0.04]'
+      }`}
+    >
+      <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 h-16 flex items-center gap-4">
 
-        {/* Logo Neo-Cinema Gradient */}
-        <div className="flex items-center gap-8 shrink-0">
-          <Link to="/" className="flex items-center gap-2.5 group cursor-pointer">
-            <div className="p-2 rounded-xl bg-gradient-to-tr from-cyan-500 to-blue-600 text-white shadow-lg shadow-cyan-500/20 group-hover:scale-105 transition-transform">
-              <Film className="w-5 h-5" />
-            </div>
-            <span className="text-xl font-black tracking-wider uppercase font-display bg-gradient-to-r from-white via-slate-200 to-cyan-400 bg-clip-text text-transparent">
-              Cine<span className="text-cyan-400">Pulse</span>
-            </span>
-          </Link>
+        {/* ── Logo ── */}
+        <Link to="/" className="flex items-center gap-2 shrink-0 group mr-2">
+          <div className="w-7 h-7 rounded-md bg-[#ffb800] flex items-center justify-center shrink-0">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" className="group-hover:scale-110 transition-transform">
+              <rect x="1" y="2" width="14" height="11" rx="1.5" fill="#0a0a0a"/>
+              <rect x="3"  y="4" width="3" height="2" rx="0.5" fill="#ffb800"/>
+              <rect x="7"  y="4" width="3" height="2" rx="0.5" fill="#ffb800"/>
+              <rect x="11" y="4" width="2" height="2" rx="0.5" fill="#ffb800"/>
+              <rect x="3"  y="7" width="10" height="4" rx="0.5" fill="#ffb800" opacity="0.6"/>
+            </svg>
+          </div>
+          <span className="text-[17px] font-black tracking-tight text-white">
+            Movie<span className="text-[#ffb800]">Loom</span>
+          </span>
+        </Link>
 
-          {/* Menu Điều hướng */}
-          <nav className="hidden lg:flex items-center gap-6 text-xs font-semibold text-slate-300">
-            <Link to="/" className="hover:text-cyan-400 transition-colors">
-              Trang chủ
+        {/* ── Desktop nav links ── */}
+        <nav className="hidden lg:flex items-center gap-1 flex-1">
+          {navLinks.map((link) => (
+            <Link
+              key={link.to}
+              to={link.to}
+              className={`px-3 py-1.5 rounded-md text-[13px] font-medium transition-colors whitespace-nowrap ${
+                location.pathname === link.to.split('?')[0] && !link.to.includes('?')
+                  ? 'text-white bg-white/[0.07]'
+                  : location.pathname === '/' && link.to === '/'
+                  ? 'text-white bg-white/[0.07]'
+                  : 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
+              }`}
+            >
+              {link.label}
             </Link>
-            <Link to="/movies" className="text-cyan-400 hover:text-white transition-colors">
-              Tất cả phim
-            </Link>
-            <Link to="/movies?sortBy=voteAverage" className="hover:text-cyan-400 transition-colors">
-              Bảng xếp hạng
-            </Link>
-            <Link to="/movies?status=released" className="hover:text-cyan-400 transition-colors">
-              Đang chiếu rạp
-            </Link>
-            <Link to="/movies?status=upcoming" className="hover:text-cyan-400 transition-colors">
-              Sắp chiếu
-            </Link>
-            <Link to="/profile" className="hover:text-cyan-400 transition-colors flex items-center gap-1.5">
-              <Bookmark size={14} className="text-cyan-400" /> Watchlist
-            </Link>
-          </nav>
-        </div>
+          ))}
+        </nav>
 
-        {/* Thanh tìm kiếm Glassmorphism */}
-        <div className="hidden sm:flex flex-1 max-w-md mx-2">
-          <form onSubmit={handleSearchSubmit} className="relative w-full">
+        {/* ── Spacer (only on smaller screens where nav is hidden) ── */}
+        <div className="flex-1 lg:hidden" />
+
+        {/* ── Search (expandable on mobile, always visible on md+) ── */}
+        <div className="hidden md:block flex-none w-56 lg:w-64" ref={searchRef}>
+          <form onSubmit={handleSearchSubmit} className="relative">
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm phim, thể loại, phong cách..."
-              className="w-full bg-[#131B2A] text-xs text-white placeholder-slate-400 rounded-xl pl-9 pr-12 py-2 border border-slate-700/60 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/50 transition shadow-inner"
+              placeholder="Tìm phim..."
+              className="w-full bg-white/[0.06] text-sm text-white placeholder-slate-500 rounded-lg pl-9 pr-4 py-2 border border-white/[0.08] focus:outline-none focus:border-[#ffb800]/50 focus:bg-white/[0.09] transition"
             />
-            <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
-            <kbd className="absolute right-2.5 top-2 px-1.5 py-0.5 text-[9px] font-mono text-slate-400 bg-[#0B0F17] border border-slate-700 rounded">
-              ⌘K
-            </kbd>
+            <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-500" />
           </form>
         </div>
 
-        {/* Actions */}
-        <div className="flex items-center gap-3 shrink-0">
-          <button
-            onClick={onOpenAiChat}
-            disabled={!onOpenAiChat}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500/20 to-blue-500/20 hover:from-cyan-500/30 hover:to-blue-500/30 border border-cyan-500/40 text-xs font-bold text-cyan-300 transition shadow-sm cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-          >
-            <Sparkles size={14} className="text-cyan-400 animate-pulse" />
-            <span className="hidden md:inline">Trợ lý AI</span>
-          </button>
+        {/* ── Mobile search toggle ── */}
+        <button
+          className="md:hidden p-2 text-slate-400 hover:text-white transition"
+          onClick={() => setSearchOpen(!searchOpen)}
+        >
+          {searchOpen ? <X size={19} /> : <Search size={19} />}
+        </button>
 
-          {!isAuthenticated && (
+        {/* ── Auth area ── */}
+        <div className="flex items-center gap-2 shrink-0">
+          {user ? (
+            /* Logged in — user avatar + dropdown */
+            <div className="relative" ref={userRef}>
+              <button
+                onClick={() => setUserMenuOpen(!userMenuOpen)}
+                className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/[0.06] transition cursor-pointer"
+              >
+                <div className="w-7 h-7 rounded-full bg-[#ffb800] flex items-center justify-center text-black font-bold text-xs shrink-0">
+                  {user.fullName?.[0]?.toUpperCase() || 'U'}
+                </div>
+                <span className="hidden sm:block text-sm text-white font-medium max-w-[100px] truncate">
+                  {user.fullName?.split(' ').slice(-1)[0] || 'Tài khoản'}
+                </span>
+                <ChevronDown size={14} className={`text-slate-400 transition-transform ${userMenuOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {userMenuOpen && (
+                <div className="absolute right-0 top-full mt-2 w-48 rounded-xl bg-[#0d1117] border border-white/10 shadow-2xl overflow-hidden z-50">
+                  <div className="px-4 py-3 border-b border-white/[0.06]">
+                    <p className="text-xs font-semibold text-white truncate">{user.fullName}</p>
+                    <p className="text-[11px] text-slate-500 truncate mt-0.5">{user.email}</p>
+                  </div>
+                  <div className="p-1">
+                    <Link
+                      to="/profile"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="block px-3 py-2 text-sm text-slate-300 hover:text-white hover:bg-white/[0.05] rounded-lg transition"
+                    >
+                      Hồ sơ & Watchlist
+                    </Link>
+                    {user.role === 'ADMIN' && (
+                      <Link
+                        to="/admin"
+                        onClick={() => setUserMenuOpen(false)}
+                        className="block px-3 py-2 text-sm text-[#ffb800] hover:bg-[#ffb800]/10 rounded-lg transition"
+                      >
+                        Quản trị
+                      </Link>
+                    )}
+                    <button
+                      onClick={handleLogout}
+                      className="w-full text-left px-3 py-2 text-sm text-slate-400 hover:text-rose-400 hover:bg-rose-500/5 rounded-lg transition mt-1 border-t border-white/[0.05]"
+                    >
+                      Đăng xuất
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            /* Not logged in */
             <>
               <Link
                 to="/login"
-                className="hidden sm:inline-flex items-center px-3 py-1.5 rounded-xl border border-white/20 text-xs font-bold text-slate-100 hover:border-cyan-400/60 hover:text-cyan-300 transition"
+                className="hidden sm:block text-sm font-medium text-slate-300 hover:text-white transition px-3 py-1.5 rounded-lg hover:bg-white/[0.05]"
               >
                 Đăng nhập
               </Link>
-
               <Link
                 to="/register"
-                className="hidden sm:inline-flex items-center px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#ffb800] to-[#ffc72c] text-xs font-black text-[#09090A] hover:brightness-105 transition shadow-[0_6px_18px_rgba(255,184,0,0.28)]"
+                className="text-sm font-bold px-4 py-1.5 rounded-lg bg-[#ffb800] text-black hover:brightness-110 transition shadow-md shadow-[#ffb800]/20"
               >
                 Đăng ký
               </Link>
             </>
           )}
 
-          <button className="p-2 text-slate-300 hover:text-white hover:bg-slate-800/50 rounded-lg transition relative">
-            <Bell size={18} />
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-cyan-400 rounded-full shadow-[0_0_8px_#00f2fe]" />
-          </button>
-
+          {/* Mobile menu toggle */}
           <button
-            type="button"
-            onClick={handleProfileClick}
-            className="w-8 h-8 rounded-full bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center text-white font-bold text-xs hover:scale-105 transition cursor-pointer shadow-md shadow-cyan-500/20"
+            className="lg:hidden p-2 text-slate-400 hover:text-white transition ml-1"
+            onClick={() => setMobileOpen(!mobileOpen)}
           >
-            <User className="w-4 h-4" />
+            {mobileOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
         </div>
-
       </div>
+
+      {/* ── Mobile search bar (expandable) ── */}
+      {searchOpen && (
+        <div className="md:hidden px-4 pb-3 border-t border-white/[0.04]">
+          <form onSubmit={handleSearchSubmit} className="relative mt-3">
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              autoFocus
+              placeholder="Tìm phim, diễn viên..."
+              className="w-full bg-white/[0.06] text-sm text-white placeholder-slate-500 rounded-lg pl-9 pr-4 py-2.5 border border-white/[0.08] focus:outline-none focus:border-[#ffb800]/50 transition"
+            />
+            <Search className="absolute left-3 top-3 w-4 h-4 text-slate-500" />
+          </form>
+        </div>
+      )}
+
+      {/* ── Mobile nav drawer ── */}
+      {mobileOpen && (
+        <div className="lg:hidden border-t border-white/[0.05] bg-[#07090E]/98 backdrop-blur-xl">
+          <nav className="px-4 py-3 space-y-1">
+            {navLinks.map((link) => (
+              <Link
+                key={link.to}
+                to={link.to}
+                onClick={() => setMobileOpen(false)}
+                className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:text-white hover:bg-white/[0.05] transition"
+              >
+                {link.label}
+              </Link>
+            ))}
+            {!user && (
+              <div className="pt-2 border-t border-white/[0.05] flex gap-2 mt-2">
+                <Link to="/login"    onClick={() => setMobileOpen(false)} className="flex-1 text-center py-2 rounded-lg border border-white/10 text-sm text-slate-300">Đăng nhập</Link>
+                <Link to="/register" onClick={() => setMobileOpen(false)} className="flex-1 text-center py-2 rounded-lg bg-[#ffb800] text-sm font-bold text-black">Đăng ký</Link>
+              </div>
+            )}
+          </nav>
+        </div>
+      )}
     </header>
   );
 }

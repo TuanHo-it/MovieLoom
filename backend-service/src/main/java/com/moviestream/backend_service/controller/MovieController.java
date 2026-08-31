@@ -64,4 +64,10 @@ public class MovieController {
             @RequestParam(value = "size", defaultValue = "10") int size) {
         return ResponseEntity.ok(movieService.searchMovies(keyword, page, size));
     }
+
+    // GET /api/v1/movies/by-actor?name=Tom+Hanks -> Tìm phim có diễn viên này
+    @GetMapping("/by-actor")
+    public ResponseEntity<List<MovieDTO>> getMoviesByActor(@RequestParam("name") String name) {
+        return ResponseEntity.ok(movieService.getMoviesByActor(name));
+    }
 }

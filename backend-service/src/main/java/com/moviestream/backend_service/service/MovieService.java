@@ -13,4 +13,5 @@ public interface MovieService {
     Page<MovieDTO> getMoviesByGenre(String genre, int page, int size);
     Page<MovieDTO> getAllMovies(String keyword, String genre, String status, String sortBy, String order, int page, int size);
     List<String> getAvailableGenres();
+    List<MovieDTO> getMoviesByActor(String actorName);
 }

@@ -1,264 +1,281 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Film, ArrowLeft, Mail, Lock, User, Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { apiUrl } from '../config/api';
 
+// Backdrop images for the cinematic background (TMDB / Unsplash stills)
+const BACKDROPS = [
+  'https://image.tmdb.org/t/p/original/xJWPZIYOEFIjZpBL7volatile7c.jpg',
+  'https://images.unsplash.com/photo-1536440136628-849c177e76a1?q=80&w=1450&auto=format&fit=crop',
+  'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?q=80&w=1450&auto=format&fit=crop',
+  'https://images.unsplash.com/photo-1518676590629-3dcbd9c5a5c9?q=80&w=1450&auto=format&fit=crop',
+];
+
 export default function AuthPage({ mode = 'login' }) {
-    const isRegisterMode = mode === 'register';
-    const navigate = useNavigate();
+  const isRegisterMode = mode === 'register';
+  const navigate = useNavigate();
 
-    const [showPassword, setShowPassword] = useState(false);
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [submitMessage, setSubmitMessage] = useState('');
-    const [formData, setFormData] = useState({
-        fullName: '',
-        email: '',
-        password: '',
-        confirmPassword: ''
-    });
+  const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitMessage, setSubmitMessage] = useState('');
+  const [isError, setIsError] = useState(false);
+  const [formData, setFormData] = useState({
+    fullName: '',
+    email: '',
+    password: '',
+    confirmPassword: ''
+  });
 
-    const labels = useMemo(() => {
-        if (isRegisterMode) {
-            return {
-                title: 'Tạo tài khoản MovieStream',
-                subtitle: 'Tham gia cộng đồng điện ảnh, lưu watchlist và nhận gợi ý cá nhân hóa từ AI.',
-                submitText: 'Đăng ký ngay',
-                switchText: 'Đã có tài khoản?',
-                switchLink: '/login',
-                switchCta: 'Đăng nhập'
-            };
-        }
+  // Pick a random backdrop
+  const backdrop = useMemo(
+    () => BACKDROPS[Math.floor(Math.random() * BACKDROPS.length)],
+    []
+  );
 
-        return {
-            title: 'Đăng nhập MovieStream',
-            subtitle: 'Tiếp tục hành trình khám phá phim với đề xuất thông minh theo gu của bạn.',
-            submitText: 'Đăng nhập',
-            switchText: 'Chưa có tài khoản?',
-            switchLink: '/register',
-            switchCta: 'Đăng ký miễn phí'
-        };
-    }, [isRegisterMode]);
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setFormData((prev) => ({ ...prev, [name]: value }));
+  };
 
-    const handleChange = (e) => {
-        const { name, value } = e.target;
-        setFormData((prev) => ({ ...prev, [name]: value }));
-    };
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSubmitMessage('');
+    setIsError(false);
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        setSubmitMessage('');
+    if (isRegisterMode && formData.password !== formData.confirmPassword) {
+      setSubmitMessage('Mật khẩu xác nhận chưa khớp.');
+      setIsError(true);
+      return;
+    }
 
-        if (isRegisterMode && formData.password !== formData.confirmPassword) {
-            setSubmitMessage('Mật khẩu xác nhận chưa khớp. Vui lòng kiểm tra lại.');
-            return;
-        }
+    setIsSubmitting(true);
+    try {
+      const endpoint = isRegisterMode ? '/api/v1/auth/register' : '/api/v1/auth/login';
+      const body = isRegisterMode
+        ? { fullName: formData.fullName, email: formData.email, password: formData.password }
+        : { email: formData.email, password: formData.password };
 
-        setIsSubmitting(true);
-        try {
-            const endpoint = isRegisterMode ? '/api/v1/auth/register' : '/api/v1/auth/login';
-            const body = isRegisterMode
-                ? { fullName: formData.fullName, email: formData.email, password: formData.password }
-                : { email: formData.email, password: formData.password };
-            const response = await fetch(apiUrl(endpoint), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(body)
-            });
-            const data = await response.json().catch(() => ({}));
+      const response = await fetch(apiUrl(endpoint), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const data = await response.json().catch(() => ({}));
 
-            if (!response.ok) {
-                throw new Error(data.message || 'Không thể kết nối tới máy chủ xác thực.');
-            }
+      if (!response.ok) {
+        throw new Error(data.message || 'Không thể kết nối tới máy chủ.');
+      }
 
-            if (isRegisterMode) {
-                setSubmitMessage('Đăng ký thành công. Đang chuyển tới trang đăng nhập...');
-                setTimeout(() => navigate('/login'), 700);
-            } else {
-                localStorage.setItem('authToken', data.token);
-                localStorage.setItem('authUser', JSON.stringify({
-                    userId: data.userId,
-                    fullName: data.fullName,
-                    email: data.email,
-                    role: data.role
-                }));
-                setSubmitMessage('Đăng nhập thành công');
-                setTimeout(() => navigate(data.role === 'ADMIN' ? '/admin' : '/'), 700);
-            }
-        } catch (error) {
-            setSubmitMessage(error.message);
-        } finally {
-            setIsSubmitting(false);
-        }
-    };
+      if (isRegisterMode) {
+        setSubmitMessage('Đăng ký thành công! Đang chuyển hướng...');
+        setTimeout(() => navigate('/login'), 900);
+      } else {
+        localStorage.setItem('authToken', data.token);
+        localStorage.setItem('authUser', JSON.stringify({
+          userId: data.userId,
+          fullName: data.fullName,
+          email: data.email,
+          role: data.role
+        }));
+        setSubmitMessage('Chào mừng trở lại!');
+        setTimeout(() => navigate(data.role === 'ADMIN' ? '/admin' : '/'), 600);
+      }
+    } catch (error) {
+      setSubmitMessage(error.message);
+      setIsError(true);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
-    return (
-        <div className="min-h-screen bg-[#09090A] text-white relative overflow-hidden font-sans">
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_18%_20%,rgba(255,184,0,0.18),transparent_42%),radial-gradient(circle_at_85%_15%,rgba(56,189,248,0.18),transparent_34%),linear-gradient(135deg,#09090A_0%,#0f1117_45%,#09090A_100%)]" />
-            <div className="pointer-events-none absolute -top-24 right-10 w-64 h-64 rounded-full bg-cyan-400/10 blur-3xl" />
-            <div className="pointer-events-none absolute bottom-0 left-0 w-72 h-72 rounded-full bg-[#ffb800]/10 blur-3xl" />
+  return (
+    <div className="min-h-screen bg-black text-white font-sans flex flex-col">
 
-            <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-8 lg:px-10 py-6 sm:py-10">
-                <div className="flex items-center justify-between mb-8 sm:mb-12">
-                    <Link
-                        to="/"
-                        className="inline-flex items-center gap-2 text-sm text-gray-300 hover:text-[#ffb800] transition"
-                    >
-                        <ArrowLeft className="w-4 h-4" /> Về trang chủ
-                    </Link>
+      {/* ── Full-screen cinematic backdrop ── */}
+      <div className="fixed inset-0 z-0">
+        <img
+          src={BACKDROPS[1]}
+          alt=""
+          className="w-full h-full object-cover opacity-40"
+          onError={(e) => { e.target.style.display = 'none'; }}
+        />
+        {/* Multi-layer gradient for readability */}
+        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/70 to-black/40" />
+        <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-transparent to-black/60" />
+      </div>
 
-                    <Link to="/" className="flex items-center gap-2.5 group">
-                        <div className="p-2 rounded-xl bg-gradient-to-tr from-cyan-500 to-blue-600 text-white shadow-lg shadow-cyan-500/25 group-hover:scale-105 transition-transform">
-                            <Film className="w-5 h-5" />
-                        </div>
-                        <span className="text-lg sm:text-xl font-black tracking-wider uppercase bg-gradient-to-r from-white via-slate-200 to-cyan-400 bg-clip-text text-transparent">
-                            Cine<span className="text-cyan-400">Pulse</span>
-                        </span>
-                    </Link>
+      {/* ── Top nav bar ── */}
+      <header className="relative z-20 px-6 sm:px-12 py-5 flex items-center justify-between">
+        <Link to="/" className="flex items-center gap-2.5 group">
+          {/* Logo mark */}
+          <div className="w-8 h-8 rounded bg-[#ffb800] flex items-center justify-center shrink-0">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M2 3h2.5L6 6H2V3zM6.5 3h3L11 6H7.5L6.5 3zM11.5 3H14v3h-3.5l1-3zM2 7h12v6H2V7z" fill="#0a0a0a"/>
+            </svg>
+          </div>
+          <span className="text-xl font-black tracking-wide text-white">
+            Movie<span className="text-[#ffb800]">Loom</span>
+          </span>
+        </Link>
+
+        <Link
+          to="/"
+          className="text-sm text-slate-400 hover:text-white transition hidden sm:block"
+        >
+          ← Về trang chủ
+        </Link>
+      </header>
+
+      {/* ── Main content ── */}
+      <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-10">
+        <div className="w-full max-w-[400px]">
+
+          {/* Form card — semi-transparent, blurred */}
+          <div className="bg-black/75 backdrop-blur-md rounded-2xl px-8 py-10 sm:px-10 shadow-2xl border border-white/[0.06]">
+
+            <h1 className="text-2xl sm:text-3xl font-bold text-white mb-1">
+              {isRegisterMode ? 'Tạo tài khoản' : 'Đăng nhập'}
+            </h1>
+            <p className="text-sm text-slate-400 mb-7">
+              {isRegisterMode
+                ? 'Tham gia để lưu watchlist và nhận gợi ý phim cá nhân.'
+                : 'Chào mừng trở lại. Tiếp tục hành trình điện ảnh của bạn.'}
+            </p>
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+
+              {/* Full name (register only) */}
+              {isRegisterMode && (
+                <div>
+                  <label htmlFor="fullName" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Họ và tên
+                  </label>
+                  <input
+                    id="fullName"
+                    name="fullName"
+                    value={formData.fullName}
+                    onChange={handleChange}
+                    required
+                    placeholder="Nguyễn Văn A"
+                    className="w-full bg-white/[0.07] border border-white/[0.12] rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#ffb800]/70 focus:bg-white/[0.10] transition"
+                  />
                 </div>
+              )}
 
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-stretch">
-                    <section className="rounded-3xl border border-white/10 bg-[#121215]/75 backdrop-blur-xl p-6 sm:p-8 shadow-[0_22px_60px_rgba(0,0,0,0.5)] animate-[cardIn_0.55s_ease-out]">
-                        <p className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] font-bold text-[#ffb800] bg-[#ffb800]/10 border border-[#ffb800]/35 rounded-full px-3 py-1 mb-4">
-                            MovieStream Account
-                        </p>
+              {/* Email */}
+              <div>
+                <label htmlFor="email" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Email
+                </label>
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  value={formData.email}
+                  onChange={handleChange}
+                  required
+                  placeholder="ban@email.com"
+                  className="w-full bg-white/[0.07] border border-white/[0.12] rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#ffb800]/70 focus:bg-white/[0.10] transition"
+                />
+              </div>
 
-                        <h1 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight">{labels.title}</h1>
-                        <p className="text-sm text-gray-400 mt-2.5 leading-relaxed">{labels.subtitle}</p>
-
-                        <form className="mt-7 space-y-4" onSubmit={handleSubmit}>
-                            {isRegisterMode && (
-                                <div>
-                                    <label htmlFor="fullName" className="text-xs text-gray-300 font-semibold">Họ và tên</label>
-                                    <div className="mt-1.5 relative">
-                                        <User className="absolute left-3 top-3.5 w-4 h-4 text-gray-500" />
-                                        <input
-                                            id="fullName"
-                                            name="fullName"
-                                            value={formData.fullName}
-                                            onChange={handleChange}
-                                            required
-                                            placeholder="Nguyễn Văn A"
-                                            className="w-full bg-[#1a1c23] border border-white/10 rounded-xl pl-10 pr-3 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-[#ffb800]/50 focus:border-[#ffb800]/60 transition"
-                                        />
-                                    </div>
-                                </div>
-                            )}
-
-                            <div>
-                                <label htmlFor="email" className="text-xs text-gray-300 font-semibold">Email</label>
-                                <div className="mt-1.5 relative">
-                                    <Mail className="absolute left-3 top-3.5 w-4 h-4 text-gray-500" />
-                                    <input
-                                        id="email"
-                                        name="email"
-                                        type="email"
-                                        value={formData.email}
-                                        onChange={handleChange}
-                                        required
-                                        placeholder="ban@email.com"
-                                        className="w-full bg-[#1a1c23] border border-white/10 rounded-xl pl-10 pr-3 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-cyan-500/45 focus:border-cyan-500/60 transition"
-                                    />
-                                </div>
-                            </div>
-
-                            <div>
-                                <label htmlFor="password" className="text-xs text-gray-300 font-semibold">Mật khẩu</label>
-                                <div className="mt-1.5 relative">
-                                    <Lock className="absolute left-3 top-3.5 w-4 h-4 text-gray-500" />
-                                    <input
-                                        id="password"
-                                        name="password"
-                                        type={showPassword ? 'text' : 'password'}
-                                        value={formData.password}
-                                        onChange={handleChange}
-                                        required
-                                        minLength={6}
-                                        placeholder="Tối thiểu 6 ký tự"
-                                        className="w-full bg-[#1a1c23] border border-white/10 rounded-xl pl-10 pr-11 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-[#ffb800]/50 focus:border-[#ffb800]/60 transition"
-                                    />
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowPassword((prev) => !prev)}
-                                        className="absolute right-3 top-3 text-gray-400 hover:text-[#ffb800] transition"
-                                        aria-label="Ẩn hoặc hiện mật khẩu"
-                                    >
-                                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                                    </button>
-                                </div>
-                            </div>
-
-                            {isRegisterMode && (
-                                <div>
-                                    <label htmlFor="confirmPassword" className="text-xs text-gray-300 font-semibold">Xác nhận mật khẩu</label>
-                                    <div className="mt-1.5 relative">
-                                        <Lock className="absolute left-3 top-3.5 w-4 h-4 text-gray-500" />
-                                        <input
-                                            id="confirmPassword"
-                                            name="confirmPassword"
-                                            type="password"
-                                            value={formData.confirmPassword}
-                                            onChange={handleChange}
-                                            required
-                                            minLength={6}
-                                            placeholder="Nhập lại mật khẩu"
-                                            className="w-full bg-[#1a1c23] border border-white/10 rounded-xl pl-10 pr-3 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-cyan-500/45 focus:border-cyan-500/60 transition"
-                                        />
-                                    </div>
-                                </div>
-                            )}
-
-                            {!isRegisterMode && (
-                                <div className="flex items-center justify-end">
-                                    <a href="#" className="text-xs font-semibold text-cyan-300 hover:text-cyan-200 transition">Quên mật khẩu?</a>
-                                </div>
-                            )}
-
-                            <button
-                                type="submit"
-                                disabled={isSubmitting}
-                                className="w-full rounded-xl py-2.5 px-4 text-sm font-black tracking-wide bg-gradient-to-r from-[#ffb800] to-[#ffc72c] text-[#09090A] hover:brightness-105 disabled:opacity-65 disabled:cursor-not-allowed transition shadow-[0_8px_26px_rgba(255,184,0,0.35)]"
-                            >
-                                {isSubmitting ? 'Đang xử lý...' : labels.submitText}
-                            </button>
-
-                            {submitMessage && (
-                                <p className="text-xs rounded-lg border border-[#ffb800]/30 bg-[#ffb800]/8 text-[#ffd86b] px-3 py-2">
-                                    {submitMessage}
-                                </p>
-                            )}
-                        </form>
-
-                        <p className="text-xs text-gray-400 mt-4">
-                            {labels.switchText}{' '}
-                            <Link to={labels.switchLink} className="font-bold text-cyan-300 hover:text-cyan-200 transition">
-                                {labels.switchCta}
-                            </Link>
-                        </p>
-                    </section>
-
-                    <aside className="rounded-3xl border border-white/10 bg-[#0f1118]/70 p-6 sm:p-8 backdrop-blur-xl animate-[cardIn_0.75s_ease-out]">
-                        <h2 className="text-xl sm:text-2xl font-black tracking-tight">Trải nghiệm cá nhân hóa theo gu phim của bạn</h2>
-                        <div className="h-1 w-24 bg-gradient-to-r from-[#ffb800] to-cyan-400 rounded-full mt-3" />
-
-                        <div className="mt-6 space-y-3">
-                            <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-                                <p className="text-xs uppercase tracking-wider text-[#ffb800] font-bold">AI Recommendation</p>
-                                <p className="text-sm text-gray-300 mt-1.5">Nhận gợi ý theo tâm trạng, thể loại yêu thích và lịch sử xem phim.</p>
-                            </div>
-
-                            <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-                                <p className="text-xs uppercase tracking-wider text-cyan-300 font-bold">Watchlist Sync</p>
-                                <p className="text-sm text-gray-300 mt-1.5">Lưu phim muốn xem, đánh dấu đã xem và đồng bộ trên mọi thiết bị.</p>
-                            </div>
-
-                            <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-                                <p className="text-xs uppercase tracking-wider text-[#ffb800] font-bold">Top Charts Alerts</p>
-                                <p className="text-sm text-gray-300 mt-1.5">Cập nhật nhanh các bảng xếp hạng phim nổi bật theo tuần.</p>
-                            </div>
-                        </div>
-                    </aside>
+              {/* Password */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label htmlFor="password" className="text-xs font-semibold text-slate-300">
+                    Mật khẩu
+                  </label>
+                  {!isRegisterMode && (
+                    <a href="#" className="text-xs text-slate-400 hover:text-[#ffb800] transition">
+                      Quên mật khẩu?
+                    </a>
+                  )}
                 </div>
-            </div>
+                <div className="relative">
+                  <input
+                    id="password"
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    value={formData.password}
+                    onChange={handleChange}
+                    required
+                    minLength={6}
+                    placeholder="Tối thiểu 6 ký tự"
+                    className="w-full bg-white/[0.07] border border-white/[0.12] rounded-lg px-4 pr-11 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#ffb800]/70 focus:bg-white/[0.10] transition"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(p => !p)}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition"
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </div>
+
+              {/* Confirm password (register only) */}
+              {isRegisterMode && (
+                <div>
+                  <label htmlFor="confirmPassword" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Xác nhận mật khẩu
+                  </label>
+                  <input
+                    id="confirmPassword"
+                    name="confirmPassword"
+                    type="password"
+                    value={formData.confirmPassword}
+                    onChange={handleChange}
+                    required
+                    minLength={6}
+                    placeholder="Nhập lại mật khẩu"
+                    className="w-full bg-white/[0.07] border border-white/[0.12] rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#ffb800]/70 focus:bg-white/[0.10] transition"
+                  />
+                </div>
+              )}
+
+              {/* Status message */}
+              {submitMessage && (
+                <p className={`text-xs px-3 py-2.5 rounded-lg border ${
+                  isError
+                    ? 'bg-red-500/10 border-red-500/30 text-red-400'
+                    : 'bg-[#ffb800]/10 border-[#ffb800]/30 text-[#ffd34d]'
+                }`}>
+                  {submitMessage}
+                </p>
+              )}
+
+              {/* Submit */}
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="w-full mt-1 py-3 rounded-lg bg-[#ffb800] text-black font-bold text-sm hover:brightness-110 disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-200 shadow-lg shadow-[#ffb800]/20"
+              >
+                {isSubmitting
+                  ? 'Đang xử lý...'
+                  : isRegisterMode ? 'Tạo tài khoản' : 'Đăng nhập'}
+              </button>
+            </form>
+
+            {/* Switch mode */}
+            <p className="text-sm text-slate-500 mt-6 text-center">
+              {isRegisterMode ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}{' '}
+              <Link
+                to={isRegisterMode ? '/login' : '/register'}
+                className="text-white font-semibold hover:text-[#ffb800] transition"
+              >
+                {isRegisterMode ? 'Đăng nhập' : 'Đăng ký miễn phí'}
+              </Link>
+            </p>
+          </div>
         </div>
-    );
+      </main>
+
+      {/* ── Footer ── */}
+      <footer className="relative z-10 text-center pb-6 px-4">
+        <p className="text-xs text-slate-700">
+          © 2026 MovieLoom · All Rights Reserved
+        </p>
+      </footer>
+    </div>
+  );
 }

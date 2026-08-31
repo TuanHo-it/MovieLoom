@@ -28,4 +28,8 @@ public interface MovieRepository extends JpaRepository<Movie, Long>, JpaSpecific
     // Lọc theo thể loại
     @Query("SELECT m FROM Movie m WHERE LOWER(m.genresText) LIKE LOWER(CONCAT('%', :genre, '%'))")
     Page<Movie> findByGenre(@Param("genre") String genre, Pageable pageable);
+
+    // Tìm phim theo diễn viên (search trong top_cast)
+    @Query("SELECT m FROM Movie m WHERE LOWER(m.topCast) LIKE LOWER(CONCAT('%', :actorName, '%')) ORDER BY m.popularity DESC")
+    List<Movie> findByActorName(@Param("actorName") String actorName);
 }

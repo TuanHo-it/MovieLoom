@@ -94,4 +94,12 @@
                     "Thriller", "War", "Western"
             );
         }
+
+        @Override
+        public List<MovieDTO> getMoviesByActor(String actorName) {
+            return movieRepository.findByActorName(actorName)
+                    .stream()
+                    .map(MovieDTO::fromEntity)
+                    .collect(Collectors.toList());
+        }
     }

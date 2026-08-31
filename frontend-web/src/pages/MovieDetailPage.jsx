@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import MovieRow from '../components/MovieRow';
+import ActorAvatarRow from '../components/ActorAvatarRow';
 import { getPosterUrl, getBackdropOrYoutubeThumbnail } from '../utils/movieHelper';
 import { apiUrl } from '../config/api';
 
@@ -267,12 +268,10 @@ export default function MovieDetailPage() {
 
                     {movie.topCast && (
                         <div>
-                            <h3 className="text-base font-bold text-[#ffb800] uppercase tracking-wider font-mono mb-2.5">
+                            <h3 className="text-base font-bold text-[#ffb800] uppercase tracking-wider font-mono mb-4">
                                 Dàn diễn viên chính
                             </h3>
-                            <p className="text-sm text-gray-300 bg-[#121215] p-4 rounded-xl border border-white/5">
-                                {movie.topCast}
-                            </p>
+                            <ActorAvatarRow topCast={movie.topCast} />
                         </div>
                     )}
                 </div>
