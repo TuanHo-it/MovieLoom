@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Bookmark, Check, Heart, LogOut, Play, User } from 'lucide-react';
+import { ArrowLeft, Bookmark, Check, LogOut, Play, User } from 'lucide-react';
 import Navbar from '../components/Navbar';
+import { apiUrl } from '../config/api';
+import MovieRowCard from '../components/MovieRowCard';
 
-function ProfileMovieSection({ icon: Icon, title, subtitle, accentClass, emptyText, actionText }) {
+function ProfileMovieSection({ icon: Icon, title, subtitle, accentClass, emptyText, actionText, movies = [] }) {
   return (
     <section className="font-sans">
       <div className="flex items-end justify-between gap-4 mb-3">
@@ -12,25 +14,34 @@ function ProfileMovieSection({ icon: Icon, title, subtitle, accentClass, emptyTe
             <span className={`w-1.5 h-4 rounded-sm ${accentClass}`} />
             <Icon className="w-4 h-4 text-[#ffb800]" />
             {title}
-            <span className="text-xs text-[#828290] font-mono font-medium ml-2">00 phim</span>
+            <span className="text-xs text-[#828290] font-mono font-medium ml-2">{movies.length} phim</span>
           </h2>
           <p className="text-xs text-gray-400 mt-0.5 ml-3.5">{subtitle}</p>
         </div>
       </div>
 
       <div className="h-px bg-gradient-to-r from-[#FFB800]/30 via-white/5 to-transparent mb-4" />
-      <div className="min-h-32 rounded-2xl border border-dashed border-white/10 bg-[#101014]/70 flex flex-col items-center justify-center text-center px-5 py-7">
-        <div className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center mb-3">
-          <Icon className="w-5 h-5 text-[#ffb800]" />
+
+      {movies.length === 0 ? (
+        <div className="min-h-32 rounded-2xl border border-dashed border-white/10 bg-[#101014]/70 flex flex-col items-center justify-center text-center px-5 py-7">
+          <div className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center mb-3">
+            <Icon className="w-5 h-5 text-[#ffb800]" />
+          </div>
+          <p className="text-sm font-semibold text-gray-300">{emptyText}</p>
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 mt-3 text-xs font-bold text-cyan-300 hover:text-white transition"
+          >
+            <Play className="w-3.5 h-3.5 fill-current" /> {actionText}
+          </Link>
         </div>
-        <p className="text-sm font-semibold text-gray-300">{emptyText}</p>
-        <Link
-          to="/"
-          className="inline-flex items-center gap-1.5 mt-3 text-xs font-bold text-cyan-300 hover:text-white transition"
-        >
-          <Play className="w-3.5 h-3.5 fill-current" /> {actionText}
-        </Link>
-      </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
+          {movies.map(movie => (
+            <MovieRowCard key={movie.id} movie={movie} />
+          ))}
+        </div>
+      )}
     </section>
   );
 }
@@ -38,12 +49,49 @@ function ProfileMovieSection({ icon: Icon, title, subtitle, accentClass, emptyTe
 export default function ProfilePage() {
   const navigate = useNavigate();
   const [authUser] = useState(() => JSON.parse(localStorage.getItem('authUser') || '{}'));
+  const [watchlist, setWatchlist] = useState([]);
+  const [watchHistory, setWatchHistory] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!localStorage.getItem('authToken')) {
       navigate('/login', { replace: true });
     }
   }, [navigate]);
+
+  useEffect(() => {
+    const fetchUserData = async () => {
+      const authToken = localStorage.getItem('authToken');
+      if (!authToken) return;
+
+      setLoading(true);
+      try {
+        const [watchlistRes, historyRes] = await Promise.all([
+          fetch(apiUrl('/api/v1/user/watchlist'), {
+            headers: { 'Authorization': `Bearer ${authToken}` }
+          }),
+          fetch(apiUrl('/api/v1/user/watch-history'), {
+            headers: { 'Authorization': `Bearer ${authToken}` }
+          })
+        ]);
+
+        if (watchlistRes.ok) {
+          const data = await watchlistRes.json();
+          setWatchlist(Array.isArray(data) ? data : []);
+        }
+        if (historyRes.ok) {
+          const data = await historyRes.json();
+          setWatchHistory(Array.isArray(data) ? data : []);
+        }
+      } catch (err) {
+        console.error('Error fetching user data:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchUserData();
+  }, []);
 
   const handleLogout = () => {
     localStorage.removeItem('authToken');
@@ -81,50 +129,45 @@ export default function ProfilePage() {
             </button>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 sm:gap-4 mt-8 pt-6 border-t border-white/10">
+          <div className="grid grid-cols-2 gap-2 sm:gap-4 mt-8 pt-6 border-t border-white/10">
             <div className="rounded-xl bg-white/[0.03] border border-white/5 p-3 sm:p-4">
               <p className="text-[10px] uppercase tracking-wider text-gray-500 font-mono">Watchlist</p>
-              <p className="text-xl font-black text-[#ffb800] mt-1">00</p>
+              <p className="text-xl font-black text-[#ffb800] mt-1">{watchlist.length}</p>
             </div>
             <div className="rounded-xl bg-white/[0.03] border border-white/5 p-3 sm:p-4">
               <p className="text-[10px] uppercase tracking-wider text-gray-500 font-mono">Đã xem</p>
-              <p className="text-xl font-black text-cyan-300 mt-1">00</p>
-            </div>
-            <div className="rounded-xl bg-white/[0.03] border border-white/5 p-3 sm:p-4">
-              <p className="text-[10px] uppercase tracking-wider text-gray-500 font-mono">Đã thích</p>
-              <p className="text-xl font-black text-rose-300 mt-1">00</p>
+              <p className="text-xl font-black text-cyan-300 mt-1">{watchHistory.length}</p>
             </div>
           </div>
         </section>
 
-        <div className="space-y-10">
-          <ProfileMovieSection
-            icon={Bookmark}
-            title="Watchlist"
-            subtitle="Những bộ phim bạn muốn xem trong thời gian tới"
-            accentClass="bg-[#ffb800]"
-            emptyText="Watchlist của bạn đang trống"
-            actionText="Khám phá phim để thêm vào Watchlist"
-          />
-          <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
-          <ProfileMovieSection
-            icon={Check}
-            title="Phim đã xem"
-            subtitle="Lịch sử những tác phẩm bạn đã thưởng thức"
-            accentClass="bg-cyan-400"
-            emptyText="Bạn chưa đánh dấu phim nào đã xem"
-            actionText="Tìm một bộ phim để bắt đầu"
-          />
-          <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
-          <ProfileMovieSection
-            icon={Heart}
-            title="Phim đã thích"
-            subtitle="Những bộ phim được bạn lưu lại bằng một trái tim"
-            accentClass="bg-rose-400"
-            emptyText="Bạn chưa có phim yêu thích"
-            actionText="Khám phá các phim nổi bật"
-          />
-        </div>
+        {loading ? (
+          <div className="text-center py-10">
+            <p className="text-gray-400">Đang tải dữ liệu...</p>
+          </div>
+        ) : (
+          <div className="space-y-10">
+            <ProfileMovieSection
+              icon={Bookmark}
+              title="Watchlist"
+              subtitle="Những bộ phim bạn muốn xem trong thời gian tới"
+              accentClass="bg-[#ffb800]"
+              emptyText="Watchlist của bạn đang trống"
+              actionText="Khám phá phim để thêm vào Watchlist"
+              movies={watchlist}
+            />
+            <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+            <ProfileMovieSection
+              icon={Check}
+              title="Phim đã xem"
+              subtitle="Lịch sử những tác phẩm bạn đã thưởng thức"
+              accentClass="bg-cyan-400"
+              emptyText="Bạn chưa đánh dấu phim nào đã xem"
+              actionText="Tìm một bộ phim để bắt đầu"
+              movies={watchHistory}
+            />
+          </div>
+        )}
       </main>
     </div>
   );

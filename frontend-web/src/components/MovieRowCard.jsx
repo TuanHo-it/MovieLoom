@@ -1,17 +1,89 @@
-import React, { useState } from 'react';
-import { Play, Heart, Star, Calendar, Clock } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Play, Star, Calendar, Clock, Bookmark, Check } from 'lucide-react';
 import { getPosterUrl } from '../utils/movieHelper';
 import { useNavigate } from 'react-router-dom';
+import { apiUrl } from '../config/api';
 
 export default function MovieRowCard({ movie, onSelectMovie }) {
-  const [isLiked, setIsLiked] = useState(false);
+  const [inWatchlist, setInWatchlist] = useState(false);
+  const [inWatchHistory, setInWatchHistory] = useState(false);
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
   if (!movie) return null;
 
-  const handleLike = (e) => {
+  useEffect(() => {
+    const checkStatus = async () => {
+      const authToken = localStorage.getItem('authToken');
+      if (!authToken || !movie.id) return;
+      try {
+        const [watchlistRes, historyRes] = await Promise.all([
+          fetch(apiUrl(`/api/v1/user/watchlist/check/${movie.id}`), {
+            headers: { 'Authorization': `Bearer ${authToken}` }
+          }),
+          fetch(apiUrl(`/api/v1/user/watch-history/check/${movie.id}`), {
+            headers: { 'Authorization': `Bearer ${authToken}` }
+          })
+        ]);
+        if (watchlistRes.ok) setInWatchlist((await watchlistRes.json()).inWatchlist);
+        if (historyRes.ok) setInWatchHistory((await historyRes.json()).inWatchHistory);
+      } catch (err) {
+        console.error('Error checking status:', err);
+      }
+    };
+    checkStatus();
+  }, [movie.id]);
+
+  const handleToggleWatchlist = async (e) => {
     e.stopPropagation();
-    setIsLiked(!isLiked);
+    const authToken = localStorage.getItem('authToken');
+    if (!authToken) {
+      navigate('/login');
+      return;
+    }
+    setLoading(true);
+    try {
+      const endpoint = inWatchlist ? '/api/v1/user/watchlist/remove' : '/api/v1/user/watchlist/add';
+      const res = await fetch(apiUrl(endpoint), {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${authToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ movieId: movie.id })
+      });
+      if (res.ok) setInWatchlist(!inWatchlist);
+    } catch (err) {
+      console.error('Error toggling watchlist:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleToggleWatched = async (e) => {
+    e.stopPropagation();
+    const authToken = localStorage.getItem('authToken');
+    if (!authToken) {
+      navigate('/login');
+      return;
+    }
+    setLoading(true);
+    try {
+      const endpoint = inWatchHistory ? '/api/v1/user/watch-history/remove' : '/api/v1/user/watch-history/mark';
+      const res = await fetch(apiUrl(endpoint), {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${authToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ movieId: movie.id })
+      });
+      if (res.ok) setInWatchHistory(!inWatchHistory);
+    } catch (err) {
+      console.error('Error toggling watch history:', err);
+    } finally {
+      setLoading(false);
+    }
   };
 
   // 1. Chuan hoa poster tu TMDB / DB
@@ -94,21 +166,41 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
           )
         )}
 
-        {/* Nút thả tim / yêu thích */}
-        <button
-          type="button"
-          onClick={handleLike}
-          className={`
-            absolute right-2.5 top-2.5 z-20 flex h-7 w-7 items-center justify-center rounded-full
-            border backdrop-blur-md transition-all duration-200 active:scale-90
-            ${isLiked
-              ? 'border-[#e50914]/60 bg-[#e50914] text-white opacity-100'
-              : 'border-white/15 bg-black/50 text-white opacity-0 group-hover:opacity-100 hover:border-[#ffb800]/50 hover:bg-black/80'
-            }
-          `}
-        >
-          <Heart size={12} className={isLiked ? 'fill-current' : ''} />
-        </button>
+        {/* Nút Watchlist & Watched */}
+        <div className="absolute right-2.5 top-2.5 z-20 flex gap-1.5">
+          <button
+            type="button"
+            onClick={handleToggleWatchlist}
+            disabled={loading}
+            className={`
+              flex h-7 w-7 items-center justify-center rounded-full
+              border backdrop-blur-md transition-all duration-200 active:scale-90
+              ${inWatchlist
+                ? 'border-[#ffb800]/60 bg-[#ffb800] text-black'
+                : 'border-white/15 bg-black/50 text-white opacity-0 group-hover:opacity-100 hover:border-[#ffb800]/50 hover:bg-black/80'
+              }
+            `}
+            title={inWatchlist ? 'Bỏ khỏi watchlist' : 'Thêm vào watchlist'}
+          >
+            <Bookmark size={12} className={inWatchlist ? 'fill-current' : ''} />
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleWatched}
+            disabled={loading}
+            className={`
+              flex h-7 w-7 items-center justify-center rounded-full
+              border backdrop-blur-md transition-all duration-200 active:scale-90
+              ${inWatchHistory
+                ? 'border-cyan-400/60 bg-cyan-400 text-black'
+                : 'border-white/15 bg-black/50 text-white opacity-0 group-hover:opacity-100 hover:border-cyan-400/50 hover:bg-black/80'
+              }
+            `}
+            title={inWatchHistory ? 'Bỏ khỏi lịch sử' : 'Đánh dấu đã xem'}
+          >
+            <Check size={12} className={inWatchHistory ? 'fill-current' : ''} />
+          </button>
+        </div>
 
         {/* Hover Icon Play Center */}
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">

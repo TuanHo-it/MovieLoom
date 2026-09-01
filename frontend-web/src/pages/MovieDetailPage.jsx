@@ -17,10 +17,11 @@ export default function MovieDetailPage() {
     const [movie, setMovie] = useState(null);
     const [similarMovies, setSimilarMovies] = useState([]);
     const [isPlayingTrailer, setIsPlayingTrailer] = useState(false);
-    const [isSaved, setIsSaved] = useState(false);
-    const [isWatched, setIsWatched] = useState(false);
+    const [inWatchlist, setInWatchlist] = useState(false);
+    const [inWatchHistory, setInWatchHistory] = useState(false);
     const [userRating, setUserRating] = useState(0);
     const [loading, setLoading] = useState(true);
+    const [actionLoading, setActionLoading] = useState(false);
 
     useEffect(() => {
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -38,8 +39,30 @@ export default function MovieDetailPage() {
                 // 2. Lấy top phim tương tự/gợi ý để hiển thị hàng dưới
                 const similarRes = await fetch(apiUrl('/api/v1/movies/top10'));
                 if (similarRes.ok) {
-                  const allTop = await similarRes.json();
-                  setSimilarMovies(allTop.filter((m) => String(m.id) !== String(id)).slice(0, 6));
+                    const allTop = await similarRes.json();
+                    setSimilarMovies(allTop.filter((m) => String(m.id) !== String(id)).slice(0, 6));
+                }
+
+                // 3. Kiểm tra trạng thái watchlist & watch history nếu đăng nhập
+                const authToken = localStorage.getItem('authToken');
+                if (authToken) {
+                    const [watchlistRes, historyRes] = await Promise.all([
+                        fetch(apiUrl(`/api/v1/user/watchlist/check/${id}`), {
+                            headers: { 'Authorization': `Bearer ${authToken}` }
+                        }).catch(() => null),
+                        fetch(apiUrl(`/api/v1/user/watch-history/check/${id}`), {
+                            headers: { 'Authorization': `Bearer ${authToken}` }
+                        }).catch(() => null)
+                    ]);
+
+                    if (watchlistRes?.ok) {
+                        const data = await watchlistRes.json();
+                        setInWatchlist(data.inWatchlist || false);
+                    }
+                    if (historyRes?.ok) {
+                        const data = await historyRes.json();
+                        setInWatchHistory(data.inWatchHistory || false);
+                    }
                 }
             } catch (err) {
                 console.error('Fetch movie detail error:', err);
@@ -52,6 +75,62 @@ export default function MovieDetailPage() {
             loadMovieData();
         }
     }, [id]);
+
+    const handleToggleWatchlist = async () => {
+        const authToken = localStorage.getItem('authToken');
+        if (!authToken) {
+            navigate('/login');
+            return;
+        }
+
+        setActionLoading(true);
+        try {
+            const endpoint = inWatchlist ? '/api/v1/user/watchlist/remove' : '/api/v1/user/watchlist/add';
+            const res = await fetch(apiUrl(endpoint), {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${authToken}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ movieId: Number(id) })
+            });
+            if (res.ok) {
+                setInWatchlist(!inWatchlist);
+            }
+        } catch (err) {
+            console.error('Error toggling watchlist:', err);
+        } finally {
+            setActionLoading(false);
+        }
+    };
+
+    const handleToggleWatchHistory = async () => {
+        const authToken = localStorage.getItem('authToken');
+        if (!authToken) {
+            navigate('/login');
+            return;
+        }
+
+        setActionLoading(true);
+        try {
+            const endpoint = inWatchHistory ? '/api/v1/user/watch-history/remove' : '/api/v1/user/watch-history/mark';
+            const res = await fetch(apiUrl(endpoint), {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${authToken}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ movieId: Number(id) })
+            });
+            if (res.ok) {
+                setInWatchHistory(!inWatchHistory);
+            }
+        } catch (err) {
+            console.error('Error toggling watch history:', err);
+        } finally {
+            setActionLoading(false);
+        }
+    };
 
     if (loading) {
         return (
@@ -242,17 +321,19 @@ export default function MovieDetailPage() {
 
                         <div className="flex items-center gap-2">
                             <button
-                                onClick={() => setIsSaved(!isSaved)}
-                                className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer ${isSaved ? 'bg-[#ffb800]/15 border-[#ffb800]/60 text-[#ffd34d]' : 'bg-white/5 border-white/10 hover:border-white/25 text-white'}`}
+                                onClick={handleToggleWatchlist}
+                                disabled={actionLoading}
+                                className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer disabled:opacity-50 ${inWatchlist ? 'bg-[#ffb800]/15 border-[#ffb800]/60 text-[#ffd34d]' : 'bg-white/5 border-white/10 hover:border-white/25 text-white'}`}
                             >
-                                <Plus size={14} /> {isSaved ? 'Trong Watchlist' : 'Thêm vào Watchlist'}
+                                <Plus size={14} /> {inWatchlist ? 'Trong Watchlist' : 'Thêm vào Watchlist'}
                             </button>
 
                             <button
-                                onClick={() => setIsWatched(!isWatched)}
-                                className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer ${isWatched ? 'bg-green-500/15 border-green-500/60 text-green-400' : 'bg-white/5 border-white/10 hover:border-white/25 text-white'}`}
+                                onClick={handleToggleWatchHistory}
+                                disabled={actionLoading}
+                                className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer disabled:opacity-50 ${inWatchHistory ? 'bg-green-500/15 border-green-500/60 text-green-400' : 'bg-white/5 border-white/10 hover:border-white/25 text-white'}`}
                             >
-                                <Check size={14} /> {isWatched ? 'Đã xem' : 'Đánh dấu đã xem'}
+                                <Check size={14} /> {inWatchHistory ? 'Đã xem' : 'Đánh dấu đã xem'}
                             </button>
                         </div>
                     </div>
