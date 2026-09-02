@@ -93,7 +93,7 @@ export default function HomePage() {
 
         {/* HÀNG 1: Top 10 thịnh hành */}
         <Top10Row
-          title="Top 10 trên MovieStream tuần này"
+          title="Top 10 trên MovieLoom tuần này"
           subtitle="Bảng xếp hạng dựa trên lượng tương tác và độ hot của phim"
           movies={top10Movies}
           onSelectMovie={handleSelectMovie}

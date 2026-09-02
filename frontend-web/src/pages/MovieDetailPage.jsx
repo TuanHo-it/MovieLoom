@@ -2,13 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
     Star, Play, Plus, Check, Heart, ArrowLeft,
-    Clock, Film, Sparkles
+    Clock, Film, Sparkles, Ticket, ExternalLink, PlayCircle
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import MovieRow from '../components/MovieRow';
 import Top10Row from '../components/Top10Row';
 import ActorAvatarRow from '../components/ActorAvatarRow';
 import { getPosterUrl, getBackdropOrYoutubeThumbnail } from '../utils/movieHelper';
+import { generateBookingLinks } from '../utils/ticketLinks';
 import { apiUrl } from '../config/api';
 
 export default function MovieDetailPage() {
@@ -24,6 +25,7 @@ export default function MovieDetailPage() {
     const [userRating, setUserRating] = useState(0);
     const [loading, setLoading] = useState(true);
     const [actionLoading, setActionLoading] = useState(false);
+    const [watchProviders, setWatchProviders] = useState(null);
 
     useEffect(() => {
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -61,7 +63,7 @@ export default function MovieDetailPage() {
                     console.warn('Lỗi tải Top 10 thịnh hành:', topErr);
                 }
 
-                // 3. Kiểm tra trạng thái watchlist & watch history nếu đăng nhập
+                // 4. Kiểm tra trạng thái watchlist & watch history nếu đăng nhập
                 const authToken = localStorage.getItem('authToken');
                 if (authToken) {
                     const [watchlistRes, historyRes] = await Promise.all([
@@ -74,12 +76,31 @@ export default function MovieDetailPage() {
                     ]);
 
                     if (watchlistRes?.ok) {
-                        const data = await watchlistRes.json();
-                        setInWatchlist(data.inWatchlist || false);
+                        const resData = await watchlistRes.json();
+                        setInWatchlist(resData.inWatchlist || false);
                     }
                     if (historyRes?.ok) {
-                        const data = await historyRes.json();
-                        setInWatchHistory(data.inWatchHistory || false);
+                        const resData = await historyRes.json();
+                        setInWatchHistory(resData.inWatchHistory || false);
+                    }
+                }
+
+                // 5. Lấy danh sách nền tảng phát trực tuyến từ TMDB Watch Providers
+                const tmdbKey = import.meta.env.VITE_TMDB_API_KEY;
+                if (tmdbKey) {
+                    try {
+                        const providerRes = await fetch(
+                            `https://api.themoviedb.org/3/movie/${id}/watch/providers?api_key=${tmdbKey}`
+                        );
+                        if (providerRes.ok) {
+                            const pData = await providerRes.json();
+                            const localeData = pData.results?.VN || pData.results?.US;
+                            if (localeData && localeData.link) {
+                                setWatchProviders(localeData);
+                            }
+                        }
+                    } catch (pErr) {
+                        console.warn('Không thể tải watch providers:', pErr);
                     }
                 }
             } catch (err) {
@@ -164,7 +185,7 @@ export default function MovieDetailPage() {
                 <p className="text-gray-400">Không tìm thấy thông tin tác phẩm này.</p>
                 <button
                     onClick={() => navigate('/')}
-                    className="px-4 py-2 bg-[#ffb800] text-black font-bold text-xs rounded-xl"
+                    className="px-4 py-2 bg-[#ffb800] text-black font-bold text-xs rounded-xl cursor-pointer"
                 >
                     Về Trang Chủ
                 </button>
@@ -174,6 +195,7 @@ export default function MovieDetailPage() {
 
     // Tách genres từ chuỗi text lưu trong MySQL (ví dụ: "Action Adventure Sci-Fi")
     const genresList = movie.genresText ? movie.genresText.split(' ').filter(Boolean) : [];
+    const bookingLinks = generateBookingLinks(movie.title);
 
     return (
         <div className="min-h-screen bg-[#09090A] text-white font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
@@ -375,7 +397,76 @@ export default function MovieDetailPage() {
                     )}
                 </div>
 
+                {/* CỘT PHẢI: THÔNG TIN CHI TIẾT & ĐẶT VÉ */}
                 <div className="lg:col-span-4 space-y-5">
+
+                    {/* KHỐI ĐẶT VÉ & XEM PHIM (AFFILIATE / DEEPLINK) */}
+                    <div className="p-5 rounded-2xl bg-[#121215] border border-white/10 space-y-3.5">
+                        <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                            <h3 className="text-xs font-bold text-[#ffb800] uppercase tracking-widest font-mono flex items-center gap-1.5">
+                                <Ticket size={15} /> Khám phá & Đặt vé
+                            </h3>
+                            <span className="text-[10px] text-gray-500 font-mono">Affiliate links</span>
+                        </div>
+
+                        <p className="text-xs text-gray-400 leading-relaxed">
+                            Xem lịch chiếu tại rạp gần bạn hoặc tìm suất chiếu chính thức:
+                        </p>
+
+                        <div className="flex flex-col gap-2 pt-1 font-mono text-xs">
+                            {/* Nút tìm suất chiếu toàn quốc qua Google */}
+                            <a
+                                href={bookingLinks.googleShowtimes}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="w-full py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-[#ffb800] to-[#ffd34d] text-black font-bold flex items-center justify-between hover:opacity-90 transition shadow-lg"
+                            >
+                                <span className="flex items-center gap-2">
+                                    <Ticket size={16} /> Tìm suất chiếu rạp
+                                </span>
+                                <ExternalLink size={14} />
+                            </a>
+
+                            {/* Cụm nút rạp CGV & Galaxy */}
+                            <div className="grid grid-cols-2 gap-2">
+                                <a
+                                    href={bookingLinks.cgv}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="py-2 px-3 rounded-xl bg-white/5 border border-white/10 hover:border-red-500/50 hover:bg-red-500/10 text-gray-200 transition flex items-center justify-between"
+                                >
+                                    <span>Vé CGV</span>
+                                    <ExternalLink size={12} className="text-gray-400" />
+                                </a>
+
+                                <a
+                                    href={bookingLinks.galaxy}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="py-2 px-3 rounded-xl bg-white/5 border border-white/10 hover:border-orange-500/50 hover:bg-orange-500/10 text-gray-200 transition flex items-center justify-between"
+                                >
+                                    <span>Galaxy Cinema</span>
+                                    <ExternalLink size={12} className="text-gray-400" />
+                                </a>
+                            </div>
+
+                            {/* Nút xem Online (nếu JustWatch/TMDB có dữ liệu) */}
+                            {watchProviders?.link && (
+                                <a
+                                    href={watchProviders.link}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="mt-1 py-2 px-3 rounded-xl bg-blue-500/10 border border-blue-500/30 hover:bg-blue-500/20 text-blue-400 transition flex items-center justify-between"
+                                >
+                                    <span className="flex items-center gap-2">
+                                        <PlayCircle size={14} /> Xem trên nền tảng số
+                                    </span>
+                                    <ExternalLink size={12} />
+                                </a>
+                            )}
+                        </div>
+                    </div>
+
                     <div className="p-5 rounded-2xl bg-[#121215] border border-white/10 space-y-4">
                         <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest font-mono border-b border-white/10 pb-2">
                             Thông tin chi tiết
