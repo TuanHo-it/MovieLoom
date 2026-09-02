@@ -4,6 +4,7 @@ import com.moviestream.backend_service.dto.RecommendationRequestDTO;
 import com.moviestream.backend_service.entity.Movie;
 import com.moviestream.backend_service.repository.MovieRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.*;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.bind.annotation.*;
@@ -25,6 +26,9 @@ public class RecommendationController {
     @Value("${ai.service.url:http://localhost:8000/api/v1/recommend}")
     private String fastApiUrl;
 
+    @Value("${ai.similar.url:http://localhost:8000/api/v1/recommend/similar}")
+    private String aiSimilarUrl;
+
     @Value("${ai.sync.url:http://localhost:8000/api/v1/movies/sync}")
     private String aiSyncUrl;
 
@@ -34,6 +38,81 @@ public class RecommendationController {
         factory.setConnectTimeout(5000); // 5 giây
         factory.setReadTimeout(15000);   // 15 giây
         this.restTemplate = new RestTemplate(factory);
+    }
+
+    @GetMapping("/similar/{movieId}")
+    public ResponseEntity<Object> getSimilarMovies(
+            @PathVariable Long movieId,
+            @RequestParam(value = "topK", defaultValue = "10") int topK) {
+        try {
+            String targetUrl = aiSimilarUrl + "/" + movieId + "?top_k=" + topK;
+            ResponseEntity<Map> response = restTemplate.getForEntity(targetUrl, Map.class);
+            if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
+                Object similarMovies = response.getBody().get("similar_movies");
+                if (similarMovies != null) {
+                    return ResponseEntity.ok(similarMovies);
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("AI similar call failed, fallback to DB: " + e.getMessage());
+        }
+
+        // Chế độ dự phòng: Lấy phim cùng thể loại từ MySQL
+        return ResponseEntity.ok(getFallbackSimilarMovies(movieId, topK));
+    }
+
+    private List<Map<String, Object>> getFallbackSimilarMovies(Long movieId, int topK) {
+        try {
+            Optional<Movie> currentMovieOpt = movieRepository.findById(movieId);
+            if (currentMovieOpt.isEmpty()) {
+                return Collections.emptyList();
+            }
+
+            Movie currentMovie = currentMovieOpt.get();
+            String genres = currentMovie.getGenresText();
+            String firstGenre = "";
+            if (genres != null && !genres.isBlank()) {
+                String[] parts = genres.trim().split("\\s+");
+                if (parts.length > 0) {
+                    firstGenre = parts[0];
+                }
+            }
+
+            List<Movie> candidates;
+            if (!firstGenre.isBlank()) {
+                candidates = movieRepository.findByGenre(firstGenre, PageRequest.of(0, topK + 5)).getContent();
+            } else {
+                candidates = movieRepository.findTop10ByOrderByPopularityDesc();
+            }
+
+            return candidates.stream()
+                    .filter(m -> !m.getId().equals(movieId))
+                    .limit(topK)
+                    .map(m -> {
+                        Map<String, Object> map = new HashMap<>();
+                        map.put("id", m.getId());
+                        map.put("title", m.getTitle());
+                        map.put("genres", m.getGenresText());
+                        map.put("genres_text", m.getGenresText());
+                        map.put("director", m.getDirector());
+                        map.put("top_cast", m.getTopCast());
+                        map.put("overview", m.getOverview());
+                        map.put("vote_average", m.getVoteAverage());
+                        map.put("popularity", m.getPopularity());
+                        map.put("release_date", m.getReleaseDate() != null ? m.getReleaseDate().toString() : "");
+                        map.put("status", m.getStatus() != null ? m.getStatus() : "released");
+                        map.put("poster_path", m.getPosterPath());
+                        map.put("trailer_youtube_key", m.getTrailerYoutubeKey());
+                        map.put("backdrop_path", m.getBackdropPath());
+                        map.put("runtime", m.getRuntime());
+                        map.put("similarity_score", 0.75);
+                        map.put("final_ranking_score", 0.75);
+                        return map;
+                    })
+                    .collect(Collectors.toList());
+        } catch (Exception ex) {
+            return Collections.emptyList();
+        }
     }
 
     @PostMapping("/chat")

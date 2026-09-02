@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import MovieRow from '../components/MovieRow';
+import Top10Row from '../components/Top10Row';
 import ActorAvatarRow from '../components/ActorAvatarRow';
 import { getPosterUrl, getBackdropOrYoutubeThumbnail } from '../utils/movieHelper';
 import { apiUrl } from '../config/api';
@@ -16,6 +17,7 @@ export default function MovieDetailPage() {
 
     const [movie, setMovie] = useState(null);
     const [similarMovies, setSimilarMovies] = useState([]);
+    const [top10Movies, setTop10Movies] = useState([]);
     const [isPlayingTrailer, setIsPlayingTrailer] = useState(false);
     const [inWatchlist, setInWatchlist] = useState(false);
     const [inWatchHistory, setInWatchHistory] = useState(false);
@@ -36,11 +38,27 @@ export default function MovieDetailPage() {
                 const data = await res.json();
                 setMovie(data);
 
-                // 2. Lấy top phim tương tự/gợi ý để hiển thị hàng dưới
-                const similarRes = await fetch(apiUrl('/api/v1/movies/top10'));
-                if (similarRes.ok) {
-                    const allTop = await similarRes.json();
-                    setSimilarMovies(allTop.filter((m) => String(m.id) !== String(id)).slice(0, 6));
+                // 2. Lấy top phim tương tự từ AI Recommendation Service (FAISS Vector Index)
+                try {
+                    const similarRes = await fetch(apiUrl(`/api/v1/recommendation/similar/${id}?topK=12`));
+                    if (similarRes.ok) {
+                        const similarData = await similarRes.json();
+                        const list = Array.isArray(similarData) ? similarData : (similarData.similar_movies || []);
+                        setSimilarMovies(list);
+                    }
+                } catch (simErr) {
+                    console.warn('Lỗi tải danh sách phim tương tự:', simErr);
+                }
+
+                // 3. Lấy Top 10 phim thịnh hành cho hàng riêng biệt
+                try {
+                    const topRes = await fetch(apiUrl('/api/v1/movies/top10'));
+                    if (topRes.ok) {
+                        const allTop = await topRes.json();
+                        setTop10Movies(allTop);
+                    }
+                } catch (topErr) {
+                    console.warn('Lỗi tải Top 10 thịnh hành:', topErr);
                 }
 
                 // 3. Kiểm tra trạng thái watchlist & watch history nếu đăng nhập
@@ -390,13 +408,25 @@ export default function MovieDetailPage() {
                 </div>
             </div>
 
-            {/* 4. PHIM TƯƠNG TỰ */}
-            <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-10 border-t border-white/10">
+            {/* 4. CÁC HÀNG PHIM ĐỀ XUẤT (2 HÀNG RIÊNG BIỆT) */}
+            <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-10 border-t border-white/10 space-y-12">
+                {/* HÀNG 1: PHIM TƯƠNG TỰ (AI VECTOR FAISS) */}
                 <MovieRow
                     title="Tác phẩm tương tự (More Like This)"
-                    subtitle="Gợi ý tự động dựa trên độ hot và danh mục phim"
+                    subtitle="Gợi ý thông minh dựa trên độ tương đồng nội dung & vector embedding (FAISS Engine)"
                     movies={similarMovies}
                     onSelectMovie={(selected) => navigate(`/movie/${selected.id}`)}
+                />
+
+                <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+
+                {/* HÀNG 2: TOP 10 THỊNH HÀNH TRÊN MOVIESTREAM */}
+                <Top10Row
+                    title="Top 10 Phim Thịnh Hành Tuần Này"
+                    subtitle="Bảng xếp hạng các tác phẩm được quan tâm và đánh giá cao nhất trên hệ thống"
+                    movies={top10Movies}
+                    onSelectMovie={(selected) => navigate(`/movie/${selected.id || selected.movie_id}`)}
+                    viewAllLink="/movies?sortBy=popularity"
                 />
             </div>
 

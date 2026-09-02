@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Play, Star, Calendar, Clock, Bookmark, Check } from 'lucide-react';
+import { Play, Star, Calendar, Clock, Bookmark, Check, Sparkles } from 'lucide-react';
 import { getPosterUrl } from '../utils/movieHelper';
 import { useNavigate } from 'react-router-dom';
 import { apiUrl } from '../config/api';
@@ -101,6 +101,10 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
   const hasValidVote = rawVote !== null && rawVote !== undefined && Number(rawVote) > 0;
   const rating = hasValidVote ? Number(rawVote).toFixed(1) : null;
 
+  // 3.1 Lay diem tuong dong neu la goi y AI
+  const simScore = movie.similarity_score ?? movie.similarityScore;
+  const simPercentage = (simScore != null && Number(simScore) > 0) ? Math.round(Number(simScore) * 100) : null;
+
   // 4. The loai
   const rawGenres = movie.genres || movie.genres_text || movie.genresText || movie.gen;
   const genres = Array.isArray(rawGenres)
@@ -149,7 +153,7 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
         {/* Gradient shadow overlay */}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0f0f13] via-transparent to-transparent opacity-80" />
 
-        {/* Top Left Badge: Sắp chiếu (Gradient Xanh Dương Nhạt) HOẶC Vote Rating */}
+        {/* Top Left Badge: Sắp chiếu HOẶC Similarity Match HOẶC Vote Rating */}
         {isUpcoming ? (
           <div className="absolute left-2.5 top-2.5 z-10 flex items-center gap-1 rounded-md bg-gradient-to-r from-[#38bdf8] to-[#0284c7] px-2 py-0.5 shadow-md shadow-sky-500/20 border border-sky-300/30">
             <Clock size={10} className="text-white stroke-[2.5]" />
@@ -158,12 +162,18 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
             </span>
           </div>
         ) : (
-          rating && (
-            <div className="absolute left-2.5 top-2.5 z-10 flex items-center gap-1 rounded-md border border-[#ffb800]/30 bg-black/75 px-1.5 py-0.5 shadow-md backdrop-blur-sm">
-              <Star size={10} className="fill-[#ffb800] text-[#ffb800]" />
-              <span className="font-mono text-[10.5px] font-bold text-[#ffd34d]">{rating}</span>
-            </div>
-          )
+          <div className="absolute left-2.5 top-2.5 z-10 flex flex-col gap-1 items-start">
+            {simPercentage != null && (
+              <div className="flex items-center gap-1 rounded-md border border-emerald-500/40 bg-black/85 px-1.5 py-0.5 shadow-md backdrop-blur-sm">
+                <span className="font-mono text-[10px] font-bold text-emerald-300">{simPercentage}% tương đồng</span>
+              </div>
+            )}
+            {rating && (
+              <div className="flex items-center gap-1 rounded-md border border-[#ffb800]/30 bg-black/75 px-1.5 py-0.5 shadow-md backdrop-blur-sm">
+                <span className="font-mono text-[10.5px] font-bold text-[#ffd34d]">{rating}</span>
+              </div>
+            )}
+          </div>
         )}
 
         {/* Nút Watchlist & Watched */}

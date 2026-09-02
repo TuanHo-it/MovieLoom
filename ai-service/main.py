@@ -173,6 +173,79 @@ def health_check():
     }
 
 
+#  ENDPOINT GỢI Ý PHIM TƯƠNG TỰ DỰA TRÊN VECTOR EMBEDDINGS (ITEM-TO-ITEM RETRIEVAL)
+
+@app.get("/api/v1/recommend/similar/{movie_id}")
+def get_similar_movies(movie_id: int, top_k: int = 10):
+    try:
+        if movie_id not in id_to_idx:
+            raise HTTPException(status_code=404, detail=f"Không tìm thấy phim với ID {movie_id} trong Vector Index")
+
+        target_idx = id_to_idx[movie_id]
+        target_movie = movies_metadata[target_idx]
+        target_vec = movie_vectors[target_idx:target_idx + 1]  # shape (1, 384)
+
+        # Lấy top_k + 10 ứng viên để lọc bỏ chính nó và dự phòng
+        search_k = min(top_k + 10, faiss_index.ntotal)
+        distances, indices = faiss_index.search(target_vec, search_k)
+
+        similar_candidates = []
+        for rank, cand_idx in enumerate(indices[0]):
+            if cand_idx == -1 or cand_idx >= len(movies_metadata):
+                continue
+            cand_m = movies_metadata[cand_idx]
+            cand_id = cand_m.get("id")
+            if cand_id == movie_id:
+                continue
+
+            # Cosine similarity (do vector đã L2-normalized)
+            sim_score = max(0.0, min(float(distances[0][rank]), 1.0))
+
+            # Kết hợp thêm bayesian rating và độ phổ biến nhẹ để tránh phim quá kém chất lượng
+            bayesian_rate = float(cand_m.get('bayesian_rating', 0.5))
+            pop_score = np.log1p(float(cand_m.get('popularity', 1.0))) / np.log1p(GLOBAL_MAX_POP)
+            final_score = 0.70 * sim_score + 0.20 * bayesian_rate + 0.10 * pop_score
+
+            m_release_date = str(cand_m.get("release_date", ""))
+            movie_item = {
+                "idx": int(cand_idx),
+                "id": int(cand_id),
+                "title": str(cand_m.get("title", "")),
+                "genres": str(cand_m.get("genres_text", "")),
+                "genres_text": str(cand_m.get("genres_text", "")),
+                "director": str(cand_m.get("director", "")),
+                "top_cast": str(cand_m.get("top_cast", "")),
+                "overview": str(cand_m.get("overview", "")),
+                "vote_average": float(cand_m.get("vote_average", 0.0)),
+                "popularity": float(cand_m.get("popularity", 0.0)),
+                "release_date": m_release_date,
+                "status": str(cand_m.get("status", "released")),
+                "poster_path": str(cand_m.get("poster_path", "") or ""),
+                "trailer_youtube_key": str(cand_m.get("trailer_youtube_key", "") or ""),
+                "backdrop_path": str(cand_m.get("backdrop_path", "") or ""),
+                "runtime": int(cand_m.get("runtime", 0) or 0),
+                "similarity_score": round(sim_score, 4),
+                "final_ranking_score": round(float(final_score), 4)
+            }
+            similar_candidates.append(movie_item)
+
+        similar_candidates.sort(key=lambda x: x["final_ranking_score"], reverse=True)
+        final_list = similar_candidates[:top_k]
+
+        return {
+            "status": "success",
+            "target_movie_id": movie_id,
+            "target_title": str(target_movie.get("title", "")),
+            "total_candidates": len(final_list),
+            "similar_movies": final_list
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+
 #  ROCCHIO USER PROFILE VECTO
 
 def build_rocchio_profile_vector(history: List[UserHistoryItem]):
