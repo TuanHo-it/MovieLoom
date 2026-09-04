@@ -8,7 +8,7 @@ load_dotenv()
 
 TMDB_KEY = os.getenv("TMDB_API_KEY", "")
 DB_URL = os.getenv("DB_URL", "mysql+pymysql://root:01238780545@localhost:3306/movieloom_db?charset=utf8mb4")
-
+AI_SYNC_URL = os.getenv("AI_SYNC_URL", "http://localhost:8000/api/v1/movies/sync")
 session = requests.Session()
 
 def get_upcoming_movies(page=1):
@@ -70,7 +70,7 @@ def get_movie_details(movie_id):
     }
 
 def main():
-    print("[1/2] Dang cao du lieu phim sap chieu rap tu TMDB...")
+    print("[1/3] Dang cao du lieu phim sap chieu rap tu TMDB...")
     raw_list = get_upcoming_movies(page=1)
     if not raw_list:
         print("Khong tim thay phim sap chieu.")
@@ -87,7 +87,7 @@ def main():
         return
 
     # [2/2] Luu truc tiep vao MySQL
-    print("\n[2/2] Dang luu vao bang `movies` cua MySQL...")
+    print("\n[2/3] Dang luu vao bang `movies` cua MySQL...")
     engine = create_engine(DB_URL)
     
     sql = """
@@ -113,6 +113,19 @@ def main():
             ))
 
     print(" Hoan tat! Da luu toan bo phim Upcoming thuc te vao MySQL Database.")
+    
+    # [3/3] Đồng bộ tự động sang AI để tạo Vector
+    print("\n[3/3] Dang dong bo du lieu sang AI Engine (FastAPI) de tao Vector...")
+    try:
+        # Gửi mảng `processed` dưới dạng JSON tới endpoint /api/v1/movies/sync
+        ai_res = requests.post(AI_SYNC_URL, json=processed, timeout=60)
+        
+        if ai_res.status_code == 200:
+            print(f" Dong bo AI thanh cong: {ai_res.json()}")
+        else:
+            print(f" Loi dong bo AI (Status {ai_res.status_code}): {ai_res.text}")
+    except requests.exceptions.RequestException as e:
+        print(f" Khong the ket noi toi AI Service (FastAPI chua chay?): {e}")
 
 if __name__ == "__main__":
     main()
