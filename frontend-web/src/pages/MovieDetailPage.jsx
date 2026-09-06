@@ -8,6 +8,7 @@ import Navbar from '../components/Navbar';
 import MovieRow from '../components/MovieRow';
 import Top10Row from '../components/Top10Row';
 import ActorAvatarRow from '../components/ActorAvatarRow';
+import { MovieDetailSkeleton } from '../components/skeleton/MovieSkeletons';
 import { getPosterUrl, getBackdropOrYoutubeThumbnail } from '../utils/movieHelper';
 import { generateBookingLinks } from '../utils/ticketLinks';
 import { apiUrl } from '../config/api';
@@ -272,8 +273,9 @@ export default function MovieDetailPage() {
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-[#09090A] text-white flex items-center justify-center">
-                <p className="font-mono text-sm text-[#ffb800] animate-pulse">Đang tải dữ liệu tác phẩm...</p>
+            <div className="min-h-screen bg-[#09090A] text-white font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
+                <Navbar />
+                <MovieDetailSkeleton />
             </div>
         );
     }

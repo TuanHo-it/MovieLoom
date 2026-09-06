@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import ChatBot from '../components/ChatBot';
+import { MovieCardSkeleton, WidescreenCardSkeleton } from '../components/skeleton/MovieSkeletons';
 import { getPosterUrl, getBackdropOrYoutubeThumbnail } from '../utils/movieHelper';
 import { apiUrl } from '../config/api';
 
@@ -436,13 +437,13 @@ export default function MoviesPage() {
           viewMode === 'grid' ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
               {Array.from({ length: pageSize }).map((_, i) => (
-                <div key={i} className="aspect-[2/3] rounded-xl bg-white/[0.04] animate-pulse" />
+                <MovieCardSkeleton key={i} />
               ))}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="aspect-[16/10] rounded-xl bg-white/[0.04] animate-pulse" />
+                <WidescreenCardSkeleton key={i} />
               ))}
             </div>
           )

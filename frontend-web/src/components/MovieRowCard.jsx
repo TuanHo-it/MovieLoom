@@ -10,12 +10,10 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
-  if (!movie) return null;
-
   useEffect(() => {
     const checkStatus = async () => {
       const authToken = localStorage.getItem('authToken');
-      if (!authToken || !movie.id) return;
+      if (!authToken || !movie?.id) return;
       try {
         const [watchlistRes, historyRes] = await Promise.all([
           fetch(apiUrl(`/api/v1/user/watchlist/check/${movie.id}`), {
@@ -32,7 +30,9 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
       }
     };
     checkStatus();
-  }, [movie.id]);
+  }, [movie?.id]);
+
+  if (!movie) return null;
 
   const handleToggleWatchlist = async (e) => {
     e.stopPropagation();

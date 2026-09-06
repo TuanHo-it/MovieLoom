@@ -4,6 +4,7 @@ import HeroBanner from '../components/HeroBanner';
 import MovieRow from '../components/MovieRow';
 import ChatBot from '../components/ChatBot';
 import Top10Row from '../components/Top10Row';
+import { HeroBannerSkeleton, Top10RowSkeleton, MovieRowSkeleton } from '../components/skeleton/MovieSkeletons';
 import { useNavigate } from 'react-router-dom';
 import { apiUrl } from '../config/api';
 
@@ -53,10 +54,15 @@ export default function HomePage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#09090A] text-[#ffb800] flex items-center justify-center font-mono">
-        <div className="flex items-center gap-3">
-          <div className="w-5 h-5 border-2 border-[#ffb800] border-t-transparent rounded-full animate-spin" />
-          <span>Đang nạp dữ liệu MovieStream...</span>
+      <div className="min-h-screen relative bg-[#09090A] text-white font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
+        <Navbar />
+        <HeroBannerSkeleton />
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 relative z-20 pb-16 space-y-12">
+          <Top10RowSkeleton />
+          <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+          <MovieRowSkeleton titleWidth="w-64" subtitleWidth="w-80" />
+          <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+          <MovieRowSkeleton titleWidth="w-72" subtitleWidth="w-96" />
         </div>
       </div>
     );
