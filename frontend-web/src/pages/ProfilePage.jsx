@@ -4,6 +4,7 @@ import { ArrowLeft, Bookmark, Check, LogOut, Play, User } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import { apiUrl } from '../config/api';
 import MovieRowCard from '../components/MovieRowCard';
+import { MovieRowSkeleton } from '../components/skeleton/MovieSkeletons';
 
 function ProfileMovieSection({ icon: Icon, title, subtitle, accentClass, emptyText, actionText, movies = [] }) {
   return (
@@ -142,8 +143,10 @@ export default function ProfilePage() {
         </section>
 
         {loading ? (
-          <div className="text-center py-10">
-            <p className="text-gray-400">Đang tải dữ liệu...</p>
+          <div className="space-y-10">
+            <MovieRowSkeleton titleWidth="w-48" subtitleWidth="w-72" count={6} />
+            <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+            <MovieRowSkeleton titleWidth="w-48" subtitleWidth="w-72" count={6} />
           </div>
         ) : (
           <div className="space-y-10">

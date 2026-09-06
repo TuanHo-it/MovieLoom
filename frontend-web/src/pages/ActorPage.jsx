@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Star, Film } from 'lucide-react';
 import Navbar from '../components/Navbar';
+import Skeleton from '../components/ui/Skeleton';
+import { MovieCardSkeleton } from '../components/skeleton/MovieSkeletons';
 import { getPosterUrl } from '../utils/movieHelper';
 import { apiUrl } from '../config/api';
 
@@ -113,7 +115,7 @@ export default function ActorPage() {
           {/* Avatar */}
           <div className="shrink-0">
             {loadingActor ? (
-              <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-white/[0.05] animate-pulse" />
+              <Skeleton className="w-28 h-28 sm:w-36 sm:h-36 rounded-full" />
             ) : actorInfo?.profilePathLarge ? (
               <img
                 src={actorInfo.profilePathLarge}
@@ -156,7 +158,7 @@ export default function ActorPage() {
           {loadingMovies ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
               {Array.from({ length: 10 }).map((_, i) => (
-                <div key={i} className="aspect-[2/3] rounded-xl bg-white/[0.04] animate-pulse" />
+                <MovieCardSkeleton key={i} />
               ))}
             </div>
           ) : movies.length === 0 ? (
