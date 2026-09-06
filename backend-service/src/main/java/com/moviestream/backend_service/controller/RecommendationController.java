@@ -1,24 +1,44 @@
 package com.moviestream.backend_service.controller;
 
-import com.moviestream.backend_service.dto.RecommendationRequestDTO;
-import com.moviestream.backend_service.entity.Movie;
-import com.moviestream.backend_service.repository.MovieRepository;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.http.*;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
 
-import java.time.LocalDate;
-import java.util.*;
-import java.util.stream.Collectors;
+import com.moviestream.backend_service.dto.RecommendationRequestDTO;
+import com.moviestream.backend_service.entity.Movie;
+import com.moviestream.backend_service.repository.MovieRatingRepository;
+import com.moviestream.backend_service.repository.MovieRepository;
 
 @RestController
 @RequestMapping("/api/v1/recommendation")
 @CrossOrigin(origins = "*")
 public class RecommendationController {
+
+    private final MovieRatingRepository movieRatingRepository;
 
     private final RestTemplate restTemplate;
     private final MovieRepository movieRepository;
@@ -32,8 +52,9 @@ public class RecommendationController {
     @Value("${ai.sync.url:http://localhost:8000/api/v1/movies/sync}")
     private String aiSyncUrl;
 
-    public RecommendationController(MovieRepository movieRepository) {
+    public RecommendationController(MovieRepository movieRepository, MovieRatingRepository movieRatingRepository) {
         this.movieRepository = movieRepository;
+        this.movieRatingRepository = movieRatingRepository;
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(5000); // 5 giây
         factory.setReadTimeout(15000);   // 15 giây

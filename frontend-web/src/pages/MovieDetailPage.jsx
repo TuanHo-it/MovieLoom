@@ -23,9 +23,35 @@ export default function MovieDetailPage() {
     const [inWatchlist, setInWatchlist] = useState(false);
     const [inWatchHistory, setInWatchHistory] = useState(false);
     const [userRating, setUserRating] = useState(0);
+    const [averageRating, setAverageRating] = useState(0);
+    const [ratingCount, setRatingCount] = useState(0);
+    const [ratingLoading, setRatingLoading] = useState(false);
     const [loading, setLoading] = useState(true);
     const [actionLoading, setActionLoading] = useState(false);
     const [watchProviders, setWatchProviders] = useState(null);
+
+    const loadRating = async (movieId) => {
+        try {
+            const authToken = localStorage.getItem('authToken');
+
+            const response = await fetch(
+                apiUrl(`/api/v1/ratings/movie/${movieId}`),
+                {
+                    headers: authToken ? { Authorization: `Bearer ${authToken}` } : {}
+                }
+            );
+
+            if (!response.ok) return;
+
+            const data = await response.json();
+
+            setAverageRating(Number(data.averageScore || 0));
+            setRatingCount(Number(data.ratingCount || 0));
+            setUserRating(Number(data.myScore || 0));
+        } catch (error) {
+            console.error('Không thể tải rating:', error);
+        }
+    };
 
     useEffect(() => {
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -39,6 +65,7 @@ export default function MovieDetailPage() {
                 if (!res.ok) throw new Error('Không tìm thấy thông tin phim');
                 const data = await res.json();
                 setMovie(data);
+                await loadRating(id);
 
                 // 2. Lấy top phim tương tự từ AI Recommendation Service (FAISS Vector Index)
                 try {
@@ -115,6 +142,78 @@ export default function MovieDetailPage() {
         }
     }, [id]);
 
+    const handleRateMovie = async (score) => {
+        const authToken = localStorage.getItem('authToken');
+
+        if (!authToken) {
+            navigate('/login');
+            return;
+        }
+
+        setRatingLoading(true);
+
+        try {
+            const response = await fetch(
+                apiUrl(`/api/v1/ratings/movie/${id}`),
+                {
+                    method: 'PUT',
+                    headers: {
+                        Authorization: `Bearer ${authToken}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ score })
+                }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.message || 'Không thể lưu đánh giá');
+            }
+
+            setUserRating(data.myScore || score);
+            setAverageRating(data.averageScore || 0);
+            setRatingCount(data.ratingCount || 0);
+        } catch (error) {
+            console.error('Lỗi gửi rating:', error);
+        } finally {
+            setRatingLoading(false);
+        }
+    };
+
+    const handleDeleteRating = async () => {
+        const authToken = localStorage.getItem('authToken');
+
+        if (!authToken) {
+            navigate('/login');
+            return;
+        }
+
+        setRatingLoading(true);
+
+        try {
+            const response = await fetch(
+                apiUrl(`/api/v1/ratings/movie/${id}`),
+                {
+                    method: 'DELETE',
+                    headers: {
+                        Authorization: `Bearer ${authToken}`
+                    }
+                }
+            );
+
+            if (!response.ok) {
+                throw new Error('Không thể hủy đánh giá');
+            }
+
+            setUserRating(0);
+            await loadRating(id);
+        } catch (error) {
+            console.error('Lỗi hủy rating:', error);
+        } finally {
+            setRatingLoading(false);
+        }
+    };
     const handleToggleWatchlist = async () => {
         const authToken = localStorage.getItem('authToken');
         if (!authToken) {
@@ -237,21 +336,116 @@ export default function MovieDetailPage() {
                             <div className="flex items-center gap-1.5 mt-0.5">
                                 <Star size={18} className="fill-[#ffb800] text-[#ffb800]" />
                                 <span className="text-lg font-black font-mono text-white">
-                                    {movie.voteAverage ? Number(movie.voteAverage).toFixed(1) : 'Chưa có'}
+                                    {/* {averageRating > 0 ? averageRating.toFixed(1) : movie.voteAverage ? Number(movie.voteAverage).toFixed(1) : 'Chưa có'} */}
+                                    {/* {movie.voteAverage ? Number(movie.voteAverage).toFixed(1) : 'Chưa có'} */}
+                                    <span className="text-lg font-black font-mono text-white">
+                                        {(() => {
+                                            // Bắt an toàn cả tên biến camelCase và snake_case từ API
+                                            const rawTmdbScore = movie.voteAverage ?? movie.vote_average ?? 0;
+                                            const rawTmdbCount = movie.voteCount ?? movie.vote_count ?? 0;
+
+                                            // Chuyển đổi sang số
+                                            const tmdbScore = Number(rawTmdbScore) || 0;
+                                            const tmdbCount = Number(rawTmdbCount) || 0;
+
+                                            const localScore = Number(averageRating) || 0;
+                                            const localCount = Number(ratingCount) || 0;
+
+                                            // Nếu không có bất kỳ lượt vote nào từ cả 2 phía
+                                            const totalVotes = tmdbCount + localCount;
+                                            if (totalVotes === 0) return 'Chưa có';
+
+                                            // Tính Weighted Average (Trung bình có trọng số)
+                                            const combinedScore = ((tmdbScore * tmdbCount) + (localScore * localCount)) / totalVotes;
+
+                                            return combinedScore.toFixed(1);
+                                        })()}
+                                    </span>
                                 </span>
                                 <span className="text-xs text-gray-500 font-mono">/10</span>
+                                {/* <span className="text-xs text-gray-500 font-mono">
+                                    {ratingCount} lượt đánh giá
+                                </span> */}
                             </div>
                         </div>
 
                         <div className="flex flex-col items-start bg-[#121215] border border-white/10 px-3.5 py-2 rounded-xl">
                             <span className="text-[10px] uppercase font-mono text-gray-400 tracking-wider">BẠN ĐÁNH GIÁ</span>
-                            <button
-                                onClick={() => setUserRating(userRating ? 0 : 9)}
-                                className="flex items-center gap-1.5 mt-0.5 text-[#5799ef] hover:text-[#ffb800] transition cursor-pointer font-mono font-bold text-sm"
-                            >
-                                <Star size={16} className={userRating ? "fill-current" : ""} />
-                                <span>{userRating ? `${userRating}/10` : '☆ Chấm điểm'}</span>
-                            </button>
+                            <div className="mt-2">
+
+                                <div className="flex items-center gap-1">
+                                    {Array.from({ length: 5 }, (_, index) => {
+                                        const starNumber = index + 1;
+                                        const starValue = starNumber * 2;
+                                        const fillPercent =
+                                            userRating >= starValue
+                                                ? 100
+                                                : userRating === starValue - 1
+                                                    ? 50
+                                                    : 0;
+
+                                        return (
+                                            <button
+                                                key={starNumber}
+                                                type="button"
+                                                disabled={ratingLoading}
+                                                title={`${starValue}/10`}
+                                                onClick={(event) => {
+                                                    const rect = event.currentTarget.getBoundingClientRect();
+                                                    const clickX = event.clientX - rect.left;
+                                                    const score = clickX <= rect.width / 2
+                                                        ? starValue - 1
+                                                        : starValue;
+
+                                                    handleRateMovie(score);
+                                                }}
+                                                className="relative h-6 w-6 cursor-pointer disabled:opacity-50"
+                                            >
+                                                <Star
+                                                    size={20}
+                                                    className="absolute inset-0 text-gray-500"
+                                                />
+
+                                                {fillPercent > 0 && (
+                                                    <span
+                                                        className="pointer-events-none absolute inset-0 overflow-hidden"
+                                                        style={{ width: `${fillPercent}%` }}
+                                                    >
+                                                        <Star
+                                                            size={20}
+                                                            className="fill-[#ffb800] text-[#ffb800]"
+                                                        />
+                                                    </span>
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                <div className="flex items-center justify-between gap-3 mt-1">
+                                    <p className="text-[10px] text-gray-400">
+                                        {ratingLoading ? (
+                                            <span className="animate-pulse text-[#ffb800]">Đang lưu...</span>
+                                        ) : userRating ? (
+                                            `Bạn chấm ${userRating}/10`
+                                        ) : (
+                                            <span>Bạn đã chấm <strong className="text-[#ffb800]">{userRating}/10</strong> điểm</span>
+                                        )}
+                                    </p>
+
+                                    {userRating > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={handleDeleteRating}
+                                            disabled={ratingLoading}
+                                            className="text-[10px] text-red-400 hover:text-red-300 whitespace-nowrap disabled:opacity-50 cursor-pointer transition-colors"
+                                        >
+                                            Hủy đánh giá
+                                        </button>
+                                    )}
+                                </div>
+
+                            </div>
                         </div>
                     </div>
                 </div>
