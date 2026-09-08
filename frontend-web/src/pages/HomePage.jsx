@@ -7,7 +7,7 @@ import Top10Row from '../components/Top10Row';
 import { HeroBannerSkeleton, Top10RowSkeleton, MovieRowSkeleton } from '../components/skeleton/MovieSkeletons';
 import { useNavigate } from 'react-router-dom';
 import { apiUrl } from '../config/api';
-
+import CollaborativeRecommendationRow from '../components/CollaborativeRecommendationRow';
 export default function HomePage() {
   const [top10Movies, setTop10Movies] = useState([]);
   const [upcomingMovies, setUpcomingMovies] = useState([]);
@@ -84,6 +84,8 @@ export default function HomePage() {
     return !isUpcoming && !isFuture;
   });
 
+  const isLoggedIn = !!localStorage.getItem('authToken');
+
   return (
     <div className="min-h-screen relative bg-[#09090A] text-white font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
       <Navbar />
@@ -107,6 +109,14 @@ export default function HomePage() {
         />
 
         <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+
+        {/* HÀNG 2: Collaborative Filtering */}
+        <div className="home-page">
+          {/* Chỉ hiển thị hàng gợi ý CF khi người dùng ĐÃ ĐĂNG NHẬP */}
+          {isLoggedIn && (
+            <CollaborativeRecommendationRow />
+          )}
+        </div>
 
         {/* HÀNG 2: Sắp Chiếu (Coming Soon) */}
         <MovieRow

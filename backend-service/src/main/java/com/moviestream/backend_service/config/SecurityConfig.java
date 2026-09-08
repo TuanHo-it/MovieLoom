@@ -35,6 +35,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/v1/user/**").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/ratings/movie/**").permitAll()
                 .requestMatchers("/api/v1/ratings/**").authenticated()
+                .requestMatchers("/api/v1/collaborative/**").authenticated()
                 .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

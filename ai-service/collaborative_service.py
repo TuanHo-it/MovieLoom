@@ -1,125 +1,136 @@
+import os
+from fastapi import FastAPI, Header, HTTPException
+from contextlib import asynccontextmanager
+from apscheduler.schedulers.background import BackgroundScheduler
 from collections import defaultdict
 from math import sqrt
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
+from sqlalchemy import create_engine, text
 
 
+# Lấy khóa từ biến môi trường, nếu không có thì dùng giá trị mặc định
+INTERNAL_SECRET = os.getenv("CF_INTERNAL_SECRET", "movieloom-secret-key-2026")
+scheduler = BackgroundScheduler()
+# Kích hoạt việc load dữ liệu ngay khi FastAPI khởi động
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # --- PHẦN STARTUP ---
+    load_data_from_db()
+    scheduler.add_job(load_data_from_db, 'interval', minutes=5)
+    scheduler.start()
+    print("[INFO] Đã khởi động Background Task: Cập nhật cache rating mỗi 5 phút.")
+    
+    yield  # Nhường quyền điều khiển cho FastAPI chạy (Server đang hoạt động)
+    
+    # --- PHẦN SHUTDOWN ---
+    scheduler.shutdown()
+    print("[INFO] Đã tắt Background Task và giải phóng bộ nhớ.")
+    
 app = FastAPI(
     title="MovieLoom Item-based Collaborative Filtering",
-    version="1.0"
+    version="1.0",
+    lifespan=lifespan
 )
 
-
-class RatingItem(BaseModel):
-    user_id: int
-    movie_id: int
-    score: float = Field(ge=1, le=10)
-
+DB_URL = os.getenv("DATABASE_URL", "mysql+pymysql://root:01238780545@localhost:3306/movieloom_db")
+engine = create_engine(DB_URL)
 
 class CollaborativeRequest(BaseModel):
     user_id: int
     top_k: int = Field(default=10, ge=1, le=50)
-    ratings: List[RatingItem]
-
 
 class RecommendationItem(BaseModel):
     movie_id: int
     predicted_score: float
     similarity_support: int
 
-
 class CollaborativeResponse(BaseModel):
     algorithm: str
     user_id: int
     recommendations: List[RecommendationItem]
 
+# BIẾN TOÀN CỤC CHỨA MA TRẬN RATING (In-memory Cache)
+cached_ratings_by_user = defaultdict(dict)
+cached_ratings_by_item = defaultdict(dict)
+user_mean_ratings = {}
 
-def build_rating_indexes(
-    ratings: List[RatingItem],
-):
-    ratings_by_user: Dict[int, Dict[int, float]] = defaultdict(dict)
-    ratings_by_item: Dict[int, Dict[int, float]] = defaultdict(dict)
+def calculate_user_means(ratings_by_user: Dict[int, Dict[int, float]]) -> Dict[int, float]:
+    means = {}
+    for user_id, ratings in ratings_by_user.items():
+        if ratings:
+            means[user_id] = sum(ratings.values()) / len(ratings)
+    return means
 
-    for rating in ratings:
-        ratings_by_user[rating.user_id][rating.movie_id] = rating.score
-        ratings_by_item[rating.movie_id][rating.user_id] = rating.score
-
-    return ratings_by_user, ratings_by_item
-
-
-def item_similarity(
+def load_data_from_db():
+    global cached_ratings_by_user, cached_ratings_by_item, user_mean_ratings
+    
+    # Tạo các dictionary tạm thời
+    new_ratings_by_user = defaultdict(dict)
+    new_ratings_by_item = defaultdict(dict)
+    
+    try:
+        with engine.connect() as conn:
+            query = text("SELECT user_id, movie_id, score FROM movie_ratings WHERE score IS NOT NULL")
+            result = conn.execute(query)
+            
+            for row in result:
+                new_ratings_by_user[row.user_id][row.movie_id] = float(row.score)
+                new_ratings_by_item[row.movie_id][row.user_id] = float(row.score)
+                
+        new_user_mean_ratings = calculate_user_means(new_ratings_by_user)
+        
+        # TRÁO ĐỔI THAM CHIẾU (Atomic Swap): Đảm bảo không bị gián đoạn giữa chừng khi request khác đang đọc
+        cached_ratings_by_user = new_ratings_by_user
+        cached_ratings_by_item = new_ratings_by_item
+        user_mean_ratings = new_user_mean_ratings
+        
+        print(f"[SUCCESS] Đã load {len(cached_ratings_by_user)} users và {len(cached_ratings_by_item)} movies.")
+    except Exception as e:
+        print(f"[ERROR] Lỗi khi kéo dữ liệu từ DB: {e}")
+        
+# Đổi kiểu trả về: Trả về set các user chung thay vì số lượng
+def item_similarity_adjusted_cosine(
     first_item_id: int,
     second_item_id: int,
-    ratings_by_item: Dict[int, Dict[int, float]],
-) -> tuple[float, int]:
-    first_ratings = ratings_by_item.get(first_item_id, {})
-    second_ratings = ratings_by_item.get(second_item_id, {})
+) -> Tuple[float, set]:
+    first_ratings = cached_ratings_by_item.get(first_item_id, {})
+    second_ratings = cached_ratings_by_item.get(second_item_id, {})
 
     common_users = set(first_ratings).intersection(second_ratings)
 
-    # Cần ít nhất 2 user cùng đánh giá hai phim
     if len(common_users) < 2:
-        return 0.0, len(common_users)
+        return 0.0, set() # Trả về set rỗng
 
-    first_values = [
-        first_ratings[user_id]
-        for user_id in common_users
-    ]
-    second_values = [
-        second_ratings[user_id]
-        for user_id in common_users
-    ]
+    numerator = 0.0
+    first_denominator = 0.0
+    second_denominator = 0.0
 
-    first_mean = sum(first_values) / len(first_values)
-    second_mean = sum(second_values) / len(second_values)
+    for user_id in common_users:
+        user_mean = user_mean_ratings.get(user_id, 0)
+        
+        diff_1 = first_ratings[user_id] - user_mean
+        diff_2 = second_ratings[user_id] - user_mean
+        
+        numerator += (diff_1 * diff_2)
+        first_denominator += (diff_1 * diff_1)
+        second_denominator += (diff_2 * diff_2)
 
-    first_centered = [
-        value - first_mean
-        for value in first_values
-    ]
-    second_centered = [
-        value - second_mean
-        for value in second_values
-    ]
-
-    numerator = sum(
-        left * right
-        for left, right in zip(first_centered, second_centered)
-    )
-
-    first_norm = sqrt(
-        sum(value * value for value in first_centered)
-    )
-    second_norm = sqrt(
-        sum(value * value for value in second_centered)
-    )
-
-    denominator = first_norm * second_norm
+    denominator = sqrt(first_denominator) * sqrt(second_denominator)
 
     if denominator == 0:
-        return 0.0, len(common_users)
+        return 0.0, set()
 
-    similarity = numerator / denominator
+    return numerator / denominator, common_users
 
-    return similarity, len(common_users)
-
-
-def recommend_item_based(
-    user_id: int,
-    top_k: int,
-    ratings: List[RatingItem],
-) -> List[RecommendationItem]:
-    ratings_by_user, ratings_by_item = build_rating_indexes(ratings)
-
-    target_user_ratings = ratings_by_user.get(user_id, {})
-
-    # Pure CF không có fallback cho user chưa có rating
+def recommend_item_based(user_id: int, top_k: int) -> List[RecommendationItem]:
+    target_user_ratings = cached_ratings_by_user.get(user_id, {})
     if not target_user_ratings:
         return []
 
-    all_movie_ids = set(ratings_by_item)
+    all_movie_ids = set(cached_ratings_by_item)
     rated_movie_ids = set(target_user_ratings)
     candidate_movie_ids = all_movie_ids - rated_movie_ids
 
@@ -128,43 +139,40 @@ def recommend_item_based(
     for candidate_movie_id in candidate_movie_ids:
         weighted_score = 0.0
         similarity_total = 0.0
-        positive_support = 0
+        
+        # Dùng set để lưu danh sách user duy nhất hỗ trợ sự tương đồng này
+        supporting_users = set()
 
         for rated_movie_id, user_score in target_user_ratings.items():
-            similarity, support = item_similarity(
+            similarity, common_users = item_similarity_adjusted_cosine(
                 candidate_movie_id,
-                rated_movie_id,
-                ratings_by_item,
+                rated_movie_id
             )
 
-            # Chỉ dùng item tương đồng dương
             if similarity <= 0:
                 continue
 
             weighted_score += similarity * user_score
             similarity_total += similarity
-            positive_support += support
+            
+            # Union (gộp) các user chung vào set để tránh đếm trùng (Điểm 5)
+            supporting_users.update(common_users)
 
         if similarity_total == 0:
             continue
 
-        predicted_score = weighted_score / similarity_total
+        predicted_score = min(max(weighted_score / similarity_total, 1.0), 10.0)
 
         recommendations.append(
             RecommendationItem(
                 movie_id=candidate_movie_id,
                 predicted_score=round(predicted_score, 4),
-                similarity_support=positive_support,
+                similarity_support=len(supporting_users), # Số user duy nhất
             )
         )
 
-    recommendations.sort(
-        key=lambda item: item.predicted_score,
-        reverse=True,
-    )
-
+    recommendations.sort(key=lambda item: item.predicted_score, reverse=True)
     return recommendations[:top_k]
-
 
 @app.get("/api/v1/cf/health")
 def health_check():
@@ -172,20 +180,29 @@ def health_check():
         "status": "ok",
         "algorithm": "item-based-collaborative-filtering",
     }
-
-
-@app.post("/api/v1/cf/recommend",response_model=CollaborativeResponse,)
-def collaborative_recommend(
-    request: CollaborativeRequest,
-):
+    
+@app.post("/api/v1/cf/recommend", response_model=CollaborativeResponse)
+def collaborative_recommend(request: CollaborativeRequest):
     recommendations = recommend_item_based(
         user_id=request.user_id,
         top_k=request.top_k,
-        ratings=request.ratings,
     )
 
     return CollaborativeResponse(
-        algorithm="item-based-collaborative-filtering",
+        algorithm="item-based-collaborative-filtering (adjusted cosine)",
         user_id=request.user_id,
         recommendations=recommendations,
     )
+    
+@app.post("/api/v1/cf/refresh")
+def refresh_cache(x_internal_secret: str = Header(None)):
+    """API để làm mới dữ liệu thủ công, yêu cầu Header bảo mật"""
+    # So sánh secret key
+    if x_internal_secret != INTERNAL_SECRET:
+        raise HTTPException(status_code=403, detail="Forbidden: Sai khóa bảo mật nội bộ")
+        
+    load_data_from_db()
+    return {
+        "status": "success",
+        "message": f"Đã làm mới cache nguyên tử"
+    } 
