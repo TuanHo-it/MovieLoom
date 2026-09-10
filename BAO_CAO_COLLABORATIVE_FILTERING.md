@@ -339,12 +339,7 @@ của từng user trước khi tính similarity.
 
 Với user $u$, điểm trung bình được tính như sau:
 
-$$
-\overline{r_u}
-=
-rac{1}{|I_u|}
-\sum_{i \in I_u} r_{u,i}
-$$
+$$\overline{r_u}=\frac{1}{|I_u|}\sum_{i \in I_u} r_{u,i}$$
 
 Trong đó:
 
@@ -371,11 +366,7 @@ def calculate_user_means(
 
 Để so sánh hai phim $i$ và $j$, hệ thống tìm tập user đã đánh giá cả hai phim:
 
-$$
-U_{i,j}
-=
-U_i \cap U_j
-$$
+$$U_{i,j}=U_i \cap U_j$$
 
 Trong code:
 
@@ -396,24 +387,7 @@ if len(common_users) < 2:
 
 Adjusted Cosine Similarity giữa hai phim $i$ và $j$:
 
-$$
-sim(i,j)
-=
-rac{
-\sum_{u \in U_{i,j}}
-(r_{u,i} - \overline{r_u})
-(r_{u,j} - \overline{r_u})
-}{
-\sqrt{
-\sum_{u \in U_{i,j}}
-(r_{u,i} - \overline{r_u})^2
-}
-\sqrt{
-\sum_{u \in U_{i,j}}
-(r_{u,j} - \overline{r_u})^2
-}
-}
-$$
+$$sim(i,j)=\frac{\sum_{u \in U_{i,j}}(r_{u,i} - \overline{r_u})(r_{u,j} - \overline{r_u})}{\sqrt{\sum_{u \in U_{i,j}}(r_{u,i} - \overline{r_u})^2}\sqrt{\sum_{u \in U_{i,j}}(r_{u,j} - \overline{r_u})^2}}$$
 
 Trong code:
 
@@ -475,17 +449,7 @@ Với phim ứng viên $c$, hệ thống tính similarity giữa $c$ và từng 
 
 Điểm dự đoán được tính bằng trung bình có trọng số:
 
-$$
-\hat{r}_{u,c}
-=
-rac{
-\sum_{j \in I_u}
-sim(c,j) 	imes r_{u,j}
-}{
-\sum_{j \in I_u}
-sim(c,j)
-}
-$$
+$$\hat{r}_{u,c}=\frac{\sum_{j \in I_u}sim(c,j) \times r_{u,j}}{\sum_{j \in I_u}sim(c,j)}$$
 
 Trong đó:
 
@@ -1020,9 +984,7 @@ set(first_ratings).intersection(second_ratings)
 
 Độ phức tạp xấp xỉ:
 
-$$
-O(C 	imes H_u 	imes \overline{U}_{overlap})
-$$
+$$O(C 	imes H_u 	imes \overline{U}_{overlap})$$
 
 Trong đó $\overline{U}_{overlap}$ là số user trung bình cùng đánh giá hai phim.
 
@@ -1163,9 +1125,7 @@ Top 20 similar items
 
 Có thể ưu tiên rating mới hơn:
 
-$$
-w_t = e^{-\lambda \Delta t}
-$$
+$$w_t = e^{-\lambda \Delta t}$$
 
 Tuy nhiên, đây là mở rộng về temporal recommendation và không thuộc phiên
 bản CF thuần cơ bản hiện tại.
@@ -1218,18 +1178,7 @@ User 3           9        7        9
 
 Sau đó trình bày:
 
-$$
-sim(i,j)
-=
-rac{
-\sum_{u}
-(r_{u,i} - \overline{r_u})
-(r_{u,j} - \overline{r_u})
-}{
-\sqrt{\sum_{u}(r_{u,i} - \overline{r_u})^2}
-\sqrt{\sum_{u}(r_{u,j} - \overline{r_u})^2}
-}
-$$
+$$sim(i,j)=\frac{\sum_{u \in U_{i,j}}(r_{u,i} - \overline{r_u})(r_{u,j} - \overline{r_u})}{\sqrt{\sum_{u \in U_{i,j}}(r_{u,i} - \overline{r_u})^2}\sqrt{\sum_{u \in U_{i,j}}(r_{u,j} - \overline{r_u})^2}}$$
 
 ### Slide 3: Kiến trúc hệ thống
 
