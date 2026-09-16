@@ -1,7 +1,3 @@
-`BAO_CAO_COLLABORATIVE_FILTERING.md`
-
-```markdown
-# 📑 TÀI LIỆU THUYẾT MINH THUẬT TOÁN & CÔNG THỨC TÍNH TOÁN
 
 # TÍNH NĂNG: ITEM-BASED COLLABORATIVE FILTERING
 
@@ -91,13 +87,13 @@ Ví dụ:
 
 ```text
 User 1:
-    Movie 101 = 9
-    Movie 102 = 8
+    Movie 101 = 9
+    Movie 102 = 8
 
 User 2:
-    Movie 101 = 8
-    Movie 102 = 9
-    Movie 103 = 8
+    Movie 101 = 8
+    Movie 102 = 9
+    Movie 103 = 8
 ```
 
 Có thể biểu diễn dưới dạng ma trận:
@@ -118,27 +114,27 @@ Pipeline Collaborative Filtering được tách thành một service FastAPI
 
 ```text
 [ Frontend React ]
-        │
-        │ GET /api/v1/collaborative/recommendations
-        ▼
+        │
+        │ GET /api/v1/collaborative/recommendations
+        ▼
 [ Spring Boot Backend ]
-        │
-        │ Xác định user hiện tại
-        │ Gọi FastAPI CF Service
-        ▼
+        │
+        │ Xác định user hiện tại
+        │ Gọi FastAPI CF Service
+        ▼
 [ FastAPI Collaborative Service ]
-        │
-        │ Đọc cache rating trong RAM
-        │ Tính Item-item Similarity
-        │ Tính Predicted Score
-        ▼
+        │
+        │ Đọc cache rating trong RAM
+        │ Tính Item-item Similarity
+        │ Tính Predicted Score
+        ▼
 [ Spring Boot Backend ]
-        │
-        │ Lấy metadata phim từ MySQL
-        ▼
+        │
+        │ Lấy metadata phim từ MySQL
+        ▼
 [ Frontend React ]
-        │
-        └── Hiển thị hàng phim đề xuất
+        │
+        └── Hiển thị hàng phim đề xuất
 ```
 
 Các file chính:
@@ -148,17 +144,17 @@ ai-service/collaborative_service.py
 
 backend-service/src/main/java/
 └── com/moviestream/backend_service/
-    ├── controller/
-    │   └── CollaborativeFilteringController.java
-    ├── dto/
-    │   ├── CollaborativeRatingDTO.java
-    │   ├── CollaborativeRequestDTO.java
-    │   ├── CollaborativeRecommendationDTO.java
-    │   └── CollaborativeResponseDTO.java
-    ├── repository/
-    │   └── MovieRatingRepository.java
-    └── service/
-        └── MovieRatingService.java
+    ├── controller/
+    │   └── CollaborativeFilteringController.java
+    ├── dto/
+    │   ├── CollaborativeRatingDTO.java
+    │   ├── CollaborativeRequestDTO.java
+    │   ├── CollaborativeRecommendationDTO.java
+    │   └── CollaborativeResponseDTO.java
+    ├── repository/
+    │   └── MovieRatingRepository.java
+    └── service/
+        └── MovieRatingService.java
 
 frontend-web/src/components/
 └── CollaborativeRecommendationRow.jsx
@@ -256,9 +252,9 @@ Background Scheduler được cấu hình để chạy lại mỗi 5 phút:
 
 ```python
 scheduler.add_job(
-    load_data_from_db,
-    "interval",
-    minutes=5
+    load_data_from_db,
+    "interval",
+    minutes=5
 )
 ```
 
@@ -283,8 +279,8 @@ Secret được đọc từ biến môi trường:
 
 ```python
 INTERNAL_SECRET = os.getenv(
-    "CF_INTERNAL_SECRET",
-    "movieloom-secret-key-2026"
+    "CF_INTERNAL_SECRET",
+    "movieloom-secret-key-2026"
 )
 ```
 
@@ -342,12 +338,7 @@ của từng user trước khi tính similarity.
 
 Với user $u$, điểm trung bình được tính như sau:
 
-$$
-\overline{r_u}
-=
-\frac{1}{|I_u|}
-\sum_{i \in I_u} r_{u,i}
-$$
+$$\overline{r_u}=\frac{1}{|I_u|}\sum_{i \in I_u} r_{u,i}$$
 
 Trong đó:
 
@@ -359,26 +350,22 @@ Trong code:
 
 ```python
 def calculate_user_means(
-    ratings_by_user
+    ratings_by_user
 ):
-    means = {}
+    means = {}
 
-    for user_id, ratings in ratings_by_user.items():
-        if ratings:
-            means[user_id] = sum(ratings.values()) / len(ratings)
+    for user_id, ratings in ratings_by_user.items():
+        if ratings:
+            means[user_id] = sum(ratings.values()) / len(ratings)
 
-    return means
+    return means
 ```
 
 ### 3. Tập user chung
 
 Để so sánh hai phim $i$ và $j$, hệ thống tìm tập user đã đánh giá cả hai phim:
 
-$$
-U_{i,j}
-=
-U_i \cap U_j
-$$
+$$U_{i,j}=U_i \cap U_j$$
 
 Trong code:
 
@@ -390,7 +377,7 @@ Hệ thống chỉ tính similarity khi có ít nhất hai user chung:
 
 ```python
 if len(common_users) < 2:
-    return 0.0, set()
+    return 0.0, set()
 ```
 
 Điều kiện này giúp tránh kết luận tương đồng từ quá ít dữ liệu.
@@ -399,24 +386,7 @@ if len(common_users) < 2:
 
 Adjusted Cosine Similarity giữa hai phim $i$ và $j$:
 
-$$
-sim(i,j)
-=
-\frac{
-\sum_{u \in U_{i,j}}
-(r_{u,i} - \overline{r_u})
-(r_{u,j} - \overline{r_u})
-}{
-\sqrt{
-\sum_{u \in U_{i,j}}
-(r_{u,i} - \overline{r_u})^2
-}
-\sqrt{
-\sum_{u \in U_{i,j}}
-(r_{u,j} - \overline{r_u})^2
-}
-}
-$$
+$$sim(i,j)=\frac{\sum_{u \in U_{i,j}}(r_{u,i} - \overline{r_u})(r_{u,j} - \overline{r_u})}{\sqrt{\sum_{u \in U_{i,j}}(r_{u,i} - \overline{r_u})^2}\sqrt{\sum_{u \in U_{i,j}}(r_{u,j} - \overline{r_u})^2}}$$
 
 Trong code:
 
@@ -433,8 +403,8 @@ Sau đó:
 
 ```python
 denominator = (
-    sqrt(first_denominator)
-    * sqrt(second_denominator)
+    sqrt(first_denominator)
+    * sqrt(second_denominator)
 )
 ```
 
@@ -442,7 +412,7 @@ Nếu mẫu số bằng 0, hệ thống trả similarity bằng 0:
 
 ```python
 if denominator == 0:
-    return 0.0, set()
+    return 0.0, set()
 ```
 
 ### 5. Ý nghĩa giá trị similarity
@@ -457,7 +427,7 @@ Trong bước recommendation, hệ thống chỉ sử dụng similarity dương:
 
 ```python
 if similarity <= 0:
-    continue
+    continue
 ```
 
 Do đó, các phim có quan hệ ngược chiều không được dùng để tạo đề xuất.
@@ -478,17 +448,7 @@ Với phim ứng viên $c$, hệ thống tính similarity giữa $c$ và từng 
 
 Điểm dự đoán được tính bằng trung bình có trọng số:
 
-$$
-\hat{r}_{u,c}
-=
-\frac{
-\sum_{j \in I_u}
-sim(c,j) \times r_{u,j}
-}{
-\sum_{j \in I_u}
-sim(c,j)
-}
-$$
+$$\hat{r}_{u,c}=\frac{\sum_{j \in I_u}sim(c,j) \times r_{u,j}}{\sum_{j \in I_u}sim(c,j)}$$
 
 Trong đó:
 
@@ -508,7 +468,7 @@ Sau đó:
 
 ```python
 predicted_score = (
-    weighted_score / similarity_total
+    weighted_score / similarity_total
 )
 ```
 
@@ -516,8 +476,8 @@ predicted_score = (
 
 ```python
 predicted_score = min(
-    max(predicted_score, 1.0),
-    10.0
+    max(predicted_score, 1.0),
+    10.0
 )
 ```
 
@@ -532,8 +492,8 @@ người dùng.
 
 ```python
 target_user_ratings = cached_ratings_by_user.get(
-    user_id,
-    {}
+    user_id,
+    {}
 )
 ```
 
@@ -541,7 +501,7 @@ Nếu user chưa có rating:
 
 ```python
 if not target_user_ratings:
-    return []
+    return []
 ```
 
 Hệ thống không sử dụng Popularity hoặc Content-based fallback trong pipeline
@@ -553,7 +513,7 @@ CF thuần túy.
 all_movie_ids = set(cached_ratings_by_item)
 rated_movie_ids = set(target_user_ratings)
 candidate_movie_ids = (
-    all_movie_ids - rated_movie_ids
+    all_movie_ids - rated_movie_ids
 )
 ```
 
@@ -596,8 +556,8 @@ Giá trị này biểu thị số user duy nhất đã đóng góp vào các m�
 
 ```python
 recommendations.sort(
-    key=lambda item: item.predicted_score,
-    reverse=True
+    key=lambda item: item.predicted_score,
+    reverse=True
 )
 ```
 
@@ -611,9 +571,9 @@ recommendations[:top_k]
 
 ```python
 top_k: int = Field(
-    default=10,
-    ge=1,
-    le=50
+    default=10,
+    ge=1,
+    le=50
 )
 ```
 
@@ -631,8 +591,8 @@ Response:
 
 ```json
 {
-  "status": "ok",
-  "algorithm": "item-based-collaborative-filtering"
+  "status": "ok",
+  "algorithm": "item-based-collaborative-filtering"
 }
 ```
 
@@ -646,8 +606,8 @@ Request:
 
 ```json
 {
-  "user_id": 1,
-  "top_k": 10
+  "user_id": 1,
+  "top_k": 10
 }
 ```
 
@@ -658,15 +618,15 @@ Response:
 
 ```json
 {
-  "algorithm": "item-based-collaborative-filtering (adjusted cosine)",
-  "user_id": 1,
-  "recommendations": [
-    {
-      "movie_id": 103,
-      "predicted_score": 8.7,
-      "similarity_support": 4
-    }
-  ]
+  "algorithm": "item-based-collaborative-filtering (adjusted cosine)",
+  "user_id": 1,
+  "recommendations": [
+    {
+      "movie_id": 103,
+      "predicted_score": 8.7,
+      "similarity_support": 4
+    }
+  ]
 }
 ```
 
@@ -686,8 +646,8 @@ Response:
 
 ```json
 {
-  "status": "success",
-  "message": "Đã làm mới cache nguyên tử"
+  "status": "success",
+  "message": "Đã làm mới cache nguyên tử"
 }
 ```
 
@@ -715,11 +675,11 @@ Spring Boot thực hiện:
 
 ```java
 public record CollaborativeRequestDTO(
-        @JsonProperty("user_id")
-        Long userId,
+        @JsonProperty("user_id")
+        Long userId,
 
-        @JsonProperty("top_k")
-        Integer topK
+        @JsonProperty("top_k")
+        Integer topK
 ) {
 }
 ```
@@ -731,14 +691,14 @@ DTO chuyển đổi tên thuộc tính Java từ camelCase sang snake_case mà F
 
 ```java
 public record CollaborativeRecommendationDTO(
-        @JsonProperty("movie_id")
-        Long movieId,
+        @JsonProperty("movie_id")
+        Long movieId,
 
-        @JsonProperty("predicted_score")
-        Double predictedScore,
+        @JsonProperty("predicted_score")
+        Double predictedScore,
 
-        @JsonProperty("similarity_support")
-        Integer similaritySupport
+        @JsonProperty("similarity_support")
+        Integer similaritySupport
 ) {
 }
 ```
@@ -747,13 +707,13 @@ public record CollaborativeRecommendationDTO(
 
 ```java
 public record CollaborativeResponseDTO(
-        String algorithm,
+        String algorithm,
 
-        @JsonProperty("user_id")
-        Long userId,
+        @JsonProperty("user_id")
+        Long userId,
 
-        List<CollaborativeRecommendationDTO>
-            recommendations
+        List<CollaborativeRecommendationDTO>
+            recommendations
 ) {
 }
 ```
@@ -781,10 +741,10 @@ Controller xác định user hiện tại bằng JWT và repository user:
 
 ```java
 private Long getUserId(Authentication authentication) {
-    return userRepository
-            .findByEmailIgnoreCase(authentication.getName())
-            .map(user -> user.getId())
-            .orElseThrow();
+    return userRepository
+            .findByEmailIgnoreCase(authentication.getName())
+            .map(user -> user.getId())
+            .orElseThrow();
 }
 ```
 
@@ -792,29 +752,29 @@ Sau đó tạo request cho FastAPI:
 
 ```java
 CollaborativeRequestDTO request =
-        new CollaborativeRequestDTO(
-                userId,
-                Math.max(1, Math.min(topK, 50))
-        );
+        new CollaborativeRequestDTO(
+                userId,
+                Math.max(1, Math.min(topK, 50))
+        );
 ```
 
 Spring Boot gọi FastAPI bằng `RestTemplate`:
 
 ```java
 ResponseEntity<CollaborativeResponseDTO>
-        aiResponse =
-        restTemplate.postForEntity(
-                collaborativeServiceUrl,
-                entity,
-                CollaborativeResponseDTO.class
-        );
+        aiResponse =
+        restTemplate.postForEntity(
+                collaborativeServiceUrl,
+                entity,
+                CollaborativeResponseDTO.class
+        );
 ```
 
 Sau khi nhận kết quả, Spring Boot truy vấn metadata phim:
 
 ```java
 movieRepository.findById(
-        recommendation.movieId()
+        recommendation.movieId()
 )
 ```
 
@@ -850,7 +810,7 @@ Request có header JWT:
 
 ```javascript
 headers: {
-    Authorization: `Bearer ${token}`
+    Authorization: `Bearer ${token}`
 }
 ```
 
@@ -858,25 +818,25 @@ Sau khi nhận dữ liệu, component ánh xạ:
 
 ```javascript
 const recommendedMovies =
-    (data.recommendations || [])
-        .map(item => ({
-            ...item.movie,
-            predictedScore: item.predictedScore,
-            similaritySupport: item.similaritySupport
-        }))
-        .filter(movie => movie?.id);
+    (data.recommendations || [])
+        .map(item => ({
+            ...item.movie,
+            predictedScore: item.predictedScore,
+            similaritySupport: item.similaritySupport
+        }))
+        .filter(movie => movie?.id);
 ```
 
 Sau đó tái sử dụng component hiển thị hàng phim:
 
 ```jsx
 <MovieRow
-    title="Phim dành cho bạn"
-    subtitle="Gợi ý dựa trên sở thích của những người dùng tương tự"
-    movies={movies}
-    onSelectMovie={(movie) =>
-        navigate(`/movie/${movie.id}`)
-    }
+    title="Phim dành cho bạn"
+    subtitle="Gợi ý dựa trên sở thích của những người dùng tương tự"
+    movies={movies}
+    onSelectMovie={(movie) =>
+        navigate(`/movie/${movie.id}`)
+    }
 />
 ```
 
@@ -890,7 +850,7 @@ Hệ thống chỉ hiển thị hàng Collaborative Filtering khi user đã đă
 
 ```jsx
 {isLoggedIn && (
-    <CollaborativeRecommendationRow />
+    <CollaborativeRecommendationRow />
 )}
 ```
 
@@ -898,7 +858,7 @@ Nếu user chưa có rating hoặc service không trả về recommendation:
 
 ```jsx
 if (loading || movies.length === 0) {
-    return null;
+    return null;
 }
 ```
 
@@ -962,7 +922,7 @@ Nếu FastAPI không kết nối được MySQL:
 
 ```python
 except Exception as e:
-    print(f"[ERROR] Lỗi khi kéo dữ liệu từ DB: {e}")
+    print(f"[ERROR] Lỗi khi kéo dữ liệu từ DB: {e}")
 ```
 
 Service không bị dừng đột ngột trong hàm load dữ liệu.
@@ -973,8 +933,8 @@ Nếu request refresh không có secret hoặc secret không đúng:
 
 ```python
 raise HTTPException(
-    status_code=403,
-    detail="Forbidden: Sai khóa bảo mật nội bộ"
+    status_code=403,
+    detail="Forbidden: Sai khóa bảo mật nội bộ"
 )
 ```
 
@@ -1023,9 +983,7 @@ set(first_ratings).intersection(second_ratings)
 
 Độ phức tạp xấp xỉ:
 
-$$
-O(C \times H_u \times \overline{U}_{overlap})
-$$
+$$O(C 	imes H_u 	imes \overline{U}_{overlap})$$
 
 Trong đó $\overline{U}_{overlap}$ là số user trung bình cùng đánh giá hai phim.
 
@@ -1076,8 +1034,8 @@ chỉ nhận:
 
 ```json
 {
-  "user_id": 1,
-  "top_k": 10
+  "user_id": 1,
+  "top_k": 10
 }
 ```
 
@@ -1166,9 +1124,7 @@ Top 20 similar items
 
 Có thể ưu tiên rating mới hơn:
 
-$$
-w_t = e^{-\lambda \Delta t}
-$$
+$$w_t = e^{-\lambda \Delta t}$$
 
 Tuy nhiên, đây là mở rộng về temporal recommendation và không thuộc phiên
 bản CF thuần cơ bản hiện tại.
@@ -1213,42 +1169,31 @@ bởi nhiều user.
 Trình bày ma trận:
 
 ```text
-             Movie A  Movie B  Movie C
-User 1           9        8        -
-User 2           8        9        8
-User 3           9        7        9
+             Movie A  Movie B  Movie C
+User 1           9        8        -
+User 2           8        9        8
+User 3           9        7        9
 ```
 
 Sau đó trình bày:
 
-$$
-sim(i,j)
-=
-\frac{
-\sum_{u}
-(r_{u,i} - \overline{r_u})
-(r_{u,j} - \overline{r_u})
-}{
-\sqrt{\sum_{u}(r_{u,i} - \overline{r_u})^2}
-\sqrt{\sum_{u}(r_{u,j} - \overline{r_u})^2}
-}
-$$
+$$sim(i,j)=\frac{\sum_{u \in U_{i,j}}(r_{u,i} - \overline{r_u})(r_{u,j} - \overline{r_u})}{\sqrt{\sum_{u \in U_{i,j}}(r_{u,i} - \overline{r_u})^2}\sqrt{\sum_{u \in U_{i,j}}(r_{u,j} - \overline{r_u})^2}}$$
 
 ### Slide 3: Kiến trúc hệ thống
 
 ```text
 React
-  ↓
+  ↓
 Spring Boot Gateway
-  ↓
+  ↓
 FastAPI Collaborative Service
-  ↓
+  ↓
 MySQL movie_ratings
-  ↓
+  ↓
 In-memory Rating Cache
-  ↓
+  ↓
 Adjusted Cosine Similarity
-  ↓
+  ↓
 Top-K Recommendations
 ```
 
@@ -1369,4 +1314,3 @@ Các bước phát triển tiếp theo gồm:
 3. Đánh giá bằng Precision@K, Recall@K và NDCG@K.
 4. Đo MAE/RMSE cho predicted score.
 5. Bổ sung chiến lược xử lý cold start.
-```
