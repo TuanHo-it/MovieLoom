@@ -11,21 +11,21 @@ from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, text
 
 
-# Lấy khóa từ biến môi trường, nếu không có thì dùng giá trị mặc định
-INTERNAL_SECRET = os.getenv("CF_INTERNAL_SECRET", "movieloom-secret-key-2026")
+# # Lấy khóa từ biến môi trường, nếu không có thì dùng giá trị mặc định
+# INTERNAL_SECRET = os.getenv("CF_INTERNAL_SECRET", "movieloom-secret-key-2026")
 scheduler = BackgroundScheduler()
 # Kích hoạt việc load dữ liệu ngay khi FastAPI khởi động
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # --- PHẦN STARTUP ---
+    # STARTUP 
     load_data_from_db()
     scheduler.add_job(load_data_from_db, 'interval', minutes=5)
     scheduler.start()
     print("[INFO] Đã khởi động Background Task: Cập nhật cache rating mỗi 5 phút.")
     
-    yield  # Nhường quyền điều khiển cho FastAPI chạy (Server đang hoạt động)
+    yield
     
-    # --- PHẦN SHUTDOWN ---
+    # SHUTDOWN 
     scheduler.shutdown()
     print("[INFO] Đã tắt Background Task và giải phóng bộ nhớ.")
     
@@ -52,11 +52,12 @@ class CollaborativeResponse(BaseModel):
     user_id: int
     recommendations: List[RecommendationItem]
 
-# BIẾN TOÀN CỤC CHỨA MA TRẬN RATING (In-memory Cache)
-cached_ratings_by_user = defaultdict(dict)
-cached_ratings_by_item = defaultdict(dict)
+# Cache chứa dữ liệu rating
+cached_ratings_by_user = defaultdict(dict) #cac phim nguoi nguoi dung danh gia
+cached_ratings_by_item = defaultdict(dict) #cac nguoi dung danh gia phim
 user_mean_ratings = {}
 
+#trung binh rating cua usẻ
 def calculate_user_means(ratings_by_user: Dict[int, Dict[int, float]]) -> Dict[int, float]:
     means = {}
     for user_id, ratings in ratings_by_user.items():
@@ -67,7 +68,7 @@ def calculate_user_means(ratings_by_user: Dict[int, Dict[int, float]]) -> Dict[i
 def load_data_from_db():
     global cached_ratings_by_user, cached_ratings_by_item, user_mean_ratings
     
-    # Tạo các dictionary tạm thời
+    # Tạo các dict tạm thời
     new_ratings_by_user = defaultdict(dict)
     new_ratings_by_item = defaultdict(dict)
     
@@ -91,7 +92,7 @@ def load_data_from_db():
     except Exception as e:
         print(f"[ERROR] Lỗi khi kéo dữ liệu từ DB: {e}")
         
-# Đổi kiểu trả về: Trả về set các user chung thay vì số lượng
+
 def item_similarity_adjusted_cosine(
     first_item_id: int,
     second_item_id: int,
@@ -99,10 +100,11 @@ def item_similarity_adjusted_cosine(
     first_ratings = cached_ratings_by_item.get(first_item_id, {})
     second_ratings = cached_ratings_by_item.get(second_item_id, {})
 
+# tim cac user cung danh gia ca hai phim
     common_users = set(first_ratings).intersection(second_ratings)
 
     if len(common_users) < 2:
-        return 0.0, set() # Trả về set rỗng
+        return 0.0, set()
 
     numerator = 0.0
     first_denominator = 0.0
@@ -130,6 +132,7 @@ def recommend_item_based(user_id: int, top_k: int) -> List[RecommendationItem]:
     if not target_user_ratings:
         return []
 
+#loc ung vien phim chua duoc danh gia boi user hien tai
     all_movie_ids = set(cached_ratings_by_item)
     rated_movie_ids = set(target_user_ratings)
     candidate_movie_ids = all_movie_ids - rated_movie_ids
@@ -137,7 +140,7 @@ def recommend_item_based(user_id: int, top_k: int) -> List[RecommendationItem]:
     recommendations = []
 
     for candidate_movie_id in candidate_movie_ids:
-        weighted_score = 0.0
+        weighted_score = 0.0 #
         similarity_total = 0.0
         
         # Dùng set để lưu danh sách user duy nhất hỗ trợ sự tương đồng này
@@ -155,7 +158,7 @@ def recommend_item_based(user_id: int, top_k: int) -> List[RecommendationItem]:
             weighted_score += similarity * user_score
             similarity_total += similarity
             
-            # Union (gộp) các user chung vào set để tránh đếm trùng (Điểm 5)
+            # gộp các user chung vào set để tránh đếm trùng
             supporting_users.update(common_users)
 
         if similarity_total == 0:
@@ -167,7 +170,7 @@ def recommend_item_based(user_id: int, top_k: int) -> List[RecommendationItem]:
             RecommendationItem(
                 movie_id=candidate_movie_id,
                 predicted_score=round(predicted_score, 4),
-                similarity_support=len(supporting_users), # Số user duy nhất
+                similarity_support=len(supporting_users), # Số user chung
             )
         )
 
@@ -196,10 +199,10 @@ def collaborative_recommend(request: CollaborativeRequest):
     
 @app.post("/api/v1/cf/refresh")
 def refresh_cache(x_internal_secret: str = Header(None)):
-    """API để làm mới dữ liệu thủ công, yêu cầu Header bảo mật"""
-    # So sánh secret key
-    if x_internal_secret != INTERNAL_SECRET:
-        raise HTTPException(status_code=403, detail="Forbidden: Sai khóa bảo mật nội bộ")
+    # """API để làm mới dữ liệu thủ công, yêu cầu Header bảo mật"""
+    # # So sánh secret key
+    # if x_internal_secret != INTERNAL_SECRET:
+    #     raise HTTPException(status_code=403, detail="Forbidden: Sai khóa bảo mật nội bộ")
         
     load_data_from_db()
     return {
