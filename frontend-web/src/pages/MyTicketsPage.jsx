@@ -1,0 +1,288 @@
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+    Ticket, ArrowLeft, Clock, MapPin, Calendar,
+    CheckCircle, XCircle, Loader2, AlertCircle, RefreshCw
+} from 'lucide-react';
+import Navbar from '../components/Navbar';
+import { getMyTickets, cancelTicket, formatPrice, formatDateVN } from '../services/bookingService';
+import { getPosterUrl } from '../utils/movieHelper';
+
+export default function MyTicketsPage() {
+    const navigate = useNavigate();
+    const [tickets, setTickets] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+    const [cancellingId, setCancellingId] = useState(null);
+    const [filter, setFilter] = useState('all'); // all | CONFIRMED | CANCELLED
+
+    const loadTickets = async () => {
+        setLoading(true);
+        setError(null);
+        try {
+            const authToken = localStorage.getItem('authToken');
+            if (!authToken) {
+                navigate('/login');
+                return;
+            }
+            const data = await getMyTickets();
+            setTickets(data.bookings || []);
+        } catch (e) {
+            setError(e.message);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        loadTickets();
+    }, []);
+
+    const handleCancel = async (ticketId) => {
+        if (!window.confirm('Bạn có chắc muốn hủy vé này không?')) return;
+        setCancellingId(ticketId);
+        try {
+            await cancelTicket(ticketId);
+            // Cập nhật local state thay vì gọi lại API
+            setTickets(prev => prev.map(t =>
+                t.id === ticketId ? { ...t, status: 'CANCELLED' } : t
+            ));
+        } catch (e) {
+            alert('Không thể hủy vé: ' + e.message);
+        } finally {
+            setCancellingId(null);
+        }
+    };
+
+    const filteredTickets = filter === 'all'
+        ? tickets
+        : tickets.filter(t => t.status === filter);
+
+    const confirmedCount = tickets.filter(t => t.status === 'CONFIRMED').length;
+    const cancelledCount = tickets.filter(t => t.status === 'CANCELLED').length;
+
+    return (
+        <div className="min-h-screen bg-[#09090A] text-white font-sans">
+            <Navbar />
+
+            <div className="max-w-5xl mx-auto px-4 sm:px-8 lg:px-12 pt-6 pb-16">
+                {/* Header */}
+                <button
+                    onClick={() => navigate(-1)}
+                    className="flex items-center gap-2 text-xs font-mono text-gray-400 hover:text-[#ffb800] transition mb-5 cursor-pointer"
+                >
+                    <ArrowLeft size={16} /> Quay lại
+                </button>
+
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 pb-5 border-b border-white/10">
+                    <div>
+                        <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-center gap-3">
+                            <Ticket size={28} className="text-[#ffb800]" />
+                            Vé của tôi
+                        </h1>
+                        <p className="text-gray-400 text-sm mt-1 font-mono">Lịch sử đặt vé xem phim</p>
+                    </div>
+
+                    <button
+                        onClick={loadTickets}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs text-gray-400 hover:text-white hover:bg-white/10 transition cursor-pointer font-mono"
+                    >
+                        <RefreshCw size={13} /> Làm mới
+                    </button>
+                </div>
+
+                {/* Stats */}
+                {!loading && tickets.length > 0 && (
+                    <div className="grid grid-cols-3 gap-3 mb-6">
+                        {[
+                            { label: 'Tổng vé', value: tickets.length, color: 'text-white' },
+                            { label: 'Đã xác nhận', value: confirmedCount, color: 'text-green-400' },
+                            { label: 'Đã hủy', value: cancelledCount, color: 'text-red-400' },
+                        ].map(stat => (
+                            <div key={stat.label} className="p-3 rounded-xl bg-white/[0.03] border border-white/10 text-center">
+                                <p className={`text-2xl font-black font-mono ${stat.color}`}>{stat.value}</p>
+                                <p className="text-xs text-gray-500 mt-0.5">{stat.label}</p>
+                            </div>
+                        ))}
+                    </div>
+                )}
+
+                {/* Filter tabs */}
+                {!loading && tickets.length > 0 && (
+                    <div className="flex gap-2 mb-5">
+                        {[
+                            { key: 'all', label: 'Tất cả' },
+                            { key: 'CONFIRMED', label: 'Đã xác nhận' },
+                            { key: 'CANCELLED', label: 'Đã hủy' },
+                        ].map(tab => (
+                            <button key={tab.key}
+                                onClick={() => setFilter(tab.key)}
+                                className={`px-4 py-1.5 rounded-lg text-xs font-mono transition cursor-pointer ${filter === tab.key
+                                    ? 'bg-[#ffb800] text-black font-bold'
+                                    : 'bg-white/5 text-gray-400 hover:bg-white/10 border border-white/10'}`}
+                            >
+                                {tab.label}
+                            </button>
+                        ))}
+                    </div>
+                )}
+
+                {/* Loading */}
+                {loading && (
+                    <div className="flex flex-col items-center justify-center py-24 gap-3">
+                        <Loader2 size={36} className="animate-spin text-[#ffb800]" />
+                        <p className="text-gray-500 text-sm font-mono">Đang tải lịch sử vé...</p>
+                    </div>
+                )}
+
+                {/* Error */}
+                {!loading && error && (
+                    <div className="flex flex-col items-center gap-4 py-16">
+                        <div className="flex items-center gap-3 p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-sm">
+                            <AlertCircle size={18} /> {error}
+                        </div>
+                        <button
+                            onClick={loadTickets}
+                            className="px-4 py-2 rounded-xl bg-[#ffb800] text-black font-bold text-sm cursor-pointer hover:bg-[#ffd34d] transition"
+                        >
+                            Thử lại
+                        </button>
+                    </div>
+                )}
+
+                {/* Empty state */}
+                {!loading && !error && tickets.length === 0 && (
+                    <div className="flex flex-col items-center justify-center py-24 gap-5 text-center">
+                        <div className="w-20 h-20 rounded-full bg-white/5 flex items-center justify-center">
+                            <Ticket size={36} className="text-gray-600" />
+                        </div>
+                        <div>
+                            <p className="text-white font-bold text-lg">Bạn chưa có vé nào</p>
+                            <p className="text-gray-500 text-sm mt-1">Hãy đặt vé để xem các bộ phim đang chiếu!</p>
+                        </div>
+                        <button
+                            onClick={() => navigate('/movies')}
+                            className="px-6 py-2.5 rounded-xl bg-[#ffb800] text-black font-bold text-sm hover:bg-[#ffd34d] transition cursor-pointer"
+                        >
+                            Khám phá phim đang chiếu
+                        </button>
+                    </div>
+                )}
+
+                {/* Tickets list */}
+                {!loading && !error && filteredTickets.length > 0 && (
+                    <div className="space-y-4">
+                        {filteredTickets.map(ticket => {
+                            const isConfirmed = ticket.status === 'CONFIRMED';
+                            const isPast = new Date(ticket.date) < new Date(new Date().toDateString());
+
+                            return (
+                                <div key={ticket.id}
+                                    className={`rounded-2xl border overflow-hidden transition-all ${isConfirmed && !isPast
+                                        ? 'border-green-500/20 bg-green-500/[0.03]'
+                                        : 'border-white/8 bg-white/[0.02]'}`}
+                                >
+                                    <div className="flex flex-col sm:flex-row gap-4 p-4">
+                                        {/* Poster */}
+                                        {ticket.moviePoster && (
+                                            <div className="shrink-0">
+                                                <img
+                                                    src={getPosterUrl(ticket.moviePoster, 'w154')}
+                                                    alt={ticket.movieTitle}
+                                                    className="w-16 h-24 sm:w-20 sm:h-28 object-cover rounded-xl shadow-lg"
+                                                />
+                                            </div>
+                                        )}
+
+                                        {/* Info */}
+                                        <div className="flex-1 min-w-0">
+                                            <div className="flex items-start justify-between gap-2 flex-wrap">
+                                                <div>
+                                                    <h3 className="text-white font-bold text-base leading-snug">
+                                                        {ticket.movieTitle}
+                                                    </h3>
+                                                    <p className="text-[10px] font-mono text-gray-500 mt-0.5">
+                                                        Mã vé: <span className="text-[#ffb800]">{ticket.qrCode}</span>
+                                                    </p>
+                                                </div>
+                                                <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold font-mono shrink-0
+                                                    ${isConfirmed ? 'bg-green-500/15 text-green-400 border border-green-500/30' : 'bg-red-500/15 text-red-400 border border-red-500/30'}`}>
+                                                    {isConfirmed ? <CheckCircle size={12} /> : <XCircle size={12} />}
+                                                    {isConfirmed ? 'Đã xác nhận' : 'Đã hủy'}
+                                                </div>
+                                            </div>
+
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mt-3 text-xs font-mono text-gray-400">
+                                                <div className="flex items-center gap-1.5">
+                                                    <MapPin size={12} className="text-[#ffb800] shrink-0" />
+                                                    <span className="truncate">{ticket.cinemaName}</span>
+                                                </div>
+                                                <div className="flex items-center gap-1.5">
+                                                    <Calendar size={12} className="text-[#ffb800] shrink-0" />
+                                                    <span>{ticket.date} — {ticket.startTime}</span>
+                                                </div>
+                                                <div className="flex items-center gap-1.5">
+                                                    <Clock size={12} className="text-[#ffb800] shrink-0" />
+                                                    <span>{ticket.hallName}</span>
+                                                </div>
+                                                <div className="flex items-center gap-1.5 text-white">
+                                                    <Ticket size={12} className="text-[#ffb800] shrink-0" />
+                                                    <span className="text-gray-300">Ghế: {ticket.seats?.map(s => s.code).join(', ')}</span>
+                                                </div>
+                                            </div>
+
+                                            <div className="flex items-center justify-between mt-3 pt-3 border-t border-white/10">
+                                                <span className="text-[#ffb800] font-black text-base font-mono">
+                                                    {formatPrice(ticket.totalAmount)}
+                                                </span>
+
+                                                <div className="flex items-center gap-2">
+                                                    <span className="text-[10px] text-gray-600 font-mono">
+                                                        {new Date(ticket.bookedAt).toLocaleString('vi-VN')}
+                                                    </span>
+
+                                                    {isConfirmed && !isPast && (
+                                                        <button
+                                                            onClick={() => handleCancel(ticket.id)}
+                                                            disabled={cancellingId === ticket.id}
+                                                            className="px-3 py-1 rounded-lg text-xs font-mono bg-red-500/10 border border-red-500/30 text-red-400 hover:bg-red-500/20 transition disabled:opacity-50 cursor-pointer"
+                                                        >
+                                                            {cancellingId === ticket.id ? (
+                                                                <Loader2 size={12} className="animate-spin" />
+                                                            ) : 'Hủy vé'}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* QR Code bar (decorative) */}
+                                    {isConfirmed && (
+                                        <div className="flex items-center gap-3 px-4 py-2 bg-white/[0.02] border-t border-white/10">
+                                            <div className="flex gap-0.5">
+                                                {Array.from({ length: 20 }, (_, i) => (
+                                                    <div key={i} className="rounded-full" style={{
+                                                        width: Math.random() > 0.5 ? '3px' : '2px',
+                                                        height: '20px',
+                                                        background: i % 3 === 0 ? '#ffb800' : 'rgba(255,255,255,0.15)',
+                                                    }} />
+                                                ))}
+                                            </div>
+                                            <span className="text-[10px] font-mono text-gray-600">{ticket.qrCode}</span>
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+            </div>
+
+            <footer className="border-t border-white/10 bg-[#09090A] py-6 text-center text-xs font-mono text-[#828290]">
+                © 2026 MOVIESTREAM — TICKET MANAGEMENT SYSTEM
+            </footer>
+        </div>
+    );
+}

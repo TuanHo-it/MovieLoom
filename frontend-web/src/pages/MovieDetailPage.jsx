@@ -8,6 +8,7 @@ import Navbar from '../components/Navbar';
 import MovieRow from '../components/MovieRow';
 import Top10Row from '../components/Top10Row';
 import ActorAvatarRow from '../components/ActorAvatarRow';
+import BookingModal from '../components/BookingModal';
 import { MovieDetailSkeleton } from '../components/skeleton/MovieSkeletons';
 import { getPosterUrl, getBackdropOrYoutubeThumbnail } from '../utils/movieHelper';
 import { generateBookingLinks } from '../utils/ticketLinks';
@@ -30,6 +31,10 @@ export default function MovieDetailPage() {
     const [loading, setLoading] = useState(true);
     const [actionLoading, setActionLoading] = useState(false);
     const [watchProviders, setWatchProviders] = useState(null);
+    const [showBookingModal, setShowBookingModal] = useState(false);
+
+    // Phim "đang chiếu" = status Released
+    const isNowPlaying = movie?.status === 'Released';
 
     const loadRating = async (movieId) => {
         try {
@@ -596,14 +601,32 @@ export default function MovieDetailPage() {
                 {/* CỘT PHẢI: THÔNG TIN CHI TIẾT & ĐẶT VÉ */}
                 <div className="lg:col-span-4 space-y-5">
 
-                    {/* KHỐI ĐẶT VÉ & XEM PHIM (AFFILIATE / DEEPLINK) */}
+                    {/* KHỐI ĐẶT VÉ & XEM PHIM */}
                     <div className="p-5 rounded-2xl bg-[#121215] border border-white/10 space-y-3.5">
                         <div className="flex items-center justify-between border-b border-white/10 pb-2">
                             <h3 className="text-xs font-bold text-[#ffb800] uppercase tracking-widest font-mono flex items-center gap-1.5">
                                 <Ticket size={15} /> Khám phá & Đặt vé
                             </h3>
-                            <span className="text-[10px] text-gray-500 font-mono">Affiliate links</span>
+                            {isNowPlaying && (
+                                <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-full bg-green-500/15 text-green-400 border border-green-500/30 flex items-center gap-1">
+                                    ● Đang chiếu
+                                </span>
+                            )}
                         </div>
+
+                        {/* NÚT ĐẶT VÉ CHÍNH — tạm bỏ điều kiện để test */}
+                        <button
+                            onClick={() => setShowBookingModal(true)}
+                            className="w-full py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-lg shadow-[#ffb800]/20 cursor-pointer"
+                            style={{
+                                background: 'linear-gradient(135deg, #ffb800, #ffd34d)',
+                                color: '#09090A',
+                            }}
+                        >
+                            <Ticket size={18} />
+                            🎟 Đặt vé ngay
+                        </button>
+
 
                         <p className="text-xs text-gray-400 leading-relaxed">
                             Xem lịch chiếu tại rạp gần bạn hoặc tìm suất chiếu chính thức:
@@ -720,6 +743,14 @@ export default function MovieDetailPage() {
             <footer className="border-t border-white/10 bg-[#09090A] py-8 text-center text-xs font-mono text-[#828290]">
                 © 2026 MOVIESTREAM — RECOMMENDATION ENGINE · MOVIE DETAILS ARCHIVE
             </footer>
+
+            {/* BOOKING MODAL */}
+            {showBookingModal && movie && (
+                <BookingModal
+                    movie={movie}
+                    onClose={() => setShowBookingModal(false)}
+                />
+            )}
         </div>
     );
 }

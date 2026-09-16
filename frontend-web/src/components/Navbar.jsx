@@ -167,6 +167,13 @@ export default function Navbar() {
                     >
                       Hồ sơ & Watchlist
                     </Link>
+                    <Link
+                      to="/my-tickets"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="block px-3 py-2 text-sm text-slate-300 hover:text-white hover:bg-white/[0.05] rounded-lg transition flex items-center gap-2"
+                    >
+                      🎟 Vé của tôi
+                    </Link>
                     {user.role === 'ADMIN' && (
                       <Link
                         to="/admin"

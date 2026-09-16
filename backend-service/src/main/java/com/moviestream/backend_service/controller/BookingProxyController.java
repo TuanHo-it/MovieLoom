@@ -1,0 +1,160 @@
+package com.moviestream.backend_service.controller;
+
+import com.moviestream.backend_service.service.JwtService;
+import com.moviestream.backend_service.service.TicketServiceClient;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
+
+import java.util.Map;
+
+
+@RestController
+@RequestMapping("/api/v1/booking")
+@CrossOrigin(origins = "*")
+public class BookingProxyController {
+
+    private final TicketServiceClient ticketServiceClient;
+    private final JwtService jwtService;
+
+    public BookingProxyController(TicketServiceClient ticketServiceClient, JwtService jwtService) {
+        this.ticketServiceClient = ticketServiceClient;
+        this.jwtService = jwtService;
+    }
+
+    // ─── Cinemas ──────────────────────────────────────────────────────────────
+
+    /**
+     * GET /api/v1/booking/cinemas?movieId=xxx&city=Hà+Nội
+     * Public endpoint — không cần auth
+     */
+    @GetMapping("/cinemas")
+    public ResponseEntity<?> getCinemas(
+            @RequestParam(required = false) String movieId,
+            @RequestParam(required = false) String city) {
+        try {
+            Map<String, Object> result = ticketServiceClient.getCinemas(movieId, city);
+            return ResponseEntity.ok(result);
+        } catch (ResourceAccessException e) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("error", "Ticket service không khả dụng. Vui lòng thử lại sau."));
+        }
+    }
+
+    /**
+     * GET /api/v1/booking/cinemas/{id}
+     */
+    @GetMapping("/cinemas/{id}")
+    public ResponseEntity<?> getCinemaById(@PathVariable String id) {
+        try {
+            return ResponseEntity.ok(ticketServiceClient.getCinemaById(id));
+        } catch (HttpClientErrorException.NotFound e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("error", "Không tìm thấy rạp"));
+        } catch (ResourceAccessException e) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("error", "Ticket service không khả dụng."));
+        }
+    }
+
+    // ─── Showtimes ────────────────────────────────────────────────────────────
+
+    /**
+     * GET /api/v1/booking/showtimes?cinemaId=&movieId=&date=2026-09-15
+     * Public endpoint
+     */
+    @GetMapping("/showtimes")
+    public ResponseEntity<?> getShowtimes(
+            @RequestParam String cinemaId,
+            @RequestParam String movieId,
+            @RequestParam(required = false) String date) {
+        try {
+            return ResponseEntity.ok(ticketServiceClient.getShowtimes(cinemaId, movieId, date));
+        } catch (ResourceAccessException e) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("error", "Ticket service không khả dụng."));
+        }
+    }
+
+    /**
+     * GET /api/v1/booking/showtimes/{id}/seats
+     * Public endpoint — sơ đồ ghế
+     */
+    @GetMapping("/showtimes/{id}/seats")
+    public ResponseEntity<?> getSeats(@PathVariable String id) {
+        try {
+            return ResponseEntity.ok(ticketServiceClient.getSeats(id));
+        } catch (ResourceAccessException e) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("error", "Ticket service không khả dụng."));
+        }
+    }
+
+    // ─── Bookings ─────────────────────────────────────────────────────────────
+
+    /**
+     * POST /api/v1/booking/bookings
+     * Yêu cầu JWT auth — lấy userId từ token để thêm vào payload
+     */
+    @PostMapping("/bookings")
+    public ResponseEntity<?> createBooking(
+            @RequestHeader("Authorization") String authHeader,
+            @RequestBody Map<String, Object> body) {
+        try {
+            // Lấy username/email từ JWT và thêm vào payload gửi ticket service
+            String token = authHeader.replace("Bearer ", "");
+            String username = jwtService.extractEmail(token);
+            body.put("userId", username);
+
+            Map<String, Object> result = ticketServiceClient.createBooking(body);
+            return ResponseEntity.status(HttpStatus.CREATED).body(result);
+        } catch (ResourceAccessException e) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("error", "Không thể kết nối đến dịch vụ vé. Vui lòng thử lại."));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Lỗi khi đặt vé: " + e.getMessage()));
+        }
+    }
+
+    /**
+     * GET /api/v1/booking/bookings/my
+     * Lịch sử vé của user đang đăng nhập
+     */
+    @GetMapping("/bookings/my")
+    public ResponseEntity<?> getMyBookings(
+            @RequestHeader("Authorization") String authHeader) {
+        try {
+            String token = authHeader.replace("Bearer ", "");
+            String username = jwtService.extractEmail(token);
+            return ResponseEntity.ok(ticketServiceClient.getBookingsByUser(username));
+        } catch (ResourceAccessException e) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("error", "Ticket service không khả dụng."));
+        }
+    }
+
+    /**
+     * DELETE /api/v1/booking/bookings/{id}
+     * Hủy vé — chỉ cho phép user sở hữu vé đó
+     */
+    @DeleteMapping("/bookings/{id}")
+    public ResponseEntity<?> cancelBooking(
+            @PathVariable String id,
+            @RequestHeader("Authorization") String authHeader) {
+        try {
+            String token = authHeader.replace("Bearer ", "");
+            String username = jwtService.extractEmail(token);
+            Map<String, Object> result = ticketServiceClient.cancelBooking(id, username);
+            return ResponseEntity.ok(result);
+        } catch (HttpClientErrorException.Forbidden e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Bạn không có quyền hủy vé này"));
+        } catch (ResourceAccessException e) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("error", "Ticket service không khả dụng."));
+        }
+    }
+}

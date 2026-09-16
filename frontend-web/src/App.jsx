@@ -6,6 +6,7 @@ import ActorPage from './pages/ActorPage';
 import AuthPage from './pages/AuthPage';
 import ProfilePage from './pages/ProfilePage';
 import AdminPage from './pages/AdminPage';
+import MyTicketsPage from './pages/MyTicketsPage';
 
 function App() {
   return (
@@ -20,6 +21,7 @@ function App() {
         <Route path="/register" element={<AuthPage mode="register" />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/admin" element={<AdminPage />} />
+        <Route path="/my-tickets" element={<MyTicketsPage />} />
       </Routes>
     </BrowserRouter>
   );
