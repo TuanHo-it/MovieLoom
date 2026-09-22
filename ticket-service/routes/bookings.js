@@ -1,20 +1,51 @@
 const express = require('express');
 const router = express.Router();
-const { v4: uuidv4 } = require('uuid');
+const { pool } = require('../db');
 
 /**
- * In-memory booking store (mock database)
- * Trong production sẽ thay bằng DB call
- * Structure: Map<bookingId, booking>
+ * Chuyển đổi dữ liệu từ cột MySQL snake_case sang camelCase cho Frontend
  */
-const bookingsStore = new Map();
+function mapBookingRow(row) {
+    if (!row) return null;
+    let seats = [];
+    if (typeof row.seats === 'string') {
+        try {
+            seats = JSON.parse(row.seats);
+        } catch (e) {
+            seats = [];
+        }
+    } else if (Array.isArray(row.seats)) {
+        seats = row.seats;
+    }
+
+    return {
+        id: row.id,
+        userId: row.user_id,
+        movieId: row.movie_id,
+        movieTitle: row.movie_title,
+        moviePoster: row.movie_poster,
+        showtimeId: row.showtime_id,
+        cinemaId: row.cinema_id,
+        cinemaName: row.cinema_name,
+        hallName: row.hall_name,
+        hallType: row.hall_type,
+        date: row.booking_date,
+        startTime: row.start_time,
+        endTime: row.end_time,
+        seats,
+        totalAmount: Number(row.total_amount),
+        status: row.status,
+        bookedAt: row.booked_at ? new Date(row.booked_at).toISOString() : null,
+        cancelledAt: row.cancelled_at ? new Date(row.cancelled_at).toISOString() : null,
+        qrCode: row.qr_code,
+    };
+}
 
 /**
  * POST /bookings
- * Body: { userId, movieId, movieTitle, showtimeId, cinemaName, hallName, date, startTime, seats[], totalAmount }
- * Đặt vé → lưu vào store
+ * Đặt vé — sử dụng MySQL Transaction và kiểm tra xung đột ghế (concurrency check)
  */
-router.post('/', (req, res) => {
+router.post('/', async (req, res) => {
     const {
         userId,
         movieId,
@@ -32,105 +63,223 @@ router.post('/', (req, res) => {
         totalAmount,
     } = req.body;
 
-    if (!userId || !showtimeId || !seats || seats.length === 0) {
-        return res.status(400).json({ error: 'Thiếu thông tin đặt vé' });
+    if (!userId || !showtimeId || !Array.isArray(seats) || seats.length === 0) {
+        return res.status(400).json({ error: 'Thiếu thông tin đặt vé hợp lệ (userId, showtimeId, seats)' });
     }
 
-    const bookingId = `BK${Date.now().toString(36).toUpperCase()}`;
-    const booking = {
-        id: bookingId,
-        userId: String(userId),
-        movieId: String(movieId),
-        movieTitle,
-        moviePoster,
-        showtimeId,
-        cinemaId,
-        cinemaName,
-        hallName,
-        hallType,
-        date,
-        startTime,
-        endTime,
-        seats,
-        totalAmount: Number(totalAmount),
-        status: 'CONFIRMED',
-        bookedAt: new Date().toISOString(),
-        qrCode: `MLOOM-${bookingId}`,
-    };
+    const conn = await pool.getConnection();
+    try {
+        await conn.beginTransaction();
 
-    bookingsStore.set(bookingId, booking);
+        // 1. Kiểm tra xem các ghế yêu cầu đã có ai đặt với trạng thái CONFIRMED chưa
+        const seatCodes = seats.map(s => s.code);
+        const [conflictRows] = await conn.query(
+            `SELECT seat_code FROM booking_seats 
+             WHERE showtime_id = ? AND seat_code IN (?) AND status = 'CONFIRMED' 
+             FOR UPDATE`,
+            [showtimeId, seatCodes]
+        );
 
-    res.status(201).json({
-        success: true,
-        booking,
-    });
+        if (conflictRows.length > 0) {
+            await conn.rollback();
+            const occupiedSeats = conflictRows.map(r => r.seat_code).join(', ');
+            return res.status(409).json({
+                error: `Ghế [${occupiedSeats}] đã có người đặt trước đó. Vui lòng chọn ghế khác!`,
+                occupiedSeats: conflictRows.map(r => r.seat_code),
+            });
+        }
+
+        // 2. Tạo mã bookingId và qrCode duy nhất
+        const bookingId = `BK${Date.now().toString(36).toUpperCase()}`;
+        const qrCode = `MLOOM-${bookingId}`;
+        const bookedAt = new Date();
+
+        // 3. Lưu vào bảng bookings
+        await conn.query(
+            `INSERT INTO bookings 
+             (id, user_id, movie_id, movie_title, movie_poster, showtime_id, cinema_id, cinema_name, 
+              hall_name, hall_type, booking_date, start_time, end_time, seats, total_amount, status, booked_at, qr_code)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CONFIRMED', ?, ?)`,
+            [
+                bookingId,
+                String(userId),
+                String(movieId),
+                movieTitle || '',
+                moviePoster || '',
+                showtimeId,
+                cinemaId || '',
+                cinemaName || '',
+                hallName || '',
+                hallType || '',
+                date || '',
+                startTime || '',
+                endTime || '',
+                JSON.stringify(seats),
+                Number(totalAmount) || 0,
+                bookedAt,
+                qrCode,
+            ]
+        );
+
+        // 4. Lưu từng ghế vào bảng booking_seats để theo dõi trạng thái ghế
+        for (const seat of seats) {
+            await conn.query(
+                `INSERT INTO booking_seats (booking_id, showtime_id, seat_code, seat_type, price, status)
+                 VALUES (?, ?, ?, ?, ?, 'CONFIRMED')`,
+                [bookingId, showtimeId, seat.code, seat.type || 'STANDARD', Number(seat.price) || 0]
+            );
+        }
+
+        await conn.commit();
+
+        const booking = {
+            id: bookingId,
+            userId: String(userId),
+            movieId: String(movieId),
+            movieTitle,
+            moviePoster,
+            showtimeId,
+            cinemaId,
+            cinemaName,
+            hallName,
+            hallType,
+            date,
+            startTime,
+            endTime,
+            seats,
+            totalAmount: Number(totalAmount),
+            status: 'CONFIRMED',
+            bookedAt: bookedAt.toISOString(),
+            qrCode,
+        };
+
+        return res.status(201).json({
+            success: true,
+            booking,
+        });
+    } catch (err) {
+        await conn.rollback();
+        console.error('[BOOKING DB ERROR]', err);
+        return res.status(500).json({ error: 'Lỗi cơ sở dữ liệu khi đặt vé', message: err.message });
+    } finally {
+        conn.release();
+    }
 });
 
 /**
  * GET /bookings?userId=xxx
- * Lấy danh sách vé của 1 user
+ * Lấy danh sách lịch sử vé của 1 người dùng từ MySQL
  */
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
     const { userId } = req.query;
 
     if (!userId) {
-        return res.status(400).json({ error: 'Cần userId' });
+        return res.status(400).json({ error: 'Cần cung cấp tham số userId' });
     }
 
-    const userBookings = [];
-    for (const booking of bookingsStore.values()) {
-        if (booking.userId === String(userId)) {
-            userBookings.push(booking);
-        }
+    try {
+        const [rows] = await pool.query(
+            `SELECT * FROM bookings WHERE user_id = ? ORDER BY booked_at DESC`,
+            [String(userId)]
+        );
+
+        const userBookings = rows.map(mapBookingRow);
+
+        return res.json({
+            userId,
+            total: userBookings.length,
+            bookings: userBookings,
+        });
+    } catch (err) {
+        console.error('[GET BOOKINGS DB ERROR]', err);
+        return res.status(500).json({ error: 'Lỗi cơ sở dữ liệu khi lấy lịch sử vé', message: err.message });
     }
-
-    // Sắp xếp mới nhất trước
-    userBookings.sort((a, b) => new Date(b.bookedAt) - new Date(a.bookedAt));
-
-    res.json({
-        userId,
-        total: userBookings.length,
-        bookings: userBookings,
-    });
 });
 
 /**
  * GET /bookings/:id
- * Lấy chi tiết 1 vé theo bookingId
+ * Lấy thông tin chi tiết của 1 vé từ MySQL
  */
-router.get('/:id', (req, res) => {
-    const booking = bookingsStore.get(req.params.id);
-    if (!booking) {
-        return res.status(404).json({ error: 'Không tìm thấy vé' });
+router.get('/:id', async (req, res) => {
+    try {
+        const [rows] = await pool.query(`SELECT * FROM bookings WHERE id = ?`, [req.params.id]);
+
+        if (rows.length === 0) {
+            return res.status(404).json({ error: 'Không tìm thấy vé trong hệ thống' });
+        }
+
+        return res.json(mapBookingRow(rows[0]));
+    } catch (err) {
+        console.error('[GET BOOKING BY ID DB ERROR]', err);
+        return res.status(500).json({ error: 'Lỗi cơ sở dữ liệu khi tìm vé', message: err.message });
     }
-    res.json(booking);
 });
 
 /**
- * DELETE /bookings/:id
- * Hủy vé (chỉ cho phép nếu userId khớp)
+ * DELETE /bookings/:id?userId=xxx
+ * Hủy vé — Cập nhật trạng thái trong MySQL và giải phóng ghế đã đặt
  */
-router.delete('/:id', (req, res) => {
+router.delete('/:id', async (req, res) => {
     const { userId } = req.query;
-    const booking = bookingsStore.get(req.params.id);
 
-    if (!booking) {
-        return res.status(404).json({ error: 'Không tìm thấy vé' });
+    if (!userId) {
+        return res.status(400).json({ error: 'Cần userId để xác thực quyền hủy vé' });
     }
 
-    if (booking.userId !== String(userId)) {
-        return res.status(403).json({ error: 'Bạn không có quyền hủy vé này' });
+    try {
+        const [rows] = await pool.query(`SELECT * FROM bookings WHERE id = ?`, [req.params.id]);
+
+        if (rows.length === 0) {
+            return res.status(404).json({ error: 'Không tìm thấy vé trong hệ thống' });
+        }
+
+        const booking = rows[0];
+
+        if (booking.user_id !== String(userId)) {
+            return res.status(403).json({ error: 'Bạn không có quyền hủy vé này' });
+        }
+
+        if (booking.status === 'CANCELLED') {
+            return res.status(400).json({ error: 'Vé đã được hủy trước đó' });
+        }
+
+        const conn = await pool.getConnection();
+        try {
+            await conn.beginTransaction();
+
+            const cancelledAt = new Date();
+
+            // 1. Đổi trạng thái trong bảng bookings
+            await conn.query(
+                `UPDATE bookings SET status = 'CANCELLED', cancelled_at = ? WHERE id = ?`,
+                [cancelledAt, req.params.id]
+            );
+
+            // 2. Đổi trạng thái trong bảng booking_seats để trả lại ghế trống cho suất chiếu
+            await conn.query(
+                `UPDATE booking_seats SET status = 'CANCELLED' WHERE booking_id = ?`,
+                [req.params.id]
+            );
+
+            await conn.commit();
+
+            const updatedBooking = mapBookingRow({
+                ...booking,
+                status: 'CANCELLED',
+                cancelled_at: cancelledAt,
+            });
+
+            return res.json({ success: true, booking: updatedBooking });
+        } catch (txErr) {
+            await conn.rollback();
+            throw txErr;
+        } finally {
+            conn.release();
+        }
+    } catch (err) {
+        console.error('[CANCEL BOOKING DB ERROR]', err);
+        return res.status(500).json({ error: 'Lỗi cơ sở dữ liệu khi hủy vé', message: err.message });
     }
-
-    if (booking.status === 'CANCELLED') {
-        return res.status(400).json({ error: 'Vé đã được hủy trước đó' });
-    }
-
-    booking.status = 'CANCELLED';
-    booking.cancelledAt = new Date().toISOString();
-    bookingsStore.set(req.params.id, booking);
-
-    res.json({ success: true, booking });
 });
 
 module.exports = router;

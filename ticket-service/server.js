@@ -2,23 +2,24 @@
  * server.js — Express.js Ticket Service
  * Port: 8002
  *
- * Đây là mock vendor API mô phỏng hệ thống bán vé rạp chiếu phim.
+ * Mock cinema ticket vendor API cho MovieLoom tích hợp MySQL Persistence.
  * Spring Boot Backend (port 8080) sẽ proxy các request booking từ Frontend tới service này.
  *
  * API Endpoints:
- *   GET  /health                              → Health check
+ *   GET  /health                              → Health check (kèm kiểm tra MySQL DB)
  *   GET  /cinemas?movieId=&city=              → Danh sách rạp
  *   GET  /cinemas/:id                         → Chi tiết rạp
  *   GET  /showtimes?cinemaId=&movieId=&date=  → Suất chiếu
- *   GET  /showtimes/:id/seats                 → Sơ đồ ghế
- *   POST /bookings                            → Đặt vé
- *   GET  /bookings?userId=                    → Lịch sử vé
- *   GET  /bookings/:id                        → Chi tiết vé
- *   DELETE /bookings/:id?userId=              → Hủy vé
+ *   GET  /showtimes/:id/seats                 → Sơ đồ ghế (đồng bộ ghế đã đặt từ DB)
+ *   POST /bookings                            → Đặt vé (lưu MySQL + transaction)
+ *   GET  /bookings?userId=                    → Lịch sử vé người dùng (từ MySQL)
+ *   GET  /bookings/:id                        → Chi tiết vé (từ MySQL)
+ *   DELETE /bookings/:id?userId=              → Hủy vé (cập nhật MySQL + giải phóng ghế)
  */
 
 const express = require('express');
 const cors = require('cors');
+const { initDatabase, pool } = require('./db');
 
 const cinemasRouter = require('./routes/cinemas');
 const showtimesRouter = require('./routes/showtimes');
@@ -48,11 +49,27 @@ app.use((req, res, next) => {
 });
 
 // ─── Routes ──────────────────────────────────────────────────────────────────
-app.get('/health', (req, res) => {
+app.get('/health', async (req, res) => {
+    let dbStatus = 'CONNECTED';
+    let dbError = null;
+
+    try {
+        await pool.query('SELECT 1');
+    } catch (err) {
+        dbStatus = 'DISCONNECTED';
+        dbError = err.message;
+    }
+
     res.json({
-        status: 'UP',
+        status: dbStatus === 'CONNECTED' ? 'UP' : 'DEGRADED',
         service: 'MovieLoom Ticket Service',
         version: '1.0.0',
+        database: {
+            type: 'MySQL',
+            status: dbStatus,
+            name: process.env.DB_NAME || 'movieloom_db',
+            ...(dbError && { error: dbError }),
+        },
         timestamp: new Date().toISOString(),
     });
 });
@@ -72,19 +89,32 @@ app.use((err, req, res, next) => {
     res.status(500).json({ error: 'Lỗi server nội bộ', message: err.message });
 });
 
-// ─── Start Server ─────────────────────────────────────────────────────────────
-app.listen(PORT, () => {
-    console.log('');
-    console.log('╔═══════════════════════════════════════════╗');
-    console.log('║   🎬  MovieLoom Ticket Service v1.0.0     ║');
-    console.log(`║   ✅  Running on http://localhost:${PORT}    ║`);
-    console.log('║   📋  Endpoints:                           ║');
-    console.log('║      GET  /cinemas                         ║');
-    console.log('║      GET  /showtimes                       ║');
-    console.log('║      GET  /showtimes/:id/seats             ║');
-    console.log('║      POST /bookings                        ║');
-    console.log('╚═══════════════════════════════════════════╝');
-    console.log('');
-});
+// ─── Start Server & Khởi tạo Database ─────────────────────────────────────────
+async function startServer() {
+    try {
+        await initDatabase();
+        app.listen(PORT, () => {
+            console.log('');
+            console.log('╔═══════════════════════════════════════════╗');
+            console.log('║   🎬  MovieLoom Ticket Service v1.0.0     ║');
+            console.log(`║   ✅  Running on http://localhost:${PORT}    ║`);
+            console.log('║   💾  Database: MySQL (movieloom_db)      ║');
+            console.log('║   📋  Endpoints:                          ║');
+            console.log('║      GET  /cinemas                        ║');
+            console.log('║      GET  /showtimes                      ║');
+            console.log('║      GET  /showtimes/:id/seats            ║');
+            console.log('║      POST /bookings                       ║');
+            console.log('║      GET  /bookings?userId=               ║');
+            console.log('║      DELETE /bookings/:id?userId=         ║');
+            console.log('╚═══════════════════════════════════════════╝');
+            console.log('');
+        });
+    } catch (err) {
+        console.error('[CRITICAL] Không thể khởi động Ticket Service do lỗi DB:', err.message);
+        process.exit(1);
+    }
+}
+
+startServer();
 
 module.exports = app;

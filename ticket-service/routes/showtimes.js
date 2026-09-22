@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const cinemas = require('../data/cinemas');
 const { getShowtimes, getShowtimeById } = require('../data/showtimes');
+const { pool } = require('../db');
 
 /**
  * GET /showtimes
@@ -29,9 +30,10 @@ router.get('/', (req, res) => {
 /**
  * GET /showtimes/:id/seats
  * Trả về trạng thái toàn bộ ghế của 1 suất chiếu
+ * Tích hợp kiểm tra ghế đã đặt thực tế từ MySQL (bảng booking_seats)
  * Ghế format: { code: "A1", row: "A", col: 1, type: "STANDARD"|"VIP"|"SWEETBOX", status: "AVAILABLE"|"BOOKED" }
  */
-router.get('/:id/seats', (req, res) => {
+router.get('/:id/seats', async (req, res) => {
     const showtimeId = req.params.id;
 
     // Parse thông tin từ showtimeId: st_{cinemaId}_{hallId}_{movieId}_{date}_{slot}
@@ -60,7 +62,19 @@ router.get('/:id/seats', (req, res) => {
     const cols = targetHall.cols;
     const rowLetters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
-    // Dùng showtimeId làm seed để random ghế đã đặt nhất quán
+    // 1. Lấy danh sách ghế đã được đặt thực tế trong MySQL
+    let dbBookedSeats = new Set();
+    try {
+        const [bookedRows] = await pool.query(
+            `SELECT seat_code FROM booking_seats WHERE showtime_id = ? AND status = 'CONFIRMED'`,
+            [showtimeId]
+        );
+        dbBookedSeats = new Set(bookedRows.map(r => r.seat_code));
+    } catch (dbErr) {
+        console.warn('[SEATS WARNING] Không thể query ghế từ DB, fallback sang mock:', dbErr.message);
+    }
+
+    // Dùng showtimeId làm seed để random ghế đã đặt mô phỏng nền (~30%)
     const seed = showtimeId.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0);
     const random = (i) => ((seed * 9301 + i * 49297 + 233) % 233280) / 233280;
 
@@ -85,6 +99,8 @@ router.get('/:id/seats', (req, res) => {
         }
 
         for (let c = 1; c <= cols; c++) {
+            const seatCode = `${rowLetter}${c}`;
+
             // Ghế đôi (sweetbox) ở hàng cuối, chia đôi
             const isSweetbox = r === rows - 1 && targetHall.type === 'STANDARD';
             if (isSweetbox) {
@@ -92,11 +108,13 @@ router.get('/:id/seats', (req, res) => {
                 seatPrice = 150000;
             }
 
-            // Random trạng thái đã đặt (~30% ghế bị đặt)
-            const isBooked = random(r * 100 + c) < 0.30;
+            // Trạng thái đã đặt: Ghế đã lưu trong DB HOẶC ghế mô phỏng nền (~30%)
+            const isDbBooked = dbBookedSeats.has(seatCode);
+            const isMockBooked = random(r * 100 + c) < 0.30;
+            const isBooked = isDbBooked || isMockBooked;
 
             seats.push({
-                code: `${rowLetter}${c}`,
+                code: seatCode,
                 row: rowLetter,
                 col: c,
                 type: seatType,

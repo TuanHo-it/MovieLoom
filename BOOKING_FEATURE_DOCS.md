@@ -1,4 +1,4 @@
-﻿# 📋 MOVIELOOM — TÀI LIỆU KỸ THUẬT: TÍNH NĂNG ĐẶT VÉ XEM PHIM
+# 📋 MOVIELOOM — TÀI LIỆU KỸ THUẬT: TÍNH NĂNG ĐẶT VÉ XEM PHIM
 
 > Tài liệu này ghi lại toàn bộ những thay đổi đã thực hiện để tích hợp tính năng **Đặt Vé Xem Phim** vào hệ thống MovieLoom.
 
@@ -218,22 +218,24 @@ Authorization: Bearer {token}
 12. Frontend → POST /api/v1/booking/bookings + JWT Bearer token
 13. Spring Boot: JwtFilter validate token → extract username → thêm userId vào payload
 14. → POST localhost:8002/bookings
-15. Ticket Service: tạo bookingId, lưu vào in-memory Map
+15. Ticket Service: mở Transaction, kiểm tra chống đặt trùng ghế, tạo bookingId, lưu vào MySQL (bảng bookings & booking_seats)
 16. Trả về { booking: { qrCode: "MLOOM-BK..." } }
 17. Frontend hiển thị thành công
 
 18. User vào /my-tickets → getMyTickets()
 19. GET /api/v1/booking/bookings/my + JWT
 20. Spring Boot extract username → GET localhost:8002/bookings?userId=username
-21. Trả về danh sách vé đã đặt
+21. Trả về danh sách vé đã đặt từ MySQL
 ```
 
 ---
 
 ## ⚠️ LƯU Ý QUAN TRỌNG
 
-1. **Ticket Service dùng in-memory** → Dữ liệu vé mất khi restart
-   - Để persist: thêm SQLite vào ticket-service sau
+1. **Ticket Service đã lưu vào MySQL (`movieloom_db`)**:
+   - Dữ liệu vé và trạng thái ghế được lưu bền vững vào bảng `bookings` và `booking_seats`.
+   - Khởi động lại service không làm mất dữ liệu vé.
+   - Cơ chế Database Transaction chống đặt trùng ghế (Double-booking) giữa nhiều người dùng cùng lúc.
 
 2. **Phim đang chiếu** = `movie.status === "Released"` trong DB
    - Nếu muốn đổi điều kiện: sửa `isNowPlaying` trong MovieDetailPage.jsx
