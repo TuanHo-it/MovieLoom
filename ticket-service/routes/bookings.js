@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { pool } = require('../db');
+const { buildPaymentUrl } = require('../utils/vnpay');
 
 /**
  * Chuyển đổi dữ liệu từ cột MySQL snake_case sang camelCase cho Frontend
@@ -34,6 +35,11 @@ function mapBookingRow(row) {
         endTime: row.end_time,
         seats,
         totalAmount: Number(row.total_amount),
+        paymentMethod: row.payment_method || 'VNPAY',
+        paymentStatus: row.payment_status || 'UNPAID',
+        paymentTransactionNo: row.payment_transaction_no,
+        paymentBankCode: row.payment_bank_code,
+        paymentTime: row.payment_time ? new Date(row.payment_time).toISOString() : null,
         status: row.status,
         bookedAt: row.booked_at ? new Date(row.booked_at).toISOString() : null,
         cancelledAt: row.cancelled_at ? new Date(row.cancelled_at).toISOString() : null,
@@ -43,7 +49,7 @@ function mapBookingRow(row) {
 
 /**
  * POST /bookings
- * Đặt vé — sử dụng MySQL Transaction và kiểm tra xung đột ghế (concurrency check)
+ * Đặt vé — tích hợp thanh toán VNPay Sandbox & Transaction MySQL
  */
 router.post('/', async (req, res) => {
     const {
@@ -61,6 +67,8 @@ router.post('/', async (req, res) => {
         endTime,
         seats,       // mảng { code, type, price }
         totalAmount,
+        paymentMethod = 'VNPAY',
+        returnUrl,
     } = req.body;
 
     if (!userId || !showtimeId || !Array.isArray(seats) || seats.length === 0) {
@@ -71,11 +79,11 @@ router.post('/', async (req, res) => {
     try {
         await conn.beginTransaction();
 
-        // 1. Kiểm tra xem các ghế yêu cầu đã có ai đặt với trạng thái CONFIRMED chưa
+        // 1. Kiểm tra xem các ghế yêu cầu đã có ai đặt với trạng thái CONFIRMED hoặc PENDING_PAYMENT chưa
         const seatCodes = seats.map(s => s.code);
         const [conflictRows] = await conn.query(
             `SELECT seat_code FROM booking_seats 
-             WHERE showtime_id = ? AND seat_code IN (?) AND status = 'CONFIRMED' 
+             WHERE showtime_id = ? AND seat_code IN (?) AND status IN ('CONFIRMED', 'PENDING_PAYMENT') 
              FOR UPDATE`,
             [showtimeId, seatCodes]
         );
@@ -94,12 +102,18 @@ router.post('/', async (req, res) => {
         const qrCode = `MLOOM-${bookingId}`;
         const bookedAt = new Date();
 
+        // Xác định trạng thái ban đầu:
+        // Nếu qua VNPay: PENDING_PAYMENT, khi thanh toán thành công sẽ đổi CONFIRMED
+        const initialStatus = paymentMethod === 'DIRECT' ? 'CONFIRMED' : 'PENDING_PAYMENT';
+        const initialPaymentStatus = paymentMethod === 'DIRECT' ? 'PAID' : 'UNPAID';
+
         // 3. Lưu vào bảng bookings
         await conn.query(
             `INSERT INTO bookings 
              (id, user_id, movie_id, movie_title, movie_poster, showtime_id, cinema_id, cinema_name, 
-              hall_name, hall_type, booking_date, start_time, end_time, seats, total_amount, status, booked_at, qr_code)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CONFIRMED', ?, ?)`,
+              hall_name, hall_type, booking_date, start_time, end_time, seats, total_amount, 
+              payment_method, payment_status, status, booked_at, qr_code)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 bookingId,
                 String(userId),
@@ -116,17 +130,20 @@ router.post('/', async (req, res) => {
                 endTime || '',
                 JSON.stringify(seats),
                 Number(totalAmount) || 0,
+                paymentMethod,
+                initialPaymentStatus,
+                initialStatus,
                 bookedAt,
                 qrCode,
             ]
         );
 
-        // 4. Lưu từng ghế vào bảng booking_seats để theo dõi trạng thái ghế
+        // 4. Lưu từng ghế vào bảng booking_seats để khóa ghế
         for (const seat of seats) {
             await conn.query(
                 `INSERT INTO booking_seats (booking_id, showtime_id, seat_code, seat_type, price, status)
-                 VALUES (?, ?, ?, ?, ?, 'CONFIRMED')`,
-                [bookingId, showtimeId, seat.code, seat.type || 'STANDARD', Number(seat.price) || 0]
+                 VALUES (?, ?, ?, ?, ?, ?)`,
+                [bookingId, showtimeId, seat.code, seat.type || 'STANDARD', Number(seat.price) || 0, initialStatus]
             );
         }
 
@@ -148,14 +165,35 @@ router.post('/', async (req, res) => {
             endTime,
             seats,
             totalAmount: Number(totalAmount),
-            status: 'CONFIRMED',
+            paymentMethod,
+            paymentStatus: initialPaymentStatus,
+            status: initialStatus,
             bookedAt: bookedAt.toISOString(),
             qrCode,
         };
 
+        // 5. Nếu phương thức thanh toán là VNPAY, sinh URL thanh toán VNPay Sandbox
+        let paymentUrl = null;
+        if (paymentMethod === 'VNPAY') {
+            const clientIp =
+                req.headers['x-forwarded-for'] ||
+                req.connection.remoteAddress ||
+                req.socket.remoteAddress ||
+                '127.0.0.1';
+
+            paymentUrl = buildPaymentUrl({
+                bookingId,
+                totalAmount: Number(totalAmount),
+                movieTitle: movieTitle || 'Vé xem phim',
+                ipAddr: typeof clientIp === 'string' ? clientIp.split(',')[0].trim() : '127.0.0.1',
+                returnUrl,
+            });
+        }
+
         return res.status(201).json({
             success: true,
             booking,
+            paymentUrl,
         });
     } catch (err) {
         await conn.rollback();

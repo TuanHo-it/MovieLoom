@@ -157,4 +157,45 @@ public class BookingProxyController {
                     .body(Map.of("error", "Ticket service không khả dụng."));
         }
     }
+
+    // ─── Payments (VNPay Sandbox) ─────────────────────────────────────────────
+
+    /**
+     * POST /api/v1/booking/payments/create-url
+     * Tạo URL thanh toán VNPay Sandbox
+     */
+    @PostMapping("/payments/create-url")
+    public ResponseEntity<?> createPaymentUrl(
+            @RequestHeader("Authorization") String authHeader,
+            @RequestBody Map<String, Object> body) {
+        try {
+            Map<String, Object> result = ticketServiceClient.createPaymentUrl(body);
+            return ResponseEntity.ok(result);
+        } catch (ResourceAccessException e) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("error", "Ticket service không khả dụng."));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Lỗi tạo URL thanh toán: " + e.getMessage()));
+        }
+    }
+
+    /**
+     * GET /api/v1/booking/payments/vnpay-return
+     * Tiếp nhận callback return từ VNPay Sandbox qua frontend
+     * Public endpoint
+     */
+    @GetMapping("/payments/vnpay-return")
+    public ResponseEntity<?> handlePaymentReturn(@RequestParam Map<String, String> allParams) {
+        try {
+            Map<String, Object> result = ticketServiceClient.verifyPaymentReturn(allParams);
+            return ResponseEntity.ok(result);
+        } catch (ResourceAccessException e) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("error", "Ticket service không khả dụng."));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Lỗi xử lý kết quả thanh toán: " + e.getMessage()));
+        }
+    }
 }

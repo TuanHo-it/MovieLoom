@@ -137,4 +137,42 @@ public class TicketServiceClient {
         );
         return response.getBody();
     }
+
+    // ─── Payments (VNPay Sandbox) ─────────────────────────────────────────────
+
+    /**
+     * Tạo URL thanh toán VNPay Sandbox
+     */
+    public Map<String, Object> createPaymentUrl(Map<String, Object> payload) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(payload, headers);
+
+        ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
+                ticketServiceUrl + "/payments/create-url",
+                HttpMethod.POST,
+                entity,
+                new ParameterizedTypeReference<Map<String, Object>>() {}
+        );
+        return response.getBody();
+    }
+
+    /**
+     * Xác thực kết quả thanh toán VNPay Sandbox khi redirect về
+     */
+    public Map<String, Object> verifyPaymentReturn(Map<String, String> allParams) {
+        UriComponentsBuilder builder = UriComponentsBuilder
+                .fromUriString(ticketServiceUrl + "/payments/vnpay-return");
+        for (Map.Entry<String, String> entry : allParams.entrySet()) {
+            builder.queryParam(entry.getKey(), entry.getValue());
+        }
+
+        ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
+                builder.toUriString(),
+                HttpMethod.GET,
+                null,
+                new ParameterizedTypeReference<Map<String, Object>>() {}
+        );
+        return response.getBody();
+    }
 }

@@ -115,6 +115,48 @@ export const cancelTicket = async (bookingId) => {
     return res.json();
 };
 
+// ─── Payments (VNPay Sandbox) ─────────────────────────────────────────────────
+
+/**
+ * Xác thực kết quả thanh toán từ VNPay Sandbox callback
+ * @param {string} searchParams — window.location.search (chuỗi query param từ VNPay)
+ */
+export const verifyVNPayReturn = async (searchParams) => {
+    const res = await fetch(apiUrl(`/api/v1/booking/payments/vnpay-return${searchParams}`));
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Xác thực thanh toán thất bại');
+    }
+    return res.json();
+};
+
+/**
+ * Tạo URL thanh toán VNPay Sandbox cho một đơn vé
+ * @param {string} bookingId
+ */
+export const createVNPayUrl = async (bookingId) => {
+    const token = localStorage.getItem('authToken');
+    if (!token) throw new Error('Bạn cần đăng nhập');
+
+    const res = await fetch(apiUrl('/api/v1/booking/payments/create-url'), {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+            bookingId,
+            returnUrl: `${window.location.origin}/payment-return`,
+        }),
+    });
+
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Không thể tạo liên kết thanh toán VNPay');
+    }
+    return res.json();
+};
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 /**

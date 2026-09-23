@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
     Star, Play, Plus, Check, Heart, ArrowLeft,
     Clock, Film, Sparkles, Ticket, ExternalLink, PlayCircle
@@ -17,6 +17,7 @@ import { apiUrl } from '../config/api';
 export default function MovieDetailPage() {
     const { id } = useParams();
     const navigate = useNavigate();
+    const location = useLocation();
 
     const [movie, setMovie] = useState(null);
     const [similarMovies, setSimilarMovies] = useState([]);
@@ -32,6 +33,13 @@ export default function MovieDetailPage() {
     const [actionLoading, setActionLoading] = useState(false);
     const [watchProviders, setWatchProviders] = useState(null);
     const [showBookingModal, setShowBookingModal] = useState(false);
+    
+    // Tự động mở modal đặt vé khi người dùng bấm Thử lại từ trang thanh toán VNPay
+    useEffect(() => {
+        if (location.state?.openBooking && movie) {
+            setShowBookingModal(true);
+        }
+    }, [location.state, movie]);
 
     // Phim "đang chiếu" = status Released
     const isNowPlaying = movie?.status === 'Released';

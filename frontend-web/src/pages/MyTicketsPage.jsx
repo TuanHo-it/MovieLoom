@@ -204,6 +204,11 @@ export default function MyTicketsPage() {
                                                     </h3>
                                                     <p className="text-[10px] font-mono text-gray-500 mt-0.5">
                                                         Mã vé: <span className="text-[#ffb800]">{ticket.qrCode}</span>
+                                                        {ticket.paymentMethod && (
+                                                            <span className="ml-2 px-1.5 py-0.5 rounded bg-blue-500/15 border border-blue-500/30 text-blue-400 text-[10px] font-mono">
+                                                                💳 {ticket.paymentMethod} {ticket.paymentStatus === 'PAID' ? '• Đã thanh toán' : ''}
+                                                            </span>
+                                                        )}
                                                     </p>
                                                 </div>
                                                 <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold font-mono shrink-0

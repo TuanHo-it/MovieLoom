@@ -24,6 +24,7 @@ const { initDatabase, pool } = require('./db');
 const cinemasRouter = require('./routes/cinemas');
 const showtimesRouter = require('./routes/showtimes');
 const bookingsRouter = require('./routes/bookings');
+const paymentsRouter = require('./routes/payments');
 
 const app = express();
 const PORT = process.env.PORT || 8002;
@@ -77,6 +78,7 @@ app.get('/health', async (req, res) => {
 app.use('/cinemas', cinemasRouter);
 app.use('/showtimes', showtimesRouter);
 app.use('/bookings', bookingsRouter);
+app.use('/payments', paymentsRouter);
 
 // ─── 404 Handler ─────────────────────────────────────────────────────────────
 app.use((req, res) => {

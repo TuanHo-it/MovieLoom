@@ -2,9 +2,10 @@
  * db.js — MySQL Database connection and table initialization for Ticket Service
  *
  * Kết nối tới MySQL database (movieloom_db) sử dụng connection pool
- * và tự động tạo bảng nếu chưa có.
+ * và tự động tạo bảng, cập nhật schema nếu chưa có.
  */
 
+require('dotenv').config();
 const mysql = require('mysql2/promise');
 
 const pool = mysql.createPool({
@@ -47,7 +48,12 @@ async function initDatabase() {
                 end_time VARCHAR(20),
                 seats JSON NOT NULL COMMENT 'Danh sách thông tin ghế đặt [{code, type, price}]',
                 total_amount DECIMAL(12, 2) NOT NULL,
-                status VARCHAR(20) NOT NULL DEFAULT 'CONFIRMED' COMMENT 'CONFIRMED hoặc CANCELLED',
+                payment_method VARCHAR(30) DEFAULT 'VNPAY' COMMENT 'Phương thức thanh toán',
+                payment_status VARCHAR(30) DEFAULT 'UNPAID' COMMENT 'UNPAID, PAID, FAILED',
+                payment_transaction_no VARCHAR(100) DEFAULT NULL COMMENT 'Mã giao dịch từ cổng thanh toán',
+                payment_bank_code VARCHAR(50) DEFAULT NULL COMMENT 'Mã ngân hàng (NCB, VCB...)',
+                payment_time DATETIME DEFAULT NULL COMMENT 'Thời gian thanh toán',
+                status VARCHAR(20) NOT NULL DEFAULT 'CONFIRMED' COMMENT 'PENDING_PAYMENT, CONFIRMED, CANCELLED',
                 booked_at DATETIME NOT NULL,
                 cancelled_at DATETIME DEFAULT NULL,
                 qr_code VARCHAR(100),
@@ -59,6 +65,34 @@ async function initDatabase() {
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
         `);
         console.log('[DB] Đã kiểm tra / khởi tạo bảng: bookings');
+
+        // Migration thêm cột thanh toán vào bảng bookings nếu đã tồn tại từ trước
+        const [columns] = await connection.query(`
+            SELECT COLUMN_NAME FROM information_schema.COLUMNS 
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'bookings'
+        `);
+        const colNames = columns.map(c => c.COLUMN_NAME);
+
+        if (!colNames.includes('payment_method')) {
+            await connection.query(`ALTER TABLE bookings ADD COLUMN payment_method VARCHAR(30) DEFAULT 'VNPAY' AFTER total_amount`);
+            console.log('[DB MIGRATION] Đã thêm cột payment_method vào bookings');
+        }
+        if (!colNames.includes('payment_status')) {
+            await connection.query(`ALTER TABLE bookings ADD COLUMN payment_status VARCHAR(30) DEFAULT 'UNPAID' AFTER payment_method`);
+            console.log('[DB MIGRATION] Đã thêm cột payment_status vào bookings');
+        }
+        if (!colNames.includes('payment_transaction_no')) {
+            await connection.query(`ALTER TABLE bookings ADD COLUMN payment_transaction_no VARCHAR(100) DEFAULT NULL AFTER payment_status`);
+            console.log('[DB MIGRATION] Đã thêm cột payment_transaction_no vào bookings');
+        }
+        if (!colNames.includes('payment_bank_code')) {
+            await connection.query(`ALTER TABLE bookings ADD COLUMN payment_bank_code VARCHAR(50) DEFAULT NULL AFTER payment_transaction_no`);
+            console.log('[DB MIGRATION] Đã thêm cột payment_bank_code vào bookings');
+        }
+        if (!colNames.includes('payment_time')) {
+            await connection.query(`ALTER TABLE bookings ADD COLUMN payment_time DATETIME DEFAULT NULL AFTER payment_bank_code`);
+            console.log('[DB MIGRATION] Đã thêm cột payment_time vào bookings');
+        }
 
         // 2. Tạo bảng booking_seats (chi tiết ghế để tra cứu và chống đặt trùng)
         await connection.query(`

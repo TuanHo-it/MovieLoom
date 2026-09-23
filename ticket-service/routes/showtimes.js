@@ -66,7 +66,7 @@ router.get('/:id/seats', async (req, res) => {
     let dbBookedSeats = new Set();
     try {
         const [bookedRows] = await pool.query(
-            `SELECT seat_code FROM booking_seats WHERE showtime_id = ? AND status = 'CONFIRMED'`,
+            `SELECT seat_code FROM booking_seats WHERE showtime_id = ? AND status IN ('CONFIRMED', 'PENDING_PAYMENT')`,
             [showtimeId]
         );
         dbBookedSeats = new Set(bookedRows.map(r => r.seat_code));

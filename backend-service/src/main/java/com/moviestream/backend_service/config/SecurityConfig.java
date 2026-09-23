@@ -36,9 +36,11 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/v1/ratings/movie/**").permitAll()
                 .requestMatchers("/api/v1/ratings/**").authenticated()
                 .requestMatchers("/api/v1/collaborative/**").authenticated()
-                // Booking proxy: rạp & suất chiếu public, đặt vé cần auth
+                // Booking proxy: rạp, suất chiếu & payment callback public, đặt vé cần auth
                 .requestMatchers(HttpMethod.GET, "/api/v1/booking/cinemas/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/booking/showtimes/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/v1/booking/payments/vnpay-return").permitAll()
+                .requestMatchers("/api/v1/booking/payments/**").authenticated()
                 .requestMatchers("/api/v1/booking/bookings/**").authenticated()
                 .anyRequest().authenticated()
                 )

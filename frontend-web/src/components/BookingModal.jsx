@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
     X, MapPin, Clock, ChevronRight, ChevronLeft,
     Ticket, CheckCircle, Loader2, AlertCircle, Building2,
-    Calendar, Monitor, Star
+    Calendar, Monitor, Star, CreditCard
 } from 'lucide-react';
 import {
     getCinemas, getShowtimes, getSeats, bookTicket,
@@ -141,9 +141,20 @@ export default function BookingModal({ movie, onClose }) {
                 endTime: selectedShowtime.endTime,
                 seats: selectedSeats,
                 totalAmount: selectedSeats.reduce((sum, s) => sum + s.price, 0),
+                paymentMethod: 'VNPAY',
+                returnUrl: `${window.location.origin}/payment-return`,
             };
 
             const result = await bookTicket(payload);
+            if (result.paymentUrl) {
+                // Lưu movieId vào sessionStorage để nếu người dùng hủy thanh toán thì có thể quay lại đúng trang phim
+                if (movie?.id) {
+                    sessionStorage.setItem('lastBookingMovieId', String(movie.id));
+                }
+                // Điều hướng trực tiếp sang cổng thanh toán VNPay Sandbox
+                window.location.href = result.paymentUrl;
+                return;
+            }
             setBookingResult(result.booking);
         } catch (e) {
             setBookingError(e.message);
@@ -557,6 +568,40 @@ export default function BookingModal({ movie, onClose }) {
                                 </div>
                             </div>
 
+                            {/* Phương thức thanh toán VNPay Sandbox */}
+                            <div className="p-4 rounded-2xl border border-[#ffb800]/30 bg-[#ffb800]/5 space-y-3">
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-10 h-10 rounded-xl bg-[#005BAA] flex items-center justify-center font-black text-white text-xs tracking-tighter shadow-md">
+                                            VNPAY
+                                        </div>
+                                        <div>
+                                            <p className="text-white font-bold text-sm">Cổng thanh toán VNPay Sandbox</p>
+                                            <p className="text-xs text-gray-400 font-mono">Thẻ ATM nội địa NCB / QR Code / Visa / Master</p>
+                                        </div>
+                                    </div>
+                                    <span className="px-2.5 py-1 rounded-full bg-green-500/15 border border-green-500/30 text-green-400 text-[10px] font-mono font-bold uppercase">
+                                        Khuyên Dùng
+                                    </span>
+                                </div>
+
+                                {/* Sandbox Test Card Hint */}
+                                <div className="p-3 rounded-xl bg-black/50 border border-white/10 text-xs font-mono text-gray-300 space-y-1">
+                                    <p className="text-[#ffb800] font-bold flex items-center gap-1.5">
+                                        <CreditCard size={13} /> Thẻ test VNPay Sandbox (Ngân hàng NCB):
+                                    </p>
+                                    <p className="text-gray-400">
+                                        • Số thẻ: <span className="text-white font-bold">9704198526191432198</span>
+                                    </p>
+                                    <p className="text-gray-400">
+                                        • Tên chủ thẻ: <span className="text-white font-bold">NGUYEN VAN A</span>
+                                    </p>
+                                    <p className="text-gray-400">
+                                        • Ngày phát hành: <span className="text-white font-bold">07/15</span> • OTP: <span className="text-white font-bold">123456</span>
+                                    </p>
+                                </div>
+                            </div>
+
                             {bookingError && (
                                 <div className="flex items-center gap-3 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-sm">
                                     <AlertCircle size={16} /> {bookingError}
@@ -632,9 +677,13 @@ export default function BookingModal({ movie, onClose }) {
                                 <button
                                     onClick={handleConfirmBooking}
                                     disabled={booking}
-                                    className="flex items-center gap-2 px-6 py-2 rounded-xl bg-[#ffb800] text-black font-bold text-sm hover:bg-[#ffd34d] transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                                    className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#ffb800] text-black font-bold text-sm hover:bg-[#ffd34d] transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-lg shadow-[#ffb800]/20"
                                 >
-                                    {booking ? <><Loader2 size={16} className="animate-spin" /> Đang xử lý...</> : <><Ticket size={16} /> Xác nhận đặt vé</>}
+                                    {booking ? (
+                                        <><Loader2 size={16} className="animate-spin" /> Đang chuyển sang VNPay...</>
+                                    ) : (
+                                        <><CreditCard size={16} /> Thanh toán qua VNPay</>
+                                    )}
                                 </button>
                             )}
                         </div>
