@@ -200,6 +200,10 @@ def run_temporal_evaluation(train_ratio=0.8, threshold=7.0):
     abs_errors = []
     sq_errors = []
     cf_covered_count = 0
+    overall_tp = 0
+    overall_fp = 0
+    overall_fn = 0
+    overall_tn = 0
 
     for u, m, actual in test_flat:
         u_ratings = train_ratings_by_user.get(u, {})
@@ -222,9 +226,25 @@ def run_temporal_evaluation(train_ratio=0.8, threshold=7.0):
         abs_errors.append(abs(err))
         sq_errors.append(err * err)
 
+        actual_pos = (actual >= threshold)
+        pred_pos = (pred >= threshold)
+
+        if actual_pos and pred_pos:
+            overall_tp += 1
+        elif not actual_pos and pred_pos:
+            overall_fp += 1
+        elif actual_pos and not pred_pos:
+            overall_fn += 1
+        else:
+            overall_tn += 1
+
     mae = np.mean(abs_errors)
     rmse = sqrt(np.mean(sq_errors))
     coverage = (cf_covered_count / len(test_flat)) * 100.0
+    prec_all = (overall_tp / (overall_tp + overall_fp)) * 100.0 if (overall_tp + overall_fp) > 0 else 0.0
+    rec_all = (overall_tp / (overall_tp + overall_fn)) * 100.0 if (overall_tp + overall_fn) > 0 else 0.0
+    f1_all = 2 * (prec_all * rec_all) / (prec_all + rec_all) if (prec_all + rec_all) > 0 else 0.0
+    acc_all = ((overall_tp + overall_tn) / len(test_flat)) * 100.0 if test_flat else 0.0
 
     print("\n" + "=" * 86)
     print("KẾT QUẢ ĐÁNH GIÁ CHỈ SỐ XẾP HẠNG TOP-K (RANKING METRICS)")
@@ -235,6 +255,20 @@ def run_temporal_evaluation(train_ratio=0.8, threshold=7.0):
     print(f"{'2. Precision@K':<20} | {np.mean(metrics[3]['precision'])*100:<17.2f}% | {np.mean(metrics[5]['precision'])*100:<17.2f}% | {np.mean(metrics[10]['precision'])*100:<17.2f}%")
     print(f"{'3. Recall@K':<20} | {np.mean(metrics[3]['recall'])*100:<17.2f}% | {np.mean(metrics[5]['recall'])*100:<17.2f}% | {np.mean(metrics[10]['recall'])*100:<17.2f}%")
     print("-" * 86)
+
+    print("\n" + "=" * 86)
+    print(f"KẾT QUẢ MA TRẬN NHẦM LẪN (CONFUSION MATRIX - Ngưỡng θ ≥ {threshold})")
+    print("=" * 86)
+    print(f"{'':<30} | {'Thực tế Thích (≥ 7.0)':<25} | {'Thực tế Không thích (< 7.0)':<25}")
+    print("-" * 86)
+    print(f"{'Dự đoán Thích (≥ 7.0)':<30} | {f'TP = {overall_tp}':<25} | {f'FP = {overall_fp}':<25}")
+    print(f"{'Dự đoán Không thích (< 7.0)':<30} | {f'FN = {overall_fn}':<25} | {f'TN = {overall_tn}':<25}")
+    print("-" * 86)
+    print(f"  • True Positive  (TP) : {overall_tp:<4} (Dự đoán đúng phim user thích)")
+    print(f"  • False Positive (FP) : {overall_fp:<4} (Dự đoán nhầm phim user không thích)")
+    print(f"  • False Negative (FN) : {overall_fn:<4} (Bỏ sót phim hay đúng gu user)")
+    print(f"  • True Negative  (TN) : {overall_tn:<4} (Nhận diện đúng phim không thích)")
+    print(f"  --> Precision : {prec_all:.2f}% | Recall : {rec_all:.2f}% | F1-Score : {f1_all:.2f}% | Accuracy : {acc_all:.2f}%")
 
     print("\n" + "=" * 86)
     print("KẾT QUẢ ĐÁNH GIÁ SAI SỐ DỰ ĐOÁN ĐIỂM (RATING PREDICTION ERRORS)")
