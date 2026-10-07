@@ -3,6 +3,7 @@ import { Play, Star, Calendar, Clock, Bookmark, Check, Sparkles } from 'lucide-r
 import { getPosterUrl } from '../utils/movieHelper';
 import { useNavigate } from 'react-router-dom';
 import { apiUrl } from '../config/api';
+import { getValidToken, handleAuthError } from '../utils/authHelper';
 
 export default function MovieRowCard({ movie, onSelectMovie }) {
   const [inWatchlist, setInWatchlist] = useState(false);
@@ -12,7 +13,7 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
 
   useEffect(() => {
     const checkStatus = async () => {
-      const authToken = localStorage.getItem('authToken');
+      const authToken = getValidToken();
       if (!authToken || !movie?.id) return;
       try {
         const [watchlistRes, historyRes] = await Promise.all([
@@ -23,6 +24,9 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
             headers: { 'Authorization': `Bearer ${authToken}` }
           })
         ]);
+        if (handleAuthError(watchlistRes) || handleAuthError(historyRes)) {
+          return;
+        }
         if (watchlistRes.ok) setInWatchlist((await watchlistRes.json()).inWatchlist);
         if (historyRes.ok) setInWatchHistory((await historyRes.json()).inWatchHistory);
       } catch (err) {
@@ -36,7 +40,7 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
 
   const handleToggleWatchlist = async (e) => {
     e.stopPropagation();
-    const authToken = localStorage.getItem('authToken');
+    const authToken = getValidToken();
     if (!authToken) {
       navigate('/login');
       return;
@@ -52,6 +56,10 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
         },
         body: JSON.stringify({ movieId: movie.id })
       });
+      if (handleAuthError(res)) {
+        navigate('/login');
+        return;
+      }
       if (res.ok) setInWatchlist(!inWatchlist);
     } catch (err) {
       console.error('Error toggling watchlist:', err);
@@ -62,7 +70,7 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
 
   const handleToggleWatched = async (e) => {
     e.stopPropagation();
-    const authToken = localStorage.getItem('authToken');
+    const authToken = getValidToken();
     if (!authToken) {
       navigate('/login');
       return;
@@ -78,6 +86,10 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
         },
         body: JSON.stringify({ movieId: movie.id })
       });
+      if (handleAuthError(res)) {
+        navigate('/login');
+        return;
+      }
       if (res.ok) setInWatchHistory(!inWatchHistory);
     } catch (err) {
       console.error('Error toggling watch history:', err);

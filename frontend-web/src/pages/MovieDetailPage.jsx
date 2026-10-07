@@ -13,6 +13,7 @@ import { MovieDetailSkeleton } from '../components/skeleton/MovieSkeletons';
 import { getPosterUrl, getBackdropOrYoutubeThumbnail } from '../utils/movieHelper';
 import { generateBookingLinks } from '../utils/ticketLinks';
 import { apiUrl } from '../config/api';
+import { getValidToken, handleAuthError } from '../utils/authHelper';
 
 export default function MovieDetailPage() {
     const { id } = useParams();
@@ -47,7 +48,7 @@ export default function MovieDetailPage() {
 
     const loadRating = async (movieId) => {
         try {
-            const authToken = localStorage.getItem('authToken');
+            const authToken = getValidToken();
 
             const response = await fetch(
                 apiUrl(`/api/v1/ratings/movie/${movieId}`),
@@ -56,6 +57,7 @@ export default function MovieDetailPage() {
                 }
             );
 
+            if (handleAuthError(response)) return;
             if (!response.ok) return;
 
             const data = await response.json();
@@ -106,7 +108,7 @@ export default function MovieDetailPage() {
                 }
 
                 // 4. Kiểm tra trạng thái watchlist, watch history & favorites nếu đăng nhập
-                const authToken = localStorage.getItem('authToken');
+                const authToken = getValidToken();
                 if (authToken) {
                     const [watchlistRes, historyRes, favoritesRes] = await Promise.all([
                         fetch(apiUrl(`/api/v1/user/watchlist/check/${id}`), {
@@ -120,17 +122,21 @@ export default function MovieDetailPage() {
                         }).catch(() => null)
                     ]);
 
-                    if (watchlistRes?.ok) {
-                        const resData = await watchlistRes.json();
-                        setInWatchlist(resData.inWatchlist || false);
-                    }
-                    if (historyRes?.ok) {
-                        const resData = await historyRes.json();
-                        setInWatchHistory(resData.inWatchHistory || false);
-                    }
-                    if (favoritesRes?.ok) {
-                        const resData = await favoritesRes.json();
-                        setIsFavorite(resData.inFavorites || false);
+                    if (handleAuthError(watchlistRes) || handleAuthError(historyRes) || handleAuthError(favoritesRes)) {
+                        // Token không hợp lệ hoặc đã hết hạn, đã tự động dọn dẹp auth
+                    } else {
+                        if (watchlistRes?.ok) {
+                            const resData = await watchlistRes.json();
+                            setInWatchlist(resData.inWatchlist || false);
+                        }
+                        if (historyRes?.ok) {
+                            const resData = await historyRes.json();
+                            setInWatchHistory(resData.inWatchHistory || false);
+                        }
+                        if (favoritesRes?.ok) {
+                            const resData = await favoritesRes.json();
+                            setIsFavorite(resData.inFavorites || false);
+                        }
                     }
                 }
 
@@ -165,7 +171,7 @@ export default function MovieDetailPage() {
     }, [id]);
 
     const handleRateMovie = async (score) => {
-        const authToken = localStorage.getItem('authToken');
+        const authToken = getValidToken();
 
         if (!authToken) {
             navigate('/login');
@@ -187,6 +193,11 @@ export default function MovieDetailPage() {
                 }
             );
 
+            if (handleAuthError(response)) {
+                navigate('/login');
+                return;
+            }
+
             const data = await response.json();
 
             if (!response.ok) {
@@ -204,7 +215,7 @@ export default function MovieDetailPage() {
     };
 
     const handleDeleteRating = async () => {
-        const authToken = localStorage.getItem('authToken');
+        const authToken = getValidToken();
 
         if (!authToken) {
             navigate('/login');
@@ -224,6 +235,11 @@ export default function MovieDetailPage() {
                 }
             );
 
+            if (handleAuthError(response)) {
+                navigate('/login');
+                return;
+            }
+
             if (!response.ok) {
                 throw new Error('Không thể hủy đánh giá');
             }
@@ -237,7 +253,7 @@ export default function MovieDetailPage() {
         }
     };
     const handleToggleWatchlist = async () => {
-        const authToken = localStorage.getItem('authToken');
+        const authToken = getValidToken();
         if (!authToken) {
             navigate('/login');
             return;
@@ -254,6 +270,10 @@ export default function MovieDetailPage() {
                 },
                 body: JSON.stringify({ movieId: Number(id) })
             });
+            if (handleAuthError(res)) {
+                navigate('/login');
+                return;
+            }
             if (res.ok) {
                 setInWatchlist(!inWatchlist);
             }
@@ -265,7 +285,7 @@ export default function MovieDetailPage() {
     };
 
     const handleToggleWatchHistory = async () => {
-        const authToken = localStorage.getItem('authToken');
+        const authToken = getValidToken();
         if (!authToken) {
             navigate('/login');
             return;
@@ -282,6 +302,10 @@ export default function MovieDetailPage() {
                 },
                 body: JSON.stringify({ movieId: Number(id) })
             });
+            if (handleAuthError(res)) {
+                navigate('/login');
+                return;
+            }
             if (res.ok) {
                 setInWatchHistory(!inWatchHistory);
             }
@@ -293,7 +317,7 @@ export default function MovieDetailPage() {
     };
 
     const handleToggleFavorite = async () => {
-        const authToken = localStorage.getItem('authToken');
+        const authToken = getValidToken();
         if (!authToken) {
             navigate('/login');
             return;
@@ -310,6 +334,10 @@ export default function MovieDetailPage() {
                 },
                 body: JSON.stringify({ movieId: Number(id) })
             });
+            if (handleAuthError(res)) {
+                navigate('/login');
+                return;
+            }
             if (res.ok) {
                 setIsFavorite(!isFavorite);
             }
