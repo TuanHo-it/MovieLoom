@@ -101,7 +101,7 @@ export default function HomePage() {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 relative z-20 pb-16 space-y-12">
 
-        {/* HÀNG 1: Top 10 thịnh hành */}
+        {/* HÀNG Top 10 thịnh hành */}
         <Top10Row
           title="Top 10 trên MovieLoom tuần này"
           subtitle="Bảng xếp hạng dựa trên lượng tương tác và độ hot của phim"
@@ -114,20 +114,15 @@ export default function HomePage() {
 
         {/* HÀNG GỢI Ý LAI: Hybrid Recommendation System */}
         <div className="home-page">
-          <HybridRecommendationRow />
+          {isLoggedIn && (
+            <HybridRecommendationRow />
+          )}
         </div>
 
         <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
 
-        {/* HÀNG GỢI Ý CỘNG ĐỒNG: Collaborative Filtering */}
-        <div className="home-page">
-          {/* Chỉ hiển thị hàng gợi ý CF khi người dùng ĐÃ ĐĂNG NHẬP */}
-          {isLoggedIn && (
-            <CollaborativeRecommendationRow />
-          )}
-        </div>
 
-        {/* HÀNG 2: Sắp Chiếu (Coming Soon) */}
+        {/* HÀNG Sắp Chiếu (Coming Soon) */}
         <MovieRow
           title="Sắp Chiếu & Được Mong Chờ"
           subtitle="Những tác phẩm điện ảnh bom tấn sắp ra mắt trong thời gian tới"
@@ -139,7 +134,7 @@ export default function HomePage() {
 
         <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
 
-        {/* HÀNG 3: Bộ sưu tập kinh điển (Đã lọc bỏ phim sắp chiếu) */}
+        {/* HÀNG Bộ sưu tập kinh điển (Đã lọc bỏ phim sắp chiếu) */}
         <MovieRow
           title="Bộ Sưu Tập Kinh Điển Được Yêu Thích"
           subtitle="Những tác phẩm điện ảnh xuất sắc được đánh giá cao trong kho dữ liệu"
