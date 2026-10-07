@@ -175,11 +175,11 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
           </div>
         ) : (
           <div className="absolute left-2.5 top-2.5 z-10 flex flex-col gap-1 items-start">
-            {simPercentage != null && (
+            {/* {simPercentage != null && (
               <div className="flex items-center gap-1 rounded-md border border-emerald-500/40 bg-black/85 px-1.5 py-0.5 shadow-md backdrop-blur-sm">
                 <span className="font-mono text-[10px] font-bold text-emerald-300">{simPercentage}% tương đồng</span>
               </div>
-            )}
+            )} */}
             {rating && (
               <div className="flex items-center gap-1 rounded-md border border-[#ffb800]/30 bg-black/75 px-1.5 py-0.5 shadow-md backdrop-blur-sm">
                 <span className="font-mono text-[10.5px] font-bold text-[#ffd34d]">{rating}</span>
