@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Search, X, User, ChevronDown, Menu } from 'lucide-react';
+import { getValidToken, clearAuth } from '../utils/authHelper';
 
 export default function Navbar() {
   const [searchQuery, setSearchQuery]   = useState('');
@@ -15,10 +16,21 @@ export default function Navbar() {
   const searchRef  = useRef(null);
   const userRef    = useRef(null);
 
-  // Read auth on mount + route change
+  // Read auth on mount + route change + auth-change event
   useEffect(() => {
-    const raw = localStorage.getItem('authUser');
-    setUser(raw ? JSON.parse(raw) : null);
+    const syncUser = () => {
+      const token = getValidToken();
+      if (!token) {
+        setUser(null);
+      } else {
+        const raw = localStorage.getItem('authUser');
+        setUser(raw ? JSON.parse(raw) : null);
+      }
+    };
+
+    syncUser();
+    window.addEventListener('auth-change', syncUser);
+    return () => window.removeEventListener('auth-change', syncUser);
   }, [location.pathname]);
 
   // Shrink nav on scroll
@@ -48,8 +60,7 @@ export default function Navbar() {
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('authToken');
-    localStorage.removeItem('authUser');
+    clearAuth();
     setUser(null);
     setUserMenuOpen(false);
     navigate('/');

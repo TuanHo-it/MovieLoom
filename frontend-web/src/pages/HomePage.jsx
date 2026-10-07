@@ -7,6 +7,7 @@ import Top10Row from '../components/Top10Row';
 import { HeroBannerSkeleton, Top10RowSkeleton, MovieRowSkeleton } from '../components/skeleton/MovieSkeletons';
 import { useNavigate } from 'react-router-dom';
 import { apiUrl } from '../config/api';
+import { getValidToken } from '../utils/authHelper';
 import CollaborativeRecommendationRow from '../components/CollaborativeRecommendationRow';
 import HybridRecommendationRow from '../components/HybridRecommendationRow';
 export default function HomePage() {
@@ -85,7 +86,7 @@ export default function HomePage() {
     return !isUpcoming && !isFuture;
   });
 
-  const isLoggedIn = !!localStorage.getItem('authToken');
+  const isLoggedIn = !!getValidToken();
 
   return (
     <div className="min-h-screen relative bg-[#09090A] text-white font-sans selection:bg-[#ffb800] selection:text-[#09090A]">

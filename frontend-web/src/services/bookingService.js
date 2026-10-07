@@ -8,9 +8,10 @@
  */
 
 import { apiUrl } from '../config/api';
+import { getValidToken } from '../utils/authHelper';
 
 const getAuthHeaders = () => {
-    const token = localStorage.getItem('authToken');
+    const token = getValidToken();
     return token ? { Authorization: `Bearer ${token}` } : {};
 };
 

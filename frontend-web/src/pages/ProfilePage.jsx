@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Bookmark, Check, LogOut, Play, User } from 'lucide-react';
+import { ArrowLeft, Bookmark, Check, Heart, LogOut, Play, User } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import { apiUrl } from '../config/api';
 import MovieRowCard from '../components/MovieRowCard';
@@ -52,6 +52,7 @@ export default function ProfilePage() {
   const [authUser] = useState(() => JSON.parse(localStorage.getItem('authUser') || '{}'));
   const [watchlist, setWatchlist] = useState([]);
   const [watchHistory, setWatchHistory] = useState([]);
+  const [favorites, setFavorites] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -67,11 +68,14 @@ export default function ProfilePage() {
 
       setLoading(true);
       try {
-        const [watchlistRes, historyRes] = await Promise.all([
+        const [watchlistRes, historyRes, favoritesRes] = await Promise.all([
           fetch(apiUrl('/api/v1/user/watchlist'), {
             headers: { 'Authorization': `Bearer ${authToken}` }
           }),
           fetch(apiUrl('/api/v1/user/watch-history'), {
+            headers: { 'Authorization': `Bearer ${authToken}` }
+          }),
+          fetch(apiUrl('/api/v1/user/favorites'), {
             headers: { 'Authorization': `Bearer ${authToken}` }
           })
         ]);
@@ -83,6 +87,10 @@ export default function ProfilePage() {
         if (historyRes.ok) {
           const data = await historyRes.json();
           setWatchHistory(Array.isArray(data) ? data : []);
+        }
+        if (favoritesRes.ok) {
+          const data = await favoritesRes.json();
+          setFavorites(Array.isArray(data) ? data : []);
         }
       } catch (err) {
         console.error('Error fetching user data:', err);
@@ -130,7 +138,7 @@ export default function ProfilePage() {
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 sm:gap-4 mt-8 pt-6 border-t border-white/10">
+          <div className="grid grid-cols-3 gap-2 sm:gap-4 mt-8 pt-6 border-t border-white/10">
             <div className="rounded-xl bg-white/[0.03] border border-white/5 p-3 sm:p-4">
               <p className="text-[10px] uppercase tracking-wider text-gray-500 font-mono">Watchlist</p>
               <p className="text-xl font-black text-[#ffb800] mt-1">{watchlist.length}</p>
@@ -138,6 +146,10 @@ export default function ProfilePage() {
             <div className="rounded-xl bg-white/[0.03] border border-white/5 p-3 sm:p-4">
               <p className="text-[10px] uppercase tracking-wider text-gray-500 font-mono">Đã xem</p>
               <p className="text-xl font-black text-cyan-300 mt-1">{watchHistory.length}</p>
+            </div>
+            <div className="rounded-xl bg-white/[0.03] border border-white/5 p-3 sm:p-4">
+              <p className="text-[10px] uppercase tracking-wider text-gray-500 font-mono">Yêu thích</p>
+              <p className="text-xl font-black text-red-400 mt-1">{favorites.length}</p>
             </div>
           </div>
         </section>
@@ -150,6 +162,16 @@ export default function ProfilePage() {
           </div>
         ) : (
           <div className="space-y-10">
+            <ProfileMovieSection
+              icon={Heart}
+              title="Phim yêu thích"
+              subtitle="Những bộ phim bạn yêu thích nhất"
+              accentClass="bg-red-400"
+              emptyText="Bạn chưa thêm phim yêu thích nào"
+              actionText="Khám phá phim để thêm vào danh sách yêu thích"
+              movies={favorites}
+            />
+            <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
             <ProfileMovieSection
               icon={Bookmark}
               title="Watchlist"

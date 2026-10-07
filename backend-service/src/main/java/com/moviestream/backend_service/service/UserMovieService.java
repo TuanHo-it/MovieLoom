@@ -5,8 +5,10 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.moviestream.backend_service.entity.MovieFavorite;
 import com.moviestream.backend_service.entity.WatchHistory;
 import com.moviestream.backend_service.entity.WatchList;
+import com.moviestream.backend_service.repository.MovieFavoriteRepository;
 import com.moviestream.backend_service.repository.WatchHistoryRepository;
 import com.moviestream.backend_service.repository.WatchlistRepository;
 
@@ -15,11 +17,17 @@ public class UserMovieService {
 
     private final WatchlistRepository watchlistRepository;
     private final WatchHistoryRepository watchHistoryRepository;
+    private final MovieFavoriteRepository movieFavoriteRepository;
 
-    public UserMovieService(WatchlistRepository watchlistRepository, WatchHistoryRepository watchHistoryRepository) {
+    public UserMovieService(WatchlistRepository watchlistRepository,
+                            WatchHistoryRepository watchHistoryRepository,
+                            MovieFavoriteRepository movieFavoriteRepository) {
         this.watchlistRepository = watchlistRepository;
         this.watchHistoryRepository = watchHistoryRepository;
+        this.movieFavoriteRepository = movieFavoriteRepository;
     }
+
+    // ── Watchlist ─────────────────────────────────────────────────────
 
     public void addToWatchlist(Long userId, Long movieId) {
         if (!watchlistRepository.findByUserIdAndMovieId(userId, movieId).isPresent()) {
@@ -43,6 +51,8 @@ public class UserMovieService {
         return watchlistRepository.findByUserIdOrderByAddedAtDesc(userId);
     }
 
+    // ── Watch History ─────────────────────────────────────────────────
+
     public void markAsWatched(Long userId, Long movieId) {
         if (!watchHistoryRepository.findByUserIdAndMovieId(userId, movieId).isPresent()) {
             WatchHistory history = new WatchHistory();
@@ -63,5 +73,29 @@ public class UserMovieService {
 
     public List<WatchHistory> getUserWatchHistory(Long userId) {
         return watchHistoryRepository.findByUserIdOrderByWatchedAtDesc(userId);
+    }
+
+    // ── Favorites (Phim yêu thích) ───────────────────────────────────
+
+    public void addToFavorites(Long userId, Long movieId) {
+        if (!movieFavoriteRepository.findByUserIdAndMovieId(userId, movieId).isPresent()) {
+            MovieFavorite favorite = new MovieFavorite();
+            favorite.setUserId(userId);
+            favorite.setMovieId(movieId);
+            movieFavoriteRepository.save(favorite);
+        }
+    }
+
+    @Transactional
+    public void removeFromFavorites(Long userId, Long movieId) {
+        movieFavoriteRepository.deleteByUserIdAndMovieId(userId, movieId);
+    }
+
+    public boolean isInFavorites(Long userId, Long movieId) {
+        return movieFavoriteRepository.findByUserIdAndMovieId(userId, movieId).isPresent();
+    }
+
+    public List<MovieFavorite> getUserFavorites(Long userId) {
+        return movieFavoriteRepository.findByUserIdOrderByAddedAtDesc(userId);
     }
 }

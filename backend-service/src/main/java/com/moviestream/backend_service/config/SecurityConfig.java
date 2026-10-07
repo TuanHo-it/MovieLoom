@@ -1,5 +1,6 @@
 package com.moviestream.backend_service.config;
 
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 
 import org.springframework.context.annotation.Bean;
@@ -29,6 +30,13 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults()) // Gắn bean corsConfigurationSource vào đây
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((request, response, authException) -> {
+                            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                            response.setContentType("application/json;charset=UTF-8");
+                            response.getWriter().write("{\"error\":\"Unauthorized\",\"message\":\"Token không hợp lệ hoặc đã hết hạn\"}");
+                        })
+                )
                 .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/v1/auth/**", "/api/v1/movies/**", "/api/v1/recommendation/**").permitAll()
                 .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")

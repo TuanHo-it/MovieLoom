@@ -13,6 +13,7 @@ import { MovieDetailSkeleton } from '../components/skeleton/MovieSkeletons';
 import { getPosterUrl, getBackdropOrYoutubeThumbnail } from '../utils/movieHelper';
 import { generateBookingLinks } from '../utils/ticketLinks';
 import { apiUrl } from '../config/api';
+import { getValidToken, handleAuthError } from '../utils/authHelper';
 
 export default function MovieDetailPage() {
     const { id } = useParams();
@@ -25,6 +26,7 @@ export default function MovieDetailPage() {
     const [isPlayingTrailer, setIsPlayingTrailer] = useState(false);
     const [inWatchlist, setInWatchlist] = useState(false);
     const [inWatchHistory, setInWatchHistory] = useState(false);
+    const [isFavorite, setIsFavorite] = useState(false);
     const [userRating, setUserRating] = useState(0);
     const [averageRating, setAverageRating] = useState(0);
     const [ratingCount, setRatingCount] = useState(0);
@@ -46,7 +48,7 @@ export default function MovieDetailPage() {
 
     const loadRating = async (movieId) => {
         try {
-            const authToken = localStorage.getItem('authToken');
+            const authToken = getValidToken();
 
             const response = await fetch(
                 apiUrl(`/api/v1/ratings/movie/${movieId}`),
@@ -55,6 +57,7 @@ export default function MovieDetailPage() {
                 }
             );
 
+            if (handleAuthError(response)) return;
             if (!response.ok) return;
 
             const data = await response.json();
@@ -104,25 +107,36 @@ export default function MovieDetailPage() {
                     console.warn('Lỗi tải Top 10 thịnh hành:', topErr);
                 }
 
-                // 4. Kiểm tra trạng thái watchlist & watch history nếu đăng nhập
-                const authToken = localStorage.getItem('authToken');
+                // 4. Kiểm tra trạng thái watchlist, watch history & favorites nếu đăng nhập
+                const authToken = getValidToken();
                 if (authToken) {
-                    const [watchlistRes, historyRes] = await Promise.all([
+                    const [watchlistRes, historyRes, favoritesRes] = await Promise.all([
                         fetch(apiUrl(`/api/v1/user/watchlist/check/${id}`), {
                             headers: { 'Authorization': `Bearer ${authToken}` }
                         }).catch(() => null),
                         fetch(apiUrl(`/api/v1/user/watch-history/check/${id}`), {
                             headers: { 'Authorization': `Bearer ${authToken}` }
+                        }).catch(() => null),
+                        fetch(apiUrl(`/api/v1/user/favorites/check/${id}`), {
+                            headers: { 'Authorization': `Bearer ${authToken}` }
                         }).catch(() => null)
                     ]);
 
-                    if (watchlistRes?.ok) {
-                        const resData = await watchlistRes.json();
-                        setInWatchlist(resData.inWatchlist || false);
-                    }
-                    if (historyRes?.ok) {
-                        const resData = await historyRes.json();
-                        setInWatchHistory(resData.inWatchHistory || false);
+                    if (handleAuthError(watchlistRes) || handleAuthError(historyRes) || handleAuthError(favoritesRes)) {
+                        // Token không hợp lệ hoặc đã hết hạn, đã tự động dọn dẹp auth
+                    } else {
+                        if (watchlistRes?.ok) {
+                            const resData = await watchlistRes.json();
+                            setInWatchlist(resData.inWatchlist || false);
+                        }
+                        if (historyRes?.ok) {
+                            const resData = await historyRes.json();
+                            setInWatchHistory(resData.inWatchHistory || false);
+                        }
+                        if (favoritesRes?.ok) {
+                            const resData = await favoritesRes.json();
+                            setIsFavorite(resData.inFavorites || false);
+                        }
                     }
                 }
 
@@ -157,7 +171,7 @@ export default function MovieDetailPage() {
     }, [id]);
 
     const handleRateMovie = async (score) => {
-        const authToken = localStorage.getItem('authToken');
+        const authToken = getValidToken();
 
         if (!authToken) {
             navigate('/login');
@@ -179,6 +193,11 @@ export default function MovieDetailPage() {
                 }
             );
 
+            if (handleAuthError(response)) {
+                navigate('/login');
+                return;
+            }
+
             const data = await response.json();
 
             if (!response.ok) {
@@ -196,7 +215,7 @@ export default function MovieDetailPage() {
     };
 
     const handleDeleteRating = async () => {
-        const authToken = localStorage.getItem('authToken');
+        const authToken = getValidToken();
 
         if (!authToken) {
             navigate('/login');
@@ -216,6 +235,11 @@ export default function MovieDetailPage() {
                 }
             );
 
+            if (handleAuthError(response)) {
+                navigate('/login');
+                return;
+            }
+
             if (!response.ok) {
                 throw new Error('Không thể hủy đánh giá');
             }
@@ -229,7 +253,7 @@ export default function MovieDetailPage() {
         }
     };
     const handleToggleWatchlist = async () => {
-        const authToken = localStorage.getItem('authToken');
+        const authToken = getValidToken();
         if (!authToken) {
             navigate('/login');
             return;
@@ -246,6 +270,10 @@ export default function MovieDetailPage() {
                 },
                 body: JSON.stringify({ movieId: Number(id) })
             });
+            if (handleAuthError(res)) {
+                navigate('/login');
+                return;
+            }
             if (res.ok) {
                 setInWatchlist(!inWatchlist);
             }
@@ -257,7 +285,7 @@ export default function MovieDetailPage() {
     };
 
     const handleToggleWatchHistory = async () => {
-        const authToken = localStorage.getItem('authToken');
+        const authToken = getValidToken();
         if (!authToken) {
             navigate('/login');
             return;
@@ -274,11 +302,47 @@ export default function MovieDetailPage() {
                 },
                 body: JSON.stringify({ movieId: Number(id) })
             });
+            if (handleAuthError(res)) {
+                navigate('/login');
+                return;
+            }
             if (res.ok) {
                 setInWatchHistory(!inWatchHistory);
             }
         } catch (err) {
             console.error('Error toggling watch history:', err);
+        } finally {
+            setActionLoading(false);
+        }
+    };
+
+    const handleToggleFavorite = async () => {
+        const authToken = getValidToken();
+        if (!authToken) {
+            navigate('/login');
+            return;
+        }
+
+        setActionLoading(true);
+        try {
+            const endpoint = isFavorite ? '/api/v1/user/favorites/remove' : '/api/v1/user/favorites/add';
+            const res = await fetch(apiUrl(endpoint), {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${authToken}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ movieId: Number(id) })
+            });
+            if (handleAuthError(res)) {
+                navigate('/login');
+                return;
+            }
+            if (res.ok) {
+                setIsFavorite(!isFavorite);
+            }
+        } catch (err) {
+            console.error('Error toggling favorite:', err);
         } finally {
             setActionLoading(false);
         }
@@ -583,6 +647,14 @@ export default function MovieDetailPage() {
                                 className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer disabled:opacity-50 ${inWatchHistory ? 'bg-green-500/15 border-green-500/60 text-green-400' : 'bg-white/5 border-white/10 hover:border-white/25 text-white'}`}
                             >
                                 <Check size={14} /> {inWatchHistory ? 'Đã xem' : 'Đánh dấu đã xem'}
+                            </button>
+
+                            <button
+                                onClick={handleToggleFavorite}
+                                disabled={actionLoading}
+                                className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer disabled:opacity-50 ${isFavorite ? 'bg-red-500/15 border-red-500/60 text-red-400' : 'bg-white/5 border-white/10 hover:border-white/25 text-white'}`}
+                            >
+                                <Heart size={14} className={isFavorite ? 'fill-red-400' : ''} /> {isFavorite ? 'Đã yêu thích' : 'Yêu thích'}
                             </button>
                         </div>
                     </div>
