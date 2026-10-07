@@ -60,6 +60,17 @@ id_to_idx = {m['id']: idx for idx, m in enumerate(movies_metadata)}
 title_to_idx = {m['title'].lower(): idx for idx, m in enumerate(movies_metadata)}
 movie_title_list = [m['title'] for m in movies_metadata]
 
+# Tích hợp Hybrid Recommendation Engine
+from hybrid_service import router as hybrid_router, set_hybrid_context
+set_hybrid_context(
+    faiss_index=faiss_index,
+    movie_vectors=movie_vectors,
+    movies_metadata=movies_metadata,
+    id_to_idx=id_to_idx,
+    global_max_pop=GLOBAL_MAX_POP
+)
+app.include_router(hybrid_router)
+
 
 def infer_release_status(release_date: str) -> str:
     if not release_date:

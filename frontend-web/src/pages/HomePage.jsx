@@ -8,6 +8,7 @@ import { HeroBannerSkeleton, Top10RowSkeleton, MovieRowSkeleton } from '../compo
 import { useNavigate } from 'react-router-dom';
 import { apiUrl } from '../config/api';
 import CollaborativeRecommendationRow from '../components/CollaborativeRecommendationRow';
+import HybridRecommendationRow from '../components/HybridRecommendationRow';
 export default function HomePage() {
   const [top10Movies, setTop10Movies] = useState([]);
   const [upcomingMovies, setUpcomingMovies] = useState([]);
@@ -110,7 +111,14 @@ export default function HomePage() {
 
         <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
 
-        {/* HÀNG 2: Collaborative Filtering */}
+        {/* HÀNG GỢI Ý LAI: Hybrid Recommendation System */}
+        <div className="home-page">
+          <HybridRecommendationRow />
+        </div>
+
+        <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+
+        {/* HÀNG GỢI Ý CỘNG ĐỒNG: Collaborative Filtering */}
         <div className="home-page">
           {/* Chỉ hiển thị hàng gợi ý CF khi người dùng ĐÃ ĐĂNG NHẬP */}
           {isLoggedIn && (

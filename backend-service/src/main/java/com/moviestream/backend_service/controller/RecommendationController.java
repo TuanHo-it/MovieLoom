@@ -32,6 +32,8 @@ import com.moviestream.backend_service.dto.RecommendationRequestDTO;
 import com.moviestream.backend_service.entity.Movie;
 import com.moviestream.backend_service.repository.MovieRatingRepository;
 import com.moviestream.backend_service.repository.MovieRepository;
+import com.moviestream.backend_service.repository.UserRepository;
+import org.springframework.security.core.Authentication;
 
 @RestController
 @RequestMapping("/api/v1/recommendation")
@@ -39,9 +41,9 @@ import com.moviestream.backend_service.repository.MovieRepository;
 public class RecommendationController {
 
     private final MovieRatingRepository movieRatingRepository;
-
     private final RestTemplate restTemplate;
     private final MovieRepository movieRepository;
+    private final UserRepository userRepository;
 
     @Value("${ai.service.url:http://localhost:8000/api/v1/recommend}")
     private String fastApiUrl;
@@ -52,13 +54,56 @@ public class RecommendationController {
     @Value("${ai.sync.url:http://localhost:8000/api/v1/movies/sync}")
     private String aiSyncUrl;
 
-    public RecommendationController(MovieRepository movieRepository, MovieRatingRepository movieRatingRepository) {
+    @Value("${ai.hybrid.url:http://localhost:8000/api/v1/recommend/hybrid}")
+    private String aiHybridUrl;
+
+    public RecommendationController(
+            MovieRepository movieRepository,
+            MovieRatingRepository movieRatingRepository,
+            UserRepository userRepository
+    ) {
         this.movieRepository = movieRepository;
         this.movieRatingRepository = movieRatingRepository;
+        this.userRepository = userRepository;
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(5000); // 5 giây
         factory.setReadTimeout(15000);   // 15 giây
         this.restTemplate = new RestTemplate(factory);
+    }
+
+    @GetMapping("/hybrid")
+    public ResponseEntity<Object> getHybridRecommendations(
+            Authentication authentication,
+            @RequestParam(value = "topK", defaultValue = "10") int topK,
+            @RequestParam(value = "alpha", required = false) Double alpha
+    ) {
+        Long userId = 0L;
+        if (authentication != null && authentication.isAuthenticated() && !"anonymousUser".equals(authentication.getPrincipal())) {
+            try {
+                userId = userRepository.findByEmailIgnoreCase(authentication.getName())
+                        .map(u -> u.getId())
+                        .orElse(0L);
+            } catch (Exception ignored) {
+                userId = 0L;
+            }
+        }
+
+        try {
+            String targetUrl = aiHybridUrl + "/" + userId + "?top_k=" + topK;
+            if (alpha != null) {
+                targetUrl += "&alpha=" + alpha;
+            }
+
+            ResponseEntity<Map> response = restTemplate.getForEntity(targetUrl, Map.class);
+            if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
+                return ResponseEntity.ok(response.getBody());
+            }
+        } catch (Exception e) {
+            System.err.println("AI Hybrid call failed, fallback to popularity: " + e.getMessage());
+        }
+
+        // Chế độ dự phòng MySQL khi AI service bận
+        return ResponseEntity.ok(getFallbackHybridMovies(topK));
     }
 
     @GetMapping("/similar/{movieId}")
@@ -236,5 +281,48 @@ public class RecommendationController {
 
     private String valueOrEmpty(String input) {
         return input == null ? "" : input;
+    }
+
+    private Map<String, Object> getFallbackHybridMovies(int topK) {
+        List<Movie> topMovies = movieRepository.findTop10ByOrderByPopularityDesc();
+        List<Map<String, Object>> recs = topMovies.stream().limit(topK).map(m -> {
+            Map<String, Object> item = new HashMap<>();
+            item.put("id", m.getId());
+            item.put("title", valueOrEmpty(m.getTitle()));
+            item.put("genres", valueOrEmpty(m.getGenresText()));
+            item.put("genres_text", valueOrEmpty(m.getGenresText()));
+            item.put("director", valueOrEmpty(m.getDirector()));
+            item.put("top_cast", valueOrEmpty(m.getTopCast()));
+            item.put("overview", valueOrEmpty(m.getOverview()));
+            item.put("poster_path", valueOrEmpty(m.getPosterPath()));
+            item.put("backdrop_path", valueOrEmpty(m.getBackdropPath()));
+            item.put("trailer_youtube_key", valueOrEmpty(m.getTrailerYoutubeKey()));
+            item.put("release_date", m.getReleaseDate() != null ? m.getReleaseDate().toString() : "");
+            item.put("vote_average", m.getVoteAverage() != null ? m.getVoteAverage() : 0.0);
+            item.put("popularity", m.getPopularity() != null ? m.getPopularity() : 0.0);
+            item.put("runtime", m.getRuntime() != null ? m.getRuntime() : 0);
+            item.put("cb_score", 0.75);
+            item.put("cf_predicted_score", 7.5);
+            item.put("cf_norm_score", 0.72);
+            item.put("hybrid_score", 0.75);
+            item.put("booking_boosted", false);
+            item.put("final_score", 0.75);
+            item.put("match_percentage", 75);
+            item.put("explanation", "Gợi ý các tác phẩm thịnh hành được yêu thích nhất hệ thống.");
+            return item;
+        }).collect(Collectors.toList());
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("status", "success");
+        result.put("user_id", 0);
+        result.put("algorithm", "fallback_popularity");
+        result.put("applied_alpha", 1.0);
+        result.put("cf_weight", 0.0);
+        result.put("user_ratings_count", 0);
+        result.put("user_bookings_count", 0);
+        result.put("user_status_label", "Dự phòng (Fallback Popularity)");
+        result.put("total_recommendations", recs.size());
+        result.put("recommendations", recs);
+        return result;
     }
 }

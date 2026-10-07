@@ -1,4 +1,10 @@
 import os
+import sys
+
+# Setup utf-8 output encoding safely
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
+
 from fastapi import FastAPI, Header, HTTPException
 from contextlib import asynccontextmanager
 from apscheduler.schedulers.background import BackgroundScheduler
