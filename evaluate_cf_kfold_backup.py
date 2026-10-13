@@ -226,11 +226,18 @@ def run_evaluation(n_folds=5, threshold=7.0, seed=42):
     print(f"{'6. Tỷ lệ độ phủ (Coverage Rate)':<38} | {'100.00%':<16} | {len(cf_abs_all)/total_records*100:<15.2f}%")
     print("-" * 75)
 
-    print("\n3. MA TRẬN NHẦM LẪN (CONFUSION MATRIX @\u03b8 \u2265 7.0 TRÊN TOÀN BỘ 90 MẪU):")
-    print(f"   * True Positive  (TP - Đúng là phim hay)      : {overall_tp:>2} mẫu")
-    print(f"   * False Positive (FP - Dự đoán hay nhưng dở) : {overall_fp:>2} mẫu")
-    print(f"   * False Negative (FN - Phim hay nhưng bỏ sót): {overall_fn:>2} mẫu")
-    print(f"   * True Negative  (TN - Đúng là phim không thích): {overall_tn:>2} mẫu")
+    print(f"\n3. MA TRẬN NHẦM LẪN (CONFUSION MATRIX @θ ≥ {threshold} TRÊN TOÀN BỘ {total_records} MẪU):")
+    print("-" * 75)
+    print(f"{'':<30} | {'Thực tế Thích (≥ 7.0)':<20} | {'Thực tế Không thích (< 7.0)':<20}")
+    print("-" * 75)
+    print(f"{'Dự đoán Thích (≥ 7.0)':<30} | {f'TP = {overall_tp}':<20} | {f'FP = {overall_fp}':<20}")
+    print(f"{'Dự đoán Không thích (< 7.0)':<30} | {f'FN = {overall_fn}':<20} | {f'TN = {overall_tn}':<20}")
+    print("-" * 75)
+    print(f"   • True Positive  (TP - Dự đoán đúng phim user thích)   : {overall_tp:>2} mẫu")
+    print(f"   • False Positive (FP - Dự đoán nhầm phim user không thích): {overall_fp:>2} mẫu")
+    print(f"   • False Negative (FN - Phim hay nhưng bỏ sót)           : {overall_fn:>2} mẫu")
+    print(f"   • True Negative  (TN - Nhận diện đúng phim không thích) : {overall_tn:>2} mẫu")
+    print(f"   --> Precision: {prec_all*100:.2f}% | Recall: {rec_all*100:.2f}% | F1-Score: {f1_all*100:.2f}% | Accuracy: {acc_all*100:.2f}%")
     print("=" * 86 + "\n")
 
 if __name__ == "__main__":
