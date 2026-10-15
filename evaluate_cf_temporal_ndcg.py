@@ -8,8 +8,11 @@ from math import sqrt, log2
 import numpy as np
 import pymysql
 
-# Setup utf-8 output encoding
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
+# Setup utf-8 output encoding safely
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
+else:
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 
 # Database configuration
 DB_HOST = os.getenv("DB_HOST", "localhost")
@@ -42,9 +45,18 @@ def load_temporal_ratings():
     finally:
         conn.close()
 
-    user_history = defaultdict(list)
+    # 1. Khử trùng lặp: Nếu 1 user đánh giá cùng 1 phim nhiều lần, giữ lại bản ghi mới nhất
+    latest_ratings = {}
     for u, m, s, t in rows:
-        user_history[u].append((m, float(s), t))
+        latest_ratings[(int(u), int(m))] = (float(s), t)
+
+    user_history = defaultdict(list)
+    for (u, m), (s, t) in latest_ratings.items():
+        user_history[u].append((m, s, t))
+
+    # Sắp xếp lịch sử của từng user tăng dần theo created_at
+    for u in user_history:
+        user_history[u].sort(key=lambda x: x[2])
 
     return user_history, movie_titles
 
@@ -55,23 +67,29 @@ def dcg_at_k(relevance_scores, k):
             dcg += (2**rel - 1) / log2(i + 2)
     return dcg
 
-def ndcg_at_k(recommended_ids, test_items, k):
-    # Graded relevance mapping:
-    # Score 10 -> rel=5, 9 -> rel=4, 8 -> rel=3, 7 -> rel=2, 6 -> rel=1, <=5 -> rel=0
-    # Items not in test set or unrated -> rel=0
+def ndcg_at_k(recommended_ids, test_items, k, rel_threshold=7.0):
+    """
+    Thống nhất định nghĩa Relevance giữa NDCG và Precision/Recall/HitRate/MAP:
+    - Nếu s < rel_threshold: rel = 0.0 (không tính là item thích hợp)
+    - Nếu s >= rel_threshold: rel = s - rel_threshold + 1.0 (7->1, 8->2, 9->3, 10->4)
+    - Ideal DCG chỉ tính trên các item thực sự thỏa mãn s >= rel_threshold.
+    """
     actual_rels = []
     for mid in recommended_ids[:k]:
-        if mid in test_items:
+        if mid in test_items and test_items[mid] >= rel_threshold:
             s = test_items[mid]
-            rel = max(0.0, s - 5.0)
+            rel = s - rel_threshold + 1.0
         else:
             rel = 0.0
         actual_rels.append(rel)
 
     dcg = dcg_at_k(actual_rels, k)
 
-    # Ideal ranking: Sort actual test items by relevance descending
-    ideal_rels = sorted([max(0.0, s - 5.0) for s in test_items.values()], reverse=True)
+    # Ideal ranking: chỉ lấy các tác phẩm người dùng thực sự thích (score >= rel_threshold)
+    ideal_rels = sorted(
+        [s - rel_threshold + 1.0 for s in test_items.values() if s >= rel_threshold],
+        reverse=True
+    )
     idcg = dcg_at_k(ideal_rels, k)
 
     if idcg > 0:
@@ -83,11 +101,11 @@ def run_temporal_evaluation(train_ratio=0.8, threshold=7.0):
     total_users = len(user_history)
     total_ratings = sum(len(h) for h in user_history.values())
 
-    print("\n" + "=" * 86)
+    print("\n" + "=" * 88)
     print(" PIPELINE ĐÁNH GIÁ THUẬT TOÁN COLLABORATIVE FILTERING THEO CHUỖI THỜI GIAN")
-    print(f"   Dữ liệu: {total_ratings} ratings | {total_users} users | Phân tách: {int(train_ratio*100)}% Train - {int((1-train_ratio)*100)}% Test theo created_at")
-    print(f"   Chỉ số mục tiêu: NDCG@K, Precision@K, Recall@K (K \u2208 [3, 5, 10]), MAE, RMSE")
-    print("=" * 86)
+    print(f"   Dữ liệu: {total_ratings} ratings (đã khử trùng) | {total_users} users | Phân tách: {int(train_ratio*100)}% Train - {int((1-train_ratio)*100)}% Test")
+    print(f"   Chỉ số mục tiêu: NDCG@K, Precision@K, Recall@K, Hit Rate@K, MAP@K, MAE, RMSE")
+    print("=" * 88)
 
     # 1. Phân chia tập dữ liệu theo thời gian (created_at) cho từng user
     train_ratings = []
@@ -95,7 +113,6 @@ def run_temporal_evaluation(train_ratio=0.8, threshold=7.0):
     test_flat = []
 
     for u, hist in user_history.items():
-        hist.sort(key=lambda x: x[2]) # Sắp xếp tăng dần theo created_at
         n_train = max(1, int(len(hist) * train_ratio))
         train_ratings.extend([(u, m, s) for m, s, _ in hist[:n_train]])
         test_by_u = {m: s for m, s, _ in hist[n_train:]}
@@ -112,16 +129,27 @@ def run_temporal_evaluation(train_ratio=0.8, threshold=7.0):
         train_ratings_by_user[u][m] = s
         train_ratings_by_item[m][u] = s
 
+    # Chống rò rỉ dữ liệu: Tính toán hoàn toàn trên tập Train
     user_means = {u: sum(r.values()) / len(r) for u, r in train_ratings_by_user.items() if r}
-    global_mean = sum(s for _, _, s in train_ratings) / len(train_ratings)
+    global_mean = sum(s for _, _, s in train_ratings) / len(train_ratings) if train_ratings else 6.5
 
-    # 3. Định nghĩa hàm Adjusted Cosine Similarity thuần túy trên tập Train
+    # Caching tương đồng Item-Item Adjusted Cosine
+    sim_cache = {}
+
     def item_similarity_adjusted_cosine(first_id, second_id):
+        if first_id == second_id:
+            return 1.0, set()
+        pair = (min(first_id, second_id), max(first_id, second_id))
+        if pair in sim_cache:
+            return sim_cache[pair]
+
         r1 = train_ratings_by_item.get(first_id, {})
         r2 = train_ratings_by_item.get(second_id, {})
         common = set(r1).intersection(r2)
         if len(common) < 2:
+            sim_cache[pair] = (0.0, set())
             return 0.0, set()
+
         num, d1, d2 = 0.0, 0.0, 0.0
         for uid in common:
             um = user_means.get(uid, global_mean)
@@ -131,18 +159,21 @@ def run_temporal_evaluation(train_ratio=0.8, threshold=7.0):
             d1 += (diff1 * diff1)
             d2 += (diff2 * diff2)
         denom = sqrt(d1) * sqrt(d2)
-        if denom == 0:
-            return 0.0, set()
-        return num / denom, common
+        sim = num / denom if denom > 0 else 0.0
+        res = (sim, common)
+        sim_cache[pair] = res
+        return res
 
     # 4. Hàm gợi ý chuẩn tương tự collaborative_service.py
+    catalog_movies = set(movie_titles.keys())
+
     def recommend_for_user(uid, top_k=10):
         u_ratings = train_ratings_by_user.get(uid, {})
         if not u_ratings:
             return []
-        all_movies = set(train_ratings_by_item.keys())
-        rated_movies = set(u_ratings.keys())
-        candidates = all_movies - rated_movies
+        
+        # Ứng viên là các phim trong catalog chưa được xem trong train
+        candidates = catalog_movies - set(u_ratings.keys())
 
         candidate_scores = []
         for cand in candidates:
@@ -163,16 +194,16 @@ def run_temporal_evaluation(train_ratio=0.8, threshold=7.0):
         candidate_scores.sort(key=lambda x: x[1], reverse=True)
         return candidate_scores[:top_k]
 
-    # 5. Đo lường xếp hạng Top-K (NDCG, Precision, Recall)
+    # 5. Đo lường xếp hạng Top-K (NDCG, Precision, Recall, Hit Rate, MAP)
     k_values = [3, 5, 10]
-    metrics = {k: {"ndcg": [], "precision": [], "recall": []} for k in k_values}
+    metrics = {k: {"ndcg": [], "precision": [], "recall": [], "hit_rate": [], "map": []} for k in k_values}
+    recommended_unique_items = set()
 
     eval_user_count = 0
     for u, test_items in test_ratings_by_user.items():
         if not test_items:
             continue
 
-        # Lấy danh sách phim user thực sự đánh giá cao (đúng gu >= threshold)
         relevant_test = {m: s for m, s in test_items.items() if s >= threshold}
         if not relevant_test:
             continue
@@ -183,17 +214,30 @@ def run_temporal_evaluation(train_ratio=0.8, threshold=7.0):
 
         for k in k_values:
             top_k_ids = rec_ids[:k]
+            recommended_unique_items.update(top_k_ids)
 
-            # Precision@K & Recall@K
+            # Precision & Recall
             hits = len(set(top_k_ids).intersection(set(relevant_test.keys())))
             prec_k = hits / float(k)
             rec_k = hits / float(len(relevant_test))
+            hr_k = 1.0 if hits > 0 else 0.0
+
+            # MAP@K
+            running_hits = 0
+            sum_p = 0.0
+            for rank_idx, r_item in enumerate(top_k_ids):
+                if r_item in relevant_test:
+                    running_hits += 1
+                    sum_p += running_hits / (rank_idx + 1)
+            map_k = sum_p / min(len(relevant_test), k) if min(len(relevant_test), k) > 0 else 0.0
 
             # NDCG@K
-            ndcg_k = ndcg_at_k(top_k_ids, test_items, k)
+            ndcg_k = ndcg_at_k(top_k_ids, test_items, k, rel_threshold=threshold)
 
             metrics[k]["precision"].append(prec_k)
             metrics[k]["recall"].append(rec_k)
+            metrics[k]["hit_rate"].append(hr_k)
+            metrics[k]["map"].append(map_k)
             metrics[k]["ndcg"].append(ndcg_k)
 
     # 6. Đo lường sai số dự đoán điểm số (MAE & RMSE)
@@ -246,37 +290,40 @@ def run_temporal_evaluation(train_ratio=0.8, threshold=7.0):
     f1_all = 2 * (prec_all * rec_all) / (prec_all + rec_all) if (prec_all + rec_all) > 0 else 0.0
     acc_all = ((overall_tp + overall_tn) / len(test_flat)) * 100.0 if test_flat else 0.0
 
-    print("\n" + "=" * 86)
-    print("KẾT QUẢ ĐÁNH GIÁ CHỈ SỐ XẾP HẠNG TOP-K (RANKING METRICS)")
-    print("=" * 86)
+    print("\n" + "=" * 88)
+    print("1. KẾT QUẢ ĐÁNH GIÁ XẾP HẠNG TOP-K (COLLABORATIVE FILTERING RANKING METRICS)")
+    print("=" * 88)
     print(f"{'Chỉ số (Metric)':<20} | {'K = 3':<18} | {'K = 5':<18} | {'K = 10':<18}")
-    print("-" * 86)
-    print(f"{'1. NDCG@K':<20} | {np.mean(metrics[3]['ndcg']):<18.4f} | {np.mean(metrics[5]['ndcg']):<18.4f} | {np.mean(metrics[10]['ndcg']):<18.4f}")
-    print(f"{'2. Precision@K':<20} | {np.mean(metrics[3]['precision'])*100:<17.2f}% | {np.mean(metrics[5]['precision'])*100:<17.2f}% | {np.mean(metrics[10]['precision'])*100:<17.2f}%")
-    print(f"{'3. Recall@K':<20} | {np.mean(metrics[3]['recall'])*100:<17.2f}% | {np.mean(metrics[5]['recall'])*100:<17.2f}% | {np.mean(metrics[10]['recall'])*100:<17.2f}%")
-    print("-" * 86)
+    print("-" * 88)
+    print(f"{'• NDCG@K':<20} | {np.mean(metrics[3]['ndcg']):<18.4f} | {np.mean(metrics[5]['ndcg']):<18.4f} | {np.mean(metrics[10]['ndcg']):<18.4f}")
+    print(f"{'• Precision@K':<20} | {np.mean(metrics[3]['precision'])*100:<17.2f}% | {np.mean(metrics[5]['precision'])*100:<17.2f}% | {np.mean(metrics[10]['precision'])*100:<17.2f}%")
+    print(f"{'• Recall@K':<20} | {np.mean(metrics[3]['recall'])*100:<17.2f}% | {np.mean(metrics[5]['recall'])*100:<17.2f}% | {np.mean(metrics[10]['recall'])*100:<17.2f}%")
+    print(f"{'• Hit Rate@K':<20} | {np.mean(metrics[3]['hit_rate'])*100:<17.2f}% | {np.mean(metrics[5]['hit_rate'])*100:<17.2f}% | {np.mean(metrics[10]['hit_rate'])*100:<17.2f}%")
+    print(f"{'• MAP@K':<20} | {np.mean(metrics[3]['map'])*100:<17.2f}% | {np.mean(metrics[5]['map'])*100:<17.2f}% | {np.mean(metrics[10]['map'])*100:<17.2f}%")
+    print("-" * 88)
+    print(f"-> Độ phủ danh mục kho phim (Catalog Coverage): Đã đề xuất {len(recommended_unique_items)} phim độc nhất ({len(recommended_unique_items)/len(catalog_movies)*100:.2f}% kho {len(catalog_movies)} phim)")
 
-    print("\n" + "=" * 86)
-    print(f"KẾT QUẢ MA TRẬN NHẦM LẪN (CONFUSION MATRIX - Ngưỡng θ ≥ {threshold})")
-    print("=" * 86)
+    print("\n" + "=" * 88)
+    print(f"2. MA TRẬN NHẦM LẪN (DỰ ĐOÁN ĐIỂM SỐ TRÊN TẬP TEST @θ ≥ {threshold})")
+    print("=" * 88)
     print(f"{'':<30} | {'Thực tế Thích (≥ 7.0)':<25} | {'Thực tế Không thích (< 7.0)':<25}")
-    print("-" * 86)
+    print("-" * 88)
     print(f"{'Dự đoán Thích (≥ 7.0)':<30} | {f'TP = {overall_tp}':<25} | {f'FP = {overall_fp}':<25}")
     print(f"{'Dự đoán Không thích (< 7.0)':<30} | {f'FN = {overall_fn}':<25} | {f'TN = {overall_tn}':<25}")
-    print("-" * 86)
+    print("-" * 88)
     print(f"  • True Positive  (TP) : {overall_tp:<4} (Dự đoán đúng phim user thích)")
     print(f"  • False Positive (FP) : {overall_fp:<4} (Dự đoán nhầm phim user không thích)")
     print(f"  • False Negative (FN) : {overall_fn:<4} (Bỏ sót phim hay đúng gu user)")
     print(f"  • True Negative  (TN) : {overall_tn:<4} (Nhận diện đúng phim không thích)")
     print(f"  --> Precision : {prec_all:.2f}% | Recall : {rec_all:.2f}% | F1-Score : {f1_all:.2f}% | Accuracy : {acc_all:.2f}%")
 
-    print("\n" + "=" * 86)
-    print("KẾT QUẢ ĐÁNH GIÁ SAI SỐ DỰ ĐOÁN ĐIỂM (RATING PREDICTION ERRORS)")
-    print("=" * 86)
+    print("\n" + "=" * 88)
+    print("3. ĐÁNH GIÁ SAI SỐ DỰ ĐOÁN ĐIỂM (RATING PREDICTION ERRORS)")
+    print("=" * 88)
     print(f"  • MAE  (Mean Absolute Error)     : {mae:.4f} (Độ lệch trung bình khoảng ~{mae:.2f} điểm)")
     print(f"  • RMSE (Root Mean Squared Error)  : {rmse:.4f} (Độ phạt sai số bình phương chuẩn)")
     print(f"  • Tỷ lệ độ phủ CF trên Test Set   : {cf_covered_count}/{len(test_flat)} ({coverage:.2f}%)")
-    print("=" * 86 + "\n")
+    print("=" * 88 + "\n")
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Đánh giá CF theo chuỗi thời gian created_at")
