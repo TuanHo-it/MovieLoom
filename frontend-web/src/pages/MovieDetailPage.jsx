@@ -35,7 +35,7 @@ export default function MovieDetailPage() {
     const [actionLoading, setActionLoading] = useState(false);
     const [watchProviders, setWatchProviders] = useState(null);
     const [showBookingModal, setShowBookingModal] = useState(false);
-    
+
     // Tự động mở modal đặt vé khi người dùng bấm Thử lại từ trang thanh toán VNPay
     useEffect(() => {
         if (location.state?.openBooking && movie) {
@@ -704,7 +704,7 @@ export default function MovieDetailPage() {
                             }}
                         >
                             <Ticket size={18} />
-                            🎟 Đặt vé ngay
+                            Đặt vé ngay
                         </button>
 
 

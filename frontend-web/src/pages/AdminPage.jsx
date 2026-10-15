@@ -3,8 +3,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Film, Users, ArrowLeft, Search,
   Plus, Pencil, Trash2, X, Star, Ticket, ChevronLeft,
-  ChevronRight, Shield, Check
+  ChevronRight, Shield, Check, DollarSign
 } from 'lucide-react';
+import BookingsTab from '../components/admin/BookingsTab';
 import { apiUrl } from '../config/api';
 import { getPosterUrl } from '../utils/movieHelper';
 import './admin.css';
@@ -14,6 +15,7 @@ import './admin.css';
    ════════════════════════════════════════════════════════════════════ */
 const TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'bookings', label: 'Quản lý Vé & Doanh thu', icon: Ticket },
   { id: 'movies', label: 'Quản lý Phim', icon: Film },
   { id: 'users', label: 'Quản lý User', icon: Users },
 ];
@@ -262,6 +264,8 @@ function DashboardTab() {
     { label: 'Tổng phim', value: stats.totalMovies, cls: 'movies', icon: Film },
     { label: 'Tổng user', value: stats.totalUsers, cls: 'users', icon: Users },
     { label: 'Tổng đánh giá', value: stats.totalRatings, cls: 'ratings', icon: Star },
+    { label: 'Tổng đơn vé', value: stats.totalBookings, cls: 'bookings', icon: Ticket },
+    { label: 'Tổng doanh thu', value: stats.totalRevenue != null ? `${Number(stats.totalRevenue).toLocaleString('vi-VN')} ₫` : '—', cls: 'revenue', icon: DollarSign, isRaw: true },
   ];
 
   return (
@@ -276,7 +280,7 @@ function DashboardTab() {
           <div key={c.cls} className="admin-stat-card">
             <div className={`admin-stat-icon ${c.cls}`}><c.icon /></div>
             <div className="admin-stat-info">
-              <h3>{c.value?.toLocaleString('vi-VN') ?? '—'}</h3>
+              <h3>{c.isRaw ? c.value : (c.value?.toLocaleString('vi-VN') ?? '—')}</h3>
               <p>{c.label}</p>
             </div>
           </div>
@@ -686,6 +690,7 @@ export default function AdminPage() {
       {/* ── Main Content ── */}
       <main className="admin-main">
         {activeTab === 'dashboard' && <DashboardTab />}
+        {activeTab === 'bookings' && <BookingsTab showToast={showToast} />}
         {activeTab === 'movies' && <MoviesTab showToast={showToast} />}
         {activeTab === 'users' && <UsersTab showToast={showToast} />}
       </main>

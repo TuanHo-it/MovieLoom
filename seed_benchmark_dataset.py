@@ -202,8 +202,14 @@ def seed_database(num_users=100, min_ratings=28, max_ratings=36):
                 ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """
             cur.executemany(booking_insert, bookings_data)
+            cur.execute("""
+                UPDATE bookings b
+                JOIN movies m ON b.movie_id = m.id
+                SET b.movie_title = m.title, b.movie_poster = m.poster_path
+                WHERE b.qr_code LIKE 'QR_BENCHMARK_%'
+            """)
             conn.commit()
-            print(f"[3/3] Đã nạp thành công {len(bookings_data)} vé xem phim (status='CONFIRMED') vào 'bookings'!")
+            print(f"[3/3] Đã nạp thành công {len(bookings_data)} vé xem phim (status='CONFIRMED') vào 'bookings' kèm thông tin phim chuẩn!")
 
             # 4. Xuất file backup SQL: benchmark_movie_ratings.sql
             sql_file_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "benchmark_movie_ratings.sql")

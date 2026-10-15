@@ -735,8 +735,327 @@
   opacity: 0.4;
 }
 
-.admin-empty p {
-  font-size: 0.9rem;
+.admin-stat-icon.revenue {
+  background: #ecfdf5;
+  color: #059669;
+}
+.admin-stat-icon.pending {
+  background: #fffbeb;
+  color: #d97706;
+}
+.admin-stat-icon.cancelled {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+/* ── Status Badges for Bookings ── */
+.admin-badge.confirmed {
+  background: #dcfce7;
+  color: #15803d;
+}
+.admin-badge.pending_payment {
+  background: #fef3c7;
+  color: #b45309;
+}
+.admin-badge.cancelled {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.admin-badge.paid {
+  background: #d1fae5;
+  color: #047857;
+}
+.admin-badge.unpaid {
+  background: #fef3c7;
+  color: #b45309;
+}
+.admin-badge.failed {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+/* ── Cinema Brand Pills ── */
+.admin-brand-pill {
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  display: inline-block;
+}
+.admin-brand-pill.cgv {
+  background: #fee2e2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+.admin-brand-pill.galaxy {
+  background: #eff6ff;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
+}
+.admin-brand-pill.lotte {
+  background: #fff1f2;
+  color: #e11d48;
+  border: 1px solid #fecdd3;
+}
+.admin-brand-pill.beta {
+  background: #ecfeff;
+  color: #0891b2;
+  border: 1px solid #a5f3fc;
+}
+
+/* ── Seat Chips ── */
+.admin-seat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 140px;
+}
+.admin-seat-chip {
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: #f4f4f5;
+  color: #3f3f46;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid #e4e4e7;
+}
+.admin-seat-chip.vip {
+  background: #fff7ed;
+  color: #c2410c;
+  border-color: #ffedd5;
+}
+
+/* ── Analytics & Charts Section ── */
+.admin-analytics-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 20px;
+  margin-bottom: 28px;
+}
+
+@media (max-width: 1024px) {
+  .admin-analytics-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.admin-card {
+  background: #ffffff;
+  border: 1px solid #e5e5ea;
+  border-radius: 16px;
+  padding: 20px 24px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+
+.admin-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.admin-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #1d1d1f;
+}
+
+.admin-chart-tabs {
+  display: flex;
+  background: #f5f5f7;
+  padding: 3px;
+  border-radius: 8px;
+  gap: 2px;
+}
+
+.admin-chart-tab {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: #6e6e73;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.admin-chart-tab.active {
+  background: #ffffff;
+  color: #1d1d1f;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+}
+
+/* ── SVG Chart ── */
+.admin-chart-wrapper {
+  position: relative;
+  width: 100%;
+}
+
+.admin-chart-svg {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.admin-chart-tooltip {
+  position: absolute;
+  background: #1d1d1f;
+  color: #ffffff;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  pointer-events: none;
+  transform: translate(-50%, -110%);
+  box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+  z-index: 20;
+  white-space: nowrap;
+}
+
+.admin-chart-tooltip-date {
+  color: #aeaeb2;
+  font-size: 0.68rem;
+  margin-bottom: 2px;
+}
+
+.admin-chart-tooltip-value {
+  font-weight: 700;
+  color: #34d399;
+}
+
+/* ── Cinema & Top Movie Progress Items ── */
+.admin-breakdown-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.admin-breakdown-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-breakdown-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8rem;
+}
+
+.admin-breakdown-name {
+  font-weight: 600;
+  color: #1d1d1f;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-breakdown-value {
+  font-weight: 700;
+  color: #059669;
+}
+
+.admin-progress-track {
+  width: 100%;
+  height: 8px;
+  background: #f4f4f5;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.admin-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.4s ease;
+}
+
+/* ── Booking Detail Modal ── */
+.admin-booking-modal {
+  max-width: 680px;
+}
+
+.admin-booking-detail-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.admin-booking-detail-card {
+  background: #f9f9fb;
+  border: 1px solid #e5e5ea;
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.admin-booking-detail-card.full {
+  grid-column: 1 / -1;
+}
+
+.admin-booking-detail-card h4 {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #86868b;
+  letter-spacing: 0.04em;
+  margin-bottom: 8px;
+}
+
+.admin-booking-detail-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid #f0f0f2;
+  font-size: 0.82rem;
+}
+
+.admin-booking-detail-row:last-child {
+  border-bottom: none;
+}
+
+.admin-booking-detail-label {
+  color: #6e6e73;
+}
+
+.admin-booking-detail-val {
+  font-weight: 600;
+  color: #1d1d1f;
+  text-align: right;
+}
+
+.admin-qr-preview-box {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: #ffffff;
+  border: 1px dashed #d1d1d6;
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin-top: 8px;
+}
+
+.admin-qr-icon {
+  width: 48px;
+  height: 48px;
+  background: #f4f4f5;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1d1d1f;
+  font-family: monospace;
+  font-weight: 800;
+  font-size: 1.1rem;
+  letter-spacing: -1px;
 }
 
 /* ── Responsive ─────────────────────────────────────────────── */

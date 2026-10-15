@@ -6,6 +6,8 @@ public record AdminStatsDTO(
         long totalMovies,
         long totalUsers,
         long totalRatings,
+        long totalBookings,
+        long totalRevenue,
         List<MovieDTO> recentMovies
 ) {
 }

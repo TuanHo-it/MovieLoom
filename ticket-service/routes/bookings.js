@@ -9,18 +9,28 @@ const { buildPaymentUrl } = require('../utils/vnpay');
 function mapBookingRow(row) {
     if (!row) return null;
     let seats = [];
-    if (typeof row.seats === 'string') {
+    const rawSeats = row.seats || row.seats_json;
+    if (typeof rawSeats === 'string') {
         try {
-            seats = JSON.parse(row.seats);
+            seats = JSON.parse(rawSeats);
         } catch (e) {
             seats = [];
         }
-    } else if (Array.isArray(row.seats)) {
-        seats = row.seats;
+    } else if (Array.isArray(rawSeats)) {
+        seats = rawSeats;
     }
+
+    // Chuẩn hóa cấu trúc ghế nếu là chuỗi mã ghế đơn thuần
+    seats = seats.map(s => {
+        if (typeof s === 'string') {
+            return { code: s, type: 'STANDARD', price: 100000 };
+        }
+        return s;
+    });
 
     return {
         id: row.id,
+        externalBookingId: row.external_booking_id || String(row.id),
         userId: row.user_id,
         movieId: row.movie_id,
         movieTitle: row.movie_title,
@@ -30,7 +40,7 @@ function mapBookingRow(row) {
         cinemaName: row.cinema_name,
         hallName: row.hall_name,
         hallType: row.hall_type,
-        date: row.booking_date,
+        date: row.show_date || row.booking_date,
         startTime: row.start_time,
         endTime: row.end_time,
         seats,
@@ -320,4 +330,5 @@ router.delete('/:id', async (req, res) => {
     }
 });
 
+router.mapBookingRow = mapBookingRow;
 module.exports = router;

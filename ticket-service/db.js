@@ -106,9 +106,7 @@ async function initDatabase() {
                 status VARCHAR(20) NOT NULL DEFAULT 'CONFIRMED',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 INDEX idx_showtime_status (showtime_id, status),
-                INDEX idx_booking_id (booking_id),
-                CONSTRAINT fk_booking_seats_booking FOREIGN KEY (booking_id) 
-                    REFERENCES bookings(id) ON DELETE CASCADE
+                INDEX idx_booking_id (booking_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
         `);
         console.log('[DB] Đã kiểm tra / khởi tạo bảng: booking_seats');

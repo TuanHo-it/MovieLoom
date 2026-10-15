@@ -175,4 +175,61 @@ public class TicketServiceClient {
         );
         return response.getBody();
     }
+
+    // ─── Admin Bookings & Revenue Management ──────────────────────────────────
+
+    /**
+     * Lấy danh sách toàn bộ vé dành cho Admin (có phân trang, search, lọc)
+     */
+    public Map<String, Object> getAdminBookings(Map<String, String> queryParams) {
+        UriComponentsBuilder builder = UriComponentsBuilder
+                .fromUriString(ticketServiceUrl + "/admin/bookings");
+        if (queryParams != null) {
+            queryParams.forEach((key, val) -> {
+                if (val != null && !val.isBlank()) {
+                    builder.queryParam(key, val);
+                }
+            });
+        }
+
+        ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
+                builder.toUriString(),
+                HttpMethod.GET,
+                null,
+                new ParameterizedTypeReference<Map<String, Object>>() {}
+        );
+        return response.getBody();
+    }
+
+    /**
+     * Lấy thống kê doanh thu, số vé, dữ liệu biểu đồ
+     */
+    public Map<String, Object> getAdminBookingStats() {
+        String url = ticketServiceUrl + "/admin/stats";
+        ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
+                url,
+                HttpMethod.GET,
+                null,
+                new ParameterizedTypeReference<Map<String, Object>>() {}
+        );
+        return response.getBody();
+    }
+
+    /**
+     * Cập nhật trạng thái đơn vé từ trang Admin
+     */
+    public Map<String, Object> updateAdminBookingStatus(String bookingId, Map<String, Object> payload) {
+        String url = ticketServiceUrl + "/admin/bookings/" + bookingId + "/status";
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(payload, headers);
+
+        ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
+                url,
+                HttpMethod.PUT,
+                entity,
+                new ParameterizedTypeReference<Map<String, Object>>() {}
+        );
+        return response.getBody();
+    }
 }

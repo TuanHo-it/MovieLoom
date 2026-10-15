@@ -25,6 +25,7 @@ const cinemasRouter = require('./routes/cinemas');
 const showtimesRouter = require('./routes/showtimes');
 const bookingsRouter = require('./routes/bookings');
 const paymentsRouter = require('./routes/payments');
+const adminRouter = require('./routes/admin');
 
 const app = express();
 const PORT = process.env.PORT || 8002;
@@ -36,7 +37,7 @@ app.use(cors({
         'http://localhost:8080',  // Spring Boot Backend
         'http://localhost:3000',
     ],
-    methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Internal-Secret'],
 }));
 
@@ -79,6 +80,7 @@ app.use('/cinemas', cinemasRouter);
 app.use('/showtimes', showtimesRouter);
 app.use('/bookings', bookingsRouter);
 app.use('/payments', paymentsRouter);
+app.use('/admin', adminRouter);
 
 // ─── 404 Handler ─────────────────────────────────────────────────────────────
 app.use((req, res) => {
