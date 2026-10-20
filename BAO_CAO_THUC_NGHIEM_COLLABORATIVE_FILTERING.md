@@ -12,7 +12,7 @@ Theo phản hồi chuyên môn và thực tiễn của các hệ thống gợi �
 
 1. **Ứng dụng chỉ số NDCG@K cho thang điểm Explicit (1–10 sao):**
    Thay vì chỉ dùng các phép đo nhị phân (thích / không thích), hệ thống áp dụng **NDCG@K** để đo lường mức độ phù hợp phân cấp (Graded Relevance), đánh giá xem mô hình có đưa những tác phẩm xuất sắc (8–10 sao) lên đầu danh sách đề xuất hay không.
-2. **Bổ sung Recall@K & Precision@K với công thức phần tử $TP, FP, FN, TN$ chi tiết:** Đo lường tỷ lệ phim "đúng gu" được khuyến nghị chính xác và tỷ lệ các bộ phim hay bị bỏ sót.
+2. **Bổ sung Recall@K & Precision@K với công thức phần tử $TP, FP, FN, TN$ chi tiết:** Đo lường tỷ lệ phim đúng gu được khuyến nghị chính xác và tỷ lệ các bộ phim hay bị bỏ sót.
 3. **Phân tách tập dữ liệu theo chuỗi thời gian (`created_at`):**
    Loại bỏ hoàn toàn kỹ thuật chia ngẫu nhiên (Random Split). Sử dụng mốc thời gian thực tế: các đánh giá trước mốc $T$ dùng để huấn luyện (Train), các đánh giá sau mốc $T$ dùng để kiểm thử (Test). Mô phỏng chính xác hành vi triển khai thực tế: *học từ quá khứ để dự đoán tương lai*, tránh rò rỉ dữ liệu (Temporal Data Leakage).
 4. **Giải quyết hạn chế dữ liệu mẫu:**

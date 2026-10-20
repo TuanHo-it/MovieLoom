@@ -1,0 +1,138 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: gateway-service
+  cloud:
+    gateway:
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins:
+              - "http://localhost:5173"
+              - "http://localhost:3000"
+              - "http://127.0.0.1:5173"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+              - PATCH
+            allowedHeaders:
+              - "*"
+            allowCredentials: true
+            maxAge: 3600
+      routes:
+        # ─── 1. TICKET SERVICE (Direct Routes) ───────────────────────────────────
+        - id: ticket-service-direct
+          uri: ${services.ticket.url:http://localhost:8002}
+          predicates:
+            - Path=/api/v1/tickets/**
+          filters:
+            - RewritePath=/api/v1/tickets/?(?<segment>.*), /$\{segment}
+
+        - id: ticket-service-cinemas
+          uri: ${services.ticket.url:http://localhost:8002}
+          predicates:
+            - Path=/cinemas/**
+
+        - id: ticket-service-showtimes
+          uri: ${services.ticket.url:http://localhost:8002}
+          predicates:
+            - Path=/showtimes/**
+
+        - id: ticket-service-bookings
+          uri: ${services.ticket.url:http://localhost:8002}
+          predicates:
+            - Path=/bookings/**
+
+        - id: ticket-service-payments
+          uri: ${services.ticket.url:http://localhost:8002}
+          predicates:
+            - Path=/payments/**
+
+        # ─── 2. AI SERVICE (FastAPI Core & CF RecSys) ───────────────────────────
+        - id: ai-service-core
+          uri: ${services.ai-core.url:http://localhost:8000}
+          predicates:
+            - Path=/api/v1/ai/core/**
+          filters:
+            - RewritePath=/api/v1/ai/core/?(?<segment>.*), /api/v1/$\{segment}
+
+        - id: ai-service-cf
+          uri: ${services.ai-cf.url:http://localhost:8001}
+          predicates:
+            - Path=/api/v1/ai/cf/**
+          filters:
+            - RewritePath=/api/v1/ai/cf/?(?<segment>.*), /api/v1/cf/$\{segment}
+
+        # ─── 3. BACKEND SERVICE (Spring Boot Core APIs) ─────────────────────────
+        - id: backend-service-auth
+          uri: ${services.backend.url:http://localhost:8081}
+          predicates:
+            - Path=/api/v1/auth/**
+
+        - id: backend-service-users
+          uri: ${services.backend.url:http://localhost:8081}
+          predicates:
+            - Path=/api/v1/user/**, /api/v1/users/**, /api/v1/user-movies/**
+
+        - id: backend-service-movies
+          uri: ${services.backend.url:http://localhost:8081}
+          predicates:
+            - Path=/api/v1/movies/**
+
+        - id: backend-service-ratings
+          uri: ${services.backend.url:http://localhost:8081}
+          predicates:
+            - Path=/api/v1/ratings/**
+
+        - id: backend-service-admin
+          uri: ${services.backend.url:http://localhost:8081}
+          predicates:
+            - Path=/api/v1/admin/**
+
+        - id: backend-service-recommendations
+          uri: ${services.backend.url:http://localhost:8081}
+          predicates:
+            - Path=/api/v1/recommendation/**, /api/v1/collaborative/**
+
+        - id: backend-service-booking-proxy
+          uri: ${services.backend.url:http://localhost:8081}
+          predicates:
+            - Path=/api/v1/booking/**
+
+# ─── Downstream Microservices URLs ─────────────────────────────────────────────
+services:
+  backend:
+    url: ${BACKEND_SERVICE_URL:http://localhost:8081}
+  ticket:
+    url: ${TICKET_SERVICE_URL:http://localhost:8002}
+  ai-core:
+    url: ${AI_CORE_URL:http://localhost:8000}
+  ai-cf:
+    url: ${AI_CF_URL:http://localhost:8001}
+
+# ─── Auth JWT configuration ───────────────────────────────────────────────────
+auth:
+  jwt:
+    secret: ${JWT_SECRET:9a2fa593bf921cfc33fa217b4792167a26093b0171cf007bae1b57b4d72e1ef4}
+
+# ─── Actuator Management ───────────────────────────────────────────────────────
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, gateway
+  endpoint:
+    health:
+      show-details: always
+
+# ─── Logging ───────────────────────────────────────────────────────────────────
+logging:
+  level:
+    root: INFO
+    com.moviestream.gateway: INFO
+    org.springframework.cloud.gateway: INFO

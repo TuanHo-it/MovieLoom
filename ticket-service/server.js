@@ -34,11 +34,14 @@ const PORT = process.env.PORT || 8002;
 app.use(cors({
     origin: [
         'http://localhost:5173',  // Vite dev server (Frontend)
-        'http://localhost:8080',  // Spring Boot Backend
+        'http://localhost:8080',  // Spring Cloud Gateway
+        'http://localhost:8081',  // Spring Boot Backend
         'http://localhost:3000',
+        'http://127.0.0.1:5173',
+        'http://127.0.0.1:8080',
     ],
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Internal-Secret'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Internal-Secret', 'X-User-Email', 'X-User-Id', 'X-User-Role'],
 }));
 
 app.use(express.json());

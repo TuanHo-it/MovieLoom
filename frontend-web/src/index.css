@@ -1,13 +1,10 @@
 @import "tailwindcss";
 
-/* ── Noise texture overlay ─────────────────────────────────────────────────
-   Uses SVG feTurbulence rendered as a tiny repeating tile.
-   position: fixed so it stays still while content scrolls (no repaints).
-   opacity: 0.028 — barely visible but enough to break the flat-color feel.
-   ────────────────────────────────────────────────────────────────────────── */
+/* Noise texture overlay */
 .noise-bg {
   position: relative;
 }
+
 .noise-bg::before {
   content: "";
   position: fixed;
@@ -18,9 +15,10 @@
   opacity: 0.04;
   pointer-events: none;
   z-index: 0;
-  will-change: transform; /* own compositor layer — no repaint cost */
+  will-change: transform;
 }
-/* ── Horizontal scroll fade edges (Netflix-style) ───────────────────────── */
+
+/* Horizontal scroll fade edges */
 .scroll-fade {
   -webkit-mask-image: linear-gradient(to right, transparent 0%, black 28px, black calc(100% - 28px), transparent 100%);
   mask-image: linear-gradient(to right, transparent 0%, black 28px, black calc(100% - 28px), transparent 100%);
@@ -28,20 +26,43 @@
 
 
 @keyframes cardIn {
-  from { opacity: 0; transform: translateY(18px) scale(0.99); }
-  to { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.99);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 @keyframes shine {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(100%); }
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(100%);
+  }
 }
 
 @keyframes heartPop {
-  0% { transform: scale(1); }
-  30% { transform: scale(1.35); }
-  55% { transform: scale(0.92); }
-  100% { transform: scale(1); }
+  0% {
+    transform: scale(1);
+  }
+
+  30% {
+    transform: scale(1.35);
+  }
+
+  55% {
+    transform: scale(0.92);
+  }
+
+  100% {
+    transform: scale(1);
+  }
 }
 
 /* Custom Cinema Scrollbar */
@@ -49,13 +70,16 @@
   width: 6px;
   height: 6px;
 }
+
 ::-webkit-scrollbar-track {
   background: #09090a;
 }
+
 ::-webkit-scrollbar-thumb {
   background: #27272e;
   border-radius: 9999px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
   background: #ffb800;
 }
@@ -67,6 +91,7 @@
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -76,6 +101,7 @@
   0% {
     transform: translateX(-100%);
   }
+
   100% {
     transform: translateX(100%);
   }
@@ -92,11 +118,9 @@
   position: absolute;
   inset: 0;
   transform: translateX(-100%);
-  background-image: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.06) 50%,
-    transparent 100%
-  );
+  background-image: linear-gradient(90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.06) 50%,
+      transparent 100%);
   animation: shimmer 1.8s infinite;
 }

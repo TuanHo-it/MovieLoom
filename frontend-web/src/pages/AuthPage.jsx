@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { apiUrl } from '../config/api';
 
-// Backdrop images for the cinematic background (TMDB / Unsplash stills)
+// Backdrop images for the cinematic background 
 const BACKDROPS = [
   'https://image.tmdb.org/t/p/original/xJWPZIYOEFIjZpBL7volatile7c.jpg',
   'https://images.unsplash.com/photo-1536440136628-849c177e76a1?q=80&w=1450&auto=format&fit=crop',
@@ -110,7 +110,7 @@ export default function AuthPage({ mode = 'login' }) {
           {/* Logo mark */}
           <div className="w-8 h-8 rounded bg-[#ffb800] flex items-center justify-center shrink-0">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-              <path d="M2 3h2.5L6 6H2V3zM6.5 3h3L11 6H7.5L6.5 3zM11.5 3H14v3h-3.5l1-3zM2 7h12v6H2V7z" fill="#0a0a0a"/>
+              <path d="M2 3h2.5L6 6H2V3zM6.5 3h3L11 6H7.5L6.5 3zM11.5 3H14v3h-3.5l1-3zM2 7h12v6H2V7z" fill="#0a0a0a" />
             </svg>
           </div>
           <span className="text-xl font-black tracking-wide text-white">
@@ -235,11 +235,10 @@ export default function AuthPage({ mode = 'login' }) {
 
               {/* Status message */}
               {submitMessage && (
-                <p className={`text-xs px-3 py-2.5 rounded-lg border ${
-                  isError
+                <p className={`text-xs px-3 py-2.5 rounded-lg border ${isError
                     ? 'bg-red-500/10 border-red-500/30 text-red-400'
                     : 'bg-[#ffb800]/10 border-[#ffb800]/30 text-[#ffd34d]'
-                }`}>
+                  }`}>
                   {submitMessage}
                 </p>
               )}

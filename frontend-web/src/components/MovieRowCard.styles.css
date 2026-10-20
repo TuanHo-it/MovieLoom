@@ -1,4 +1,4 @@
-/* Hiệu ứng dải sáng quét qua poster khi hover */
+/* Hiệu ứng hover */
 .mr-shine {
   background: linear-gradient(100deg, transparent 42%, rgba(255, 255, 255, 0.10) 50%, transparent 58%);
   transform: translateX(-120%);
@@ -12,6 +12,7 @@
   from {
     transform: translateX(-120%);
   }
+
   to {
     transform: translateX(120%);
   }

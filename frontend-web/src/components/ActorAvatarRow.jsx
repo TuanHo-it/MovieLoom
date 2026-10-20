@@ -1,15 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-// ── In-memory cache ────────────────────────────────────────────────────────
+
 const avatarCache = {};
 
 const TMDB_KEY = import.meta.env.VITE_TMDB_API_KEY;
 
-/**
- * Fetch actor photo from TMDB.
- * Falls back to null if not found or no key configured.
- */
+
 async function fetchActorAvatar(actorName) {
   if (avatarCache[actorName] !== undefined) return avatarCache[actorName];
   if (!TMDB_KEY || TMDB_KEY === 'your_tmdb_api_key_here') {
@@ -35,7 +32,7 @@ async function fetchActorAvatar(actorName) {
   }
 }
 
-// ── Helpers ────────────────────────────────────────────────────────────────
+
 function getInitialsColor(name) {
   let hash = 0;
   for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
@@ -47,42 +44,25 @@ function getInitials(name) {
   return name.split(' ').map((n) => n[0]).slice(0, 2).join('').toUpperCase();
 }
 
-// ── ActorAvatarRow ─────────────────────────────────────────────────────────
-/**
- * Renders a horizontal list of circular actor avatars with names.
- * Clicking each navigates to /actor/:name
- *
- * Props:
- *   topCast {string}  e.g. "Tom Hanks, Robin Wright, Gary Sinise"
- */
+
 export default function ActorAvatarRow({ topCast }) {
   const navigate = useNavigate();
 
-  /**
-   * Smart parser: supports both formats:
-   *   "Tom Hanks, Robin Wright, Gary Sinise"  → comma-separated (clean)
-   *   "Tom Hanks Robin Wright Gary Sinise"    → space-separated (DB format)
-   *
-   * Strategy for space-separated: use regex to extract sequences of
-   * 2-3 consecutive capitalized words (= one full name).
-   * Greedily matches "Firstname [Middle] Lastname" patterns.
-   */
+
   const actors = React.useMemo(() => {
     if (!topCast) return [];
     const raw = topCast.trim();
 
-    // Comma / semicolon separated → just split
+
     if (/[,;]/.test(raw)) {
       return raw.split(/[,;]/).map(s => s.trim()).filter(s => s.length > 1).slice(0, 8);
     }
 
-    // Space-separated: match each name as exactly 2 consecutive capitalized words.
-    // Non-greedy 2-word match ensures "Ryan Reynolds Morena Baccarin" → ["Ryan Reynolds", "Morena Baccarin"]
-    // Each word may contain hyphens/apostrophes (O'Brien, Smith-Jones).
+
     const namePattern = /\b([A-ZÀ-Ö][a-zA-ZÀ-Öà-öù-ÿ''\-]+\s+[A-ZÀ-Ö][a-zA-ZÀ-Öà-öù-ÿ''\-]+)\b/g;
     const matches = [...raw.matchAll(namePattern)].map(m => m[1]);
 
-    // De-duplicate while preserving order
+
     const seen = new Set();
     return matches.filter(n => { if (seen.has(n)) return false; seen.add(n); return true; }).slice(0, 8);
   }, [topCast]);
