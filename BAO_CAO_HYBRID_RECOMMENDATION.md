@@ -156,7 +156,7 @@ $$\vec{p}_u = \sum_{m \in M_{\text{liked}}} w_m \cdot \vec{v}_m + \sum_{b \in B_
 *Trong đó:*
 - $M_{\text{liked}}$: Tập hợp phim người dùng đánh giá $s_m \ge 6.0$ sao. Trọng số:
   $$w_m = \frac{s_m - 5.0}{5.0} \in [0.2, 1.0]$$
-- $B_{\text{confirmed}}$: Tập hợp phim người dùng đã thanh toán vé thành công. Được gán trọng số cam kết cao nhất: $w_b = 1.25$.
+- $B_{\text{confirmed}}$: Tập hợp phim người dùng đã thanh toán vé thành công. Được gán trọng số cao nhất: $w_b = 1.25$.
 - $\vec{v}_m, \vec{v}_b$: Vector 384 chiều của phim trích xuất từ mô hình Transformer.
 
 Sau khi chuẩn hóa Euclid: $\vec{p}_u = \frac{\vec{p}_u}{\|\vec{p}_u\|_2}$, điểm Content-Based của phim ứng viên $i$ được tính bằng tích vô hướng Cosine kết hợp điểm Bayesian và độ hot:
