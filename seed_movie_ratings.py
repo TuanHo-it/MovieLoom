@@ -10,7 +10,7 @@ sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 DB_HOST = os.getenv("DB_HOST", "localhost")
 DB_PORT = int(os.getenv("DB_PORT", "3306"))
 DB_USER = os.getenv("DB_USER", "root")
-DB_PASS = os.getenv("DB_PASS", "01238780545")
+DB_PASS = os.getenv("DB_PASS", "123456")
 DB_NAME = os.getenv("DB_NAME", "movieloom_db")
 
 CF_REFRESH_URL = os.getenv("CF_REFRESH_URL", "http://localhost:8001/api/v1/cf/refresh")

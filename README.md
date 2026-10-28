@@ -47,4 +47,4 @@ npm run dev
 > **Ghi chú kiến trúc:**
 > - Frontend kết nối duy nhất tới API Gateway tại `http://localhost:8080`.
 > - Gateway định tuyến tự động tới `backend-service (8081)`, `ticket-service (8002)` và `ai-service (8000/8001)`.
-> - Kiểm tra tình trạng Gateway: `GET http://localhost:8080/api/v1/gateway/status` hoặc `http://localhost:8080/actuator/health`.
+> - Kiểm tra tình trạng Gateway: `GET http://localhost:8080/api/v1/gateway/status` hoặc `http://localhost:8080/actuator/health`.

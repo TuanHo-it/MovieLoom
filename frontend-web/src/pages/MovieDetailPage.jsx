@@ -802,8 +802,8 @@ export default function MovieDetailPage() {
             <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-10 border-t border-white/10 space-y-12">
                 {/* HÀNG 1: PHIM TƯƠNG TỰ (AI VECTOR FAISS) */}
                 <MovieRow
-                    title="Tác phẩm tương tự (More Like This)"
-                    subtitle="Gợi ý thông minh dựa trên độ tương đồng nội dung & vector embedding (FAISS Engine)"
+                    title="Phim Tương Tự"
+                    subtitle=""
                     movies={similarMovies}
                     onSelectMovie={(selected) => navigate(`/movie/${selected.id}`)}
                 />

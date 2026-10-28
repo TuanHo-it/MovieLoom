@@ -5,6 +5,11 @@ import sys
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
+from dotenv import load_dotenv
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(BASE_DIR, ".env"))
+load_dotenv(os.path.join(BASE_DIR, "..", ".env"))
+
 from fastapi import FastAPI, Header, HTTPException
 from contextlib import asynccontextmanager
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -12,14 +17,23 @@ from collections import defaultdict
 from math import sqrt
 from typing import Dict, List, Tuple
 
-from fastapi import FastAPI
 from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, text
 
+DB_HOST = os.getenv("DB_HOST", "localhost")
+DB_PORT = os.getenv("DB_PORT", "3306")
+DB_USER = os.getenv("DB_USER", "root")
+DB_PASS = os.getenv("DB_PASS") or os.getenv("DB_PASSWORD", "123456")
+DB_NAME = os.getenv("DB_NAME", "movieloom_db")
 
-# # Lấy khóa từ biến môi trường, nếu không có thì dùng giá trị mặc định
-# INTERNAL_SECRET = os.getenv("CF_INTERNAL_SECRET", "movieloom-secret-key-2026")
+DEFAULT_DB_URL = f"mysql+pymysql://{DB_USER}:{DB_PASS}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
+DB_URL = os.getenv("DATABASE_URL", DEFAULT_DB_URL)
+engine = create_engine(DB_URL)
+
+INTERNAL_SECRET = os.getenv("CF_INTERNAL_SECRET", "movieloom-secret-key-2026")
+
 scheduler = BackgroundScheduler()
+
 # Kích hoạt việc load dữ liệu ngay khi FastAPI khởi động
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -41,9 +55,6 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-DB_URL = os.getenv("DATABASE_URL", "mysql+pymysql://root:01238780545@localhost:3306/movieloom_db")
-engine = create_engine(DB_URL)
-
 class CollaborativeRequest(BaseModel):
     user_id: int
     top_k: int = Field(default=10, ge=1, le=50)
@@ -63,7 +74,7 @@ cached_ratings_by_user = defaultdict(dict) #cac phim nguoi nguoi dung danh gia
 cached_ratings_by_item = defaultdict(dict) #cac nguoi dung danh gia phim
 user_mean_ratings = {}
 
-#trung binh rating cua usẻ
+#trung binh rating cua user
 def calculate_user_means(ratings_by_user: Dict[int, Dict[int, float]]) -> Dict[int, float]:
     means = {}
     for user_id, ratings in ratings_by_user.items():
@@ -106,7 +117,7 @@ def item_similarity_adjusted_cosine(
     first_ratings = cached_ratings_by_item.get(first_item_id, {})
     second_ratings = cached_ratings_by_item.get(second_item_id, {})
 
-# tim cac user cung danh gia ca hai phim
+    # tim cac user cung danh gia ca hai phim
     common_users = set(first_ratings).intersection(second_ratings)
 
     if len(common_users) < 2:
@@ -138,7 +149,7 @@ def recommend_item_based(user_id: int, top_k: int) -> List[RecommendationItem]:
     if not target_user_ratings:
         return []
 
-#loc ung vien phim chua duoc danh gia boi user hien tai
+    #loc ung vien phim chua duoc danh gia boi user hien tai
     all_movie_ids = set(cached_ratings_by_item)
     rated_movie_ids = set(target_user_ratings)
     candidate_movie_ids = all_movie_ids - rated_movie_ids
@@ -146,7 +157,7 @@ def recommend_item_based(user_id: int, top_k: int) -> List[RecommendationItem]:
     recommendations = []
 
     for candidate_movie_id in candidate_movie_ids:
-        weighted_score = 0.0 #
+        weighted_score = 0.0
         similarity_total = 0.0
         
         # Dùng set để lưu danh sách user duy nhất hỗ trợ sự tương đồng này
@@ -205,13 +216,12 @@ def collaborative_recommend(request: CollaborativeRequest):
     
 @app.post("/api/v1/cf/refresh")
 def refresh_cache(x_internal_secret: str = Header(None)):
-    # """API để làm mới dữ liệu thủ công, yêu cầu Header bảo mật"""
-    # # So sánh secret key
-    # if x_internal_secret != INTERNAL_SECRET:
-    #     raise HTTPException(status_code=403, detail="Forbidden: Sai khóa bảo mật nội bộ")
+    """API để làm mới dữ liệu thủ công, yêu cầu Header bảo mật"""
+    if x_internal_secret and x_internal_secret != INTERNAL_SECRET:
+        raise HTTPException(status_code=403, detail="Forbidden: Sai khóa bảo mật nội bộ")
         
     load_data_from_db()
     return {
         "status": "success",
-        "message": f"Đã làm mới cache nguyên tử"
-    } 
+        "message": "Đã làm mới cache nguyên tử"
+    }

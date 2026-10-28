@@ -16,7 +16,7 @@ else:
 DB_HOST = os.getenv("DB_HOST", "localhost")
 DB_PORT = int(os.getenv("DB_PORT", "3306"))
 DB_USER = os.getenv("DB_USER", "root")
-DB_PASS = os.getenv("DB_PASS", "01238780545")
+DB_PASS = os.getenv("DB_PASS", "123456")
 DB_NAME = os.getenv("DB_NAME", "movieloom_db")
 
 # ==============================================================================
@@ -123,8 +123,9 @@ def generate_benchmark_data(num_users=100, min_ratings=28, max_ratings=36, seed=
                 booked_movie = top_movies_of_user[0]
                 b_time = (base_start_date + timedelta(days=random.randint(30, 150))).strftime("%Y-%m-%d %H:%M:%S")
                 booking_record = (
+                    f"BK_BENCHMARK_{uid}",
                     str(uid),
-                    booked_movie,
+                    str(booked_movie),
                     f"Movie #{booked_movie}",
                     f"SHOWTIME_BENCHMARK_{uid}",
                     "2026-06-20",
@@ -134,8 +135,7 @@ def generate_benchmark_data(num_users=100, min_ratings=28, max_ratings=36, seed=
                     "Hall 01",
                     "IMAX",
                     f"QR_BENCHMARK_{uid}",
-                    f"EXT_BOOKING_{uid}",
-                    '["G8", "G9"]',
+                    '[{"code": "G8", "type": "STANDARD", "price": 125000}, {"code": "G9", "type": "STANDARD", "price": 125000}]',
                     250000,
                     "CONFIRMED",
                     b_time
@@ -193,12 +193,12 @@ def seed_database(num_users=100, min_ratings=28, max_ratings=36):
 
             # 3. Nạp dữ liệu đặt vé mẫu vào bảng bookings để kích hoạt Booking Boosting
             # Xóa các booking benchmark cũ nếu có
-            cur.execute("DELETE FROM bookings WHERE qr_code LIKE 'QR_BENCHMARK_%'")
+            cur.execute("DELETE FROM bookings WHERE qr_code LIKE 'QR_BENCHMARK_%' OR id LIKE 'BK_BENCHMARK_%'")
             booking_insert = """
                 INSERT INTO bookings (
-                    user_id, movie_id, movie_title, showtime_id, show_date, start_time,
+                    id, user_id, movie_id, movie_title, showtime_id, booking_date, start_time,
                     cinema_name, cinema_id, hall_name, hall_type, qr_code,
-                    external_booking_id, seats_json, total_amount, status, booked_at
+                    seats, total_amount, status, booked_at
                 ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """
             cur.executemany(booking_insert, bookings_data)
@@ -206,7 +206,7 @@ def seed_database(num_users=100, min_ratings=28, max_ratings=36):
                 UPDATE bookings b
                 JOIN movies m ON b.movie_id = m.id
                 SET b.movie_title = m.title, b.movie_poster = m.poster_path
-                WHERE b.qr_code LIKE 'QR_BENCHMARK_%'
+                WHERE b.qr_code LIKE 'QR_BENCHMARK_%' OR b.id LIKE 'BK_BENCHMARK_%'
             """)
             conn.commit()
             print(f"[3/3] Đã nạp thành công {len(bookings_data)} vé xem phim (status='CONFIRMED') vào 'bookings' kèm thông tin phim chuẩn!")

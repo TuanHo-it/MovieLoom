@@ -83,7 +83,7 @@ export default function HybridRecommendationRow() {
 
     return (
         <MovieRow
-            title="Gợi ý kết hợp dành cho bạn"
+            title="Phim dành cho bạn"
             subtitle="Hệ thống AI kết hợp sở thích cá nhân và đánh giá từ cộng đồng"
             movies={movies}
             onSelectMovie={(movie) => navigate(`/movie/${movie.id}`)}

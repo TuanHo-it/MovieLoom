@@ -1,6 +1,7 @@
 package com.moviestream.gateway.filter;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.slf4j.Logger;
@@ -10,17 +11,19 @@ import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.stereotype.Component;
+import org.springframework.web.cors.reactive.CorsUtils;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
+import java.time.Instant;
 
 @Component
 public class JwtAuthFilter implements GlobalFilter, Ordered {
@@ -29,82 +32,186 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
 
     private final SecretKey signingKey;
 
-    // Các đường dẫn bắt buộc phải có JWT hợp lệ tại tầng Gateway
-    private static final List<String> PROTECTED_PREFIXES = List.of(
-            "/api/v1/admin/",
-            "/api/v1/user/",
-            "/api/v1/user-movies/"
-    );
-
-    public JwtAuthFilter(@Value("${auth.jwt.secret:9a2fa593bf921cfc33fa217b4792167a26093b0171cf007bae1b57b4d72e1ef4}") String secret) {
-        this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+    public JwtAuthFilter(@Value("${auth.jwt.secret:}") String secret) {
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException(
+                    "Cấu hình 'auth.jwt.secret' (hoặc biến môi trường JWT_SECRET) chưa được thiết lập. " +
+                    "Vui lòng cung cấp JWT_SECRET để Gateway khởi động và xác thực token bảo mật."
+            );
+        }
+        byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
+        if (keyBytes.length < 32) {
+            throw new IllegalStateException(
+                    "JWT Secret phải có độ dài tối thiểu 32 bytes (256 bits) cho thuật toán HMAC-SHA. " +
+                    "Độ dài hiện tại: " + keyBytes.length + " bytes."
+            );
+        }
+        this.signingKey = Keys.hmacShaKeyFor(keyBytes);
     }
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         ServerHttpRequest request = exchange.getRequest();
-        String path = request.getURI().getPath();
+        String path = normalizePath(request.getURI().getPath());
+        HttpMethod method = request.getMethod();
+
+        // 1. Loại bỏ toàn bộ client-supplied identity headers để chống giả mạo danh tính
+        ServerHttpRequest.Builder requestBuilder = request.mutate();
+        requestBuilder.headers(headers -> {
+            headers.entrySet().removeIf(entry -> entry.getKey().toLowerCase().startsWith("x-user-"));
+        });
+
+        // 2. Bỏ qua xác thực cho CORS Preflight request (OPTIONS)
+        if (CorsUtils.isPreFlightRequest(request) || HttpMethod.OPTIONS.equals(method)) {
+            return chain.filter(exchange.mutate().request(requestBuilder.build()).build());
+        }
 
         String authHeader = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
 
+        // 3. Xử lý Authorization Header nếu có
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             String token = authHeader.substring(7).trim();
+            if (token.isEmpty()) {
+                log.warn("[GATEWAY AUTH] Bearer token rỗng trên {} {}", method, path);
+                return errorResponse(exchange.getResponse(), HttpStatus.UNAUTHORIZED, "Token xác thực không hợp lệ hoặc bị trống");
+            }
+
+            Claims claims;
             try {
-                Claims claims = Jwts.parser()
+                claims = Jwts.parser()
                         .verifyWith(signingKey)
                         .build()
                         .parseSignedClaims(token)
                         .getPayload();
-
-                String email = claims.getSubject();
-                Object userId = claims.get("userId");
-                String role = claims.get("role", String.class);
-                String fullName = claims.get("fullName", String.class);
-
-                // Kiểm tra quyền Admin cho các route /api/v1/admin/**
-                if (path.startsWith("/api/v1/admin/") && !"ADMIN".equalsIgnoreCase(role)) {
-                    log.warn("[GATEWAY AUTH] Quyền truy cập bị từ chối cho {}: Cần quyền ADMIN", email);
-                    return unauthorizedResponse(exchange.getResponse(), HttpStatus.FORBIDDEN, "Bạn không có quyền truy cập quản trị");
-                }
-
-                // Gắn thêm claims vào Request Headers gửi tới downstream microservices
-                ServerHttpRequest.Builder mutatedRequest = request.mutate()
-                        .header("X-User-Email", email != null ? email : "")
-                        .header("X-User-Id", userId != null ? String.valueOf(userId) : "")
-                        .header("X-User-Role", role != null ? role : "USER")
-                        .header("X-User-FullName", fullName != null ? fullName : "");
-
-                return chain.filter(exchange.mutate().request(mutatedRequest.build()).build());
-
-            } catch (Exception e) {
-                log.warn("[GATEWAY AUTH] JWT không hợp lệ trên {}: {}", path, e.getMessage());
-                if (isProtectedPath(path)) {
-                    return unauthorizedResponse(exchange.getResponse(), HttpStatus.UNAUTHORIZED, "Token xác thực không hợp lệ hoặc đã hết hạn");
-                }
+            } catch (JwtException | IllegalArgumentException e) {
+                log.warn("[GATEWAY AUTH] JWT không hợp lệ trên {} {}: {}", method, path, e.getMessage());
+                return errorResponse(exchange.getResponse(), HttpStatus.UNAUTHORIZED, "Token xác thực không hợp lệ hoặc đã hết hạn");
             }
-        } else if (isProtectedPath(path)) {
-            log.warn("[GATEWAY AUTH] Thiếu Authorization Header trên protected path: {}", path);
-            return unauthorizedResponse(exchange.getResponse(), HttpStatus.UNAUTHORIZED, "Yêu cầu đăng nhập để truy cập tài nguyên này");
+
+            String email = claims.getSubject();
+            Object userId = claims.get("userId");
+            String role = claims.get("role", String.class);
+            String fullName = claims.get("fullName", String.class);
+            String normalizedRole = (role != null && !role.isBlank()) ? role.trim().toUpperCase() : "USER";
+
+            // Kiểm tra quyền Admin cho các route Admin
+            if (isAdminPath(path) && !"ADMIN".equals(normalizedRole)) {
+                log.warn("[GATEWAY AUTH] Quyền truy cập bị từ chối cho {} (Role: {}): Cần quyền ADMIN trên {}", email, normalizedRole, path);
+                return errorResponse(exchange.getResponse(), HttpStatus.FORBIDDEN, "Bạn không có quyền truy cập quản trị");
+            }
+
+            // Gắn trusted identity headers từ claims đã được xác minh bằng chữ ký số
+            requestBuilder.header("X-User-Email", email != null ? email : "");
+            requestBuilder.header("X-User-Id", userId != null ? String.valueOf(userId) : "");
+            requestBuilder.header("X-User-Role", normalizedRole);
+            requestBuilder.header("X-User-FullName", fullName != null ? fullName : "");
+
+            return chain.filter(exchange.mutate().request(requestBuilder.build()).build());
         }
 
-        return chain.filter(exchange);
+        // 4. Kiểm tra endpoint yêu cầu đăng nhập nếu không có JWT
+        if (isProtectedPath(method, path)) {
+            log.warn("[GATEWAY AUTH] Thiếu Authorization Header trên protected path: {} {}", method, path);
+            return errorResponse(exchange.getResponse(), HttpStatus.UNAUTHORIZED, "Yêu cầu đăng nhập để truy cập tài nguyên này");
+        }
+
+        // 5. Cho phép đi tiếp với request public (đã loại bỏ identity headers của client)
+        return chain.filter(exchange.mutate().request(requestBuilder.build()).build());
     }
 
-    private boolean isProtectedPath(String path) {
-        for (String prefix : PROTECTED_PREFIXES) {
-            if (path.startsWith(prefix)) {
-                return true;
-            }
+    private String normalizePath(String rawPath) {
+        if (rawPath == null || rawPath.isBlank()) return "/";
+        // Chuẩn hóa multiple slashes thành single slash (chống bypass bằng //admin hoặc ///bookings)
+        String normalized = rawPath.replaceAll("/+", "/");
+        // Bỏ trailing slash nếu không phải root path (ví dụ /bookings/ -> /bookings)
+        if (normalized.length() > 1 && normalized.endsWith("/")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
         }
+        return normalized;
+    }
+
+    private boolean isVnPayCallback(String path) {
+        if (path == null) return false;
+        return path.endsWith("/payments/vnpay-return")
+                || path.endsWith("/payments/vnpay-ipn")
+                || path.equals("/payments/vnpay-return")
+                || path.equals("/payments/vnpay-ipn");
+    }
+
+    private boolean isAdminPath(String path) {
+        if (path == null) return false;
+        return path.startsWith("/api/v1/admin/") || path.equals("/api/v1/admin")
+                || path.startsWith("/api/v1/tickets/admin/") || path.equals("/api/v1/tickets/admin")
+                || path.startsWith("/admin/") || path.equals("/admin");
+    }
+
+    private boolean isProtectedPath(HttpMethod method, String path) {
+        if (path == null) return false;
+
+        // Admin paths luôn yêu cầu xác thực và quyền ADMIN
+        if (isAdminPath(path)) {
+            return true;
+        }
+
+        // VNPay return / IPN callbacks là public để cổng thanh toán hoặc browser redirect về
+        if (isVnPayCallback(path)) {
+            return false;
+        }
+
+        // User profile & movie watchlist/history/favorites
+        if (path.startsWith("/api/v1/user/") || path.equals("/api/v1/user")
+                || path.startsWith("/api/v1/users/") || path.equals("/api/v1/users")
+                || path.startsWith("/api/v1/user-movies/") || path.equals("/api/v1/user-movies")) {
+            return true;
+        }
+
+        // Collaborative filtering recommendations (cá nhân hóa theo user)
+        if (path.startsWith("/api/v1/collaborative/") || path.equals("/api/v1/collaborative")) {
+            return true;
+        }
+
+        // Ratings: GET xem đánh giá phim là public, đánh giá/sửa đánh giá là protected
+        if (path.startsWith("/api/v1/ratings")) {
+            if (HttpMethod.GET.equals(method) && path.startsWith("/api/v1/ratings/movie/")) {
+                return false;
+            }
+            return true;
+        }
+
+        // Booking routes (cả direct routes lẫn backend proxy)
+        if (path.startsWith("/bookings")
+                || path.startsWith("/api/v1/tickets/bookings")
+                || path.startsWith("/api/v1/booking/bookings")) {
+            return true;
+        }
+
+        // Payments routes (ngoại trừ VNPay callback đã lọc ở trên)
+        if (path.startsWith("/payments")
+                || path.startsWith("/api/v1/tickets/payments")
+                || path.startsWith("/api/v1/booking/payments")) {
+            return true;
+        }
+
         return false;
     }
 
-    private Mono<Void> unauthorizedResponse(ServerHttpResponse response, HttpStatus status, String message) {
+    private Mono<Void> errorResponse(ServerHttpResponse response, HttpStatus status, String message) {
         response.setStatusCode(status);
         response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
         String body = String.format("{\"error\":\"%s\",\"status\":%d,\"timestamp\":\"%s\"}",
-                message, status.value(), java.time.Instant.now().toString());
+                escapeJson(message), status.value(), Instant.now().toString());
         return response.writeWith(Mono.just(response.bufferFactory().wrap(body.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    private String escapeJson(String raw) {
+        if (raw == null) return "";
+        return raw.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\b", "\\b")
+                .replace("\f", "\\f")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r")
+                .replace("\t", "\\t");
     }
 
     @Override
