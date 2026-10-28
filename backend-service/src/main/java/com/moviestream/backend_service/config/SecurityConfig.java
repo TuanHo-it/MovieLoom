@@ -33,12 +33,9 @@ public class SecurityConfig {
                         })
                 )
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/v1/auth/**", "/api/v1/movies/**", "/api/v1/recommendation/**").permitAll()
+                        .requestMatchers("/api/v1/auth/**").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/user/**").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/ratings/movie/**").permitAll()
-                        .requestMatchers("/api/v1/ratings/**").authenticated()
-                        .requestMatchers("/api/v1/collaborative/**").authenticated()
                         // Booking proxy: rạp, suất chiếu & payment callback public, đặt vé cần auth
                         .requestMatchers(HttpMethod.GET, "/api/v1/booking/cinemas/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/booking/showtimes/**").permitAll()

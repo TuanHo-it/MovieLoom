@@ -32,7 +32,7 @@ spring:
       default-filters:
         - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
       routes:
-        # ─── 1. TICKET SERVICE (Direct Routes) ───────────────────────────────────
+        # ─── 1. TICKET SERVICE (Direct Vendor Routes) ───────────────────────────
         - id: ticket-service-direct
           uri: ${services.ticket.url:http://localhost:8002}
           predicates:
@@ -75,46 +75,64 @@ spring:
           filters:
             - RewritePath=/api/v1/ai/cf/?(?<segment>.*), /api/v1/cf/$\{segment}
 
-        # ─── 3. BACKEND SERVICE (Spring Boot Core APIs) ─────────────────────────
-        - id: backend-service-auth
-          uri: ${services.backend.url:http://localhost:8081}
+        # ─── 3. MOVIE SERVICE (Port 8082: Catalog, Admin Movie CRUD & AI Sync) ─
+        - id: movie-service-admin-movies
+          uri: ${services.movie.url:http://localhost:8082}
           predicates:
-            - Path=/api/v1/auth/**
+            - Path=/api/v1/admin/movies/**
 
-        - id: backend-service-users
-          uri: ${services.backend.url:http://localhost:8081}
-          predicates:
-            - Path=/api/v1/user/**, /api/v1/users/**, /api/v1/user-movies/**
-
-        - id: backend-service-movies
-          uri: ${services.backend.url:http://localhost:8081}
+        - id: movie-service-catalog
+          uri: ${services.movie.url:http://localhost:8082}
           predicates:
             - Path=/api/v1/movies/**
 
-        - id: backend-service-ratings
-          uri: ${services.backend.url:http://localhost:8081}
-          predicates:
-            - Path=/api/v1/ratings/**
-
-        - id: backend-service-admin
-          uri: ${services.backend.url:http://localhost:8081}
-          predicates:
-            - Path=/api/v1/admin/**
-
-        - id: backend-service-recommendations
-          uri: ${services.backend.url:http://localhost:8081}
+        - id: movie-service-recommendations
+          uri: ${services.movie.url:http://localhost:8082}
           predicates:
             - Path=/api/v1/recommendation/**, /api/v1/collaborative/**
 
-        - id: backend-service-booking-proxy
-          uri: ${services.backend.url:http://localhost:8081}
+        # ─── 4. INTERACTION SERVICE (Port 8083: Ratings, Watchlist, Favorites) ──
+        - id: interaction-service-ratings
+          uri: ${services.interaction.url:http://localhost:8083}
+          predicates:
+            - Path=/api/v1/ratings/**
+
+        - id: interaction-service-user-lists
+          uri: ${services.interaction.url:http://localhost:8083}
+          predicates:
+            - Path=/api/v1/user/watchlist/**, /api/v1/user/favorites/**, /api/v1/user/watch-history/**, /api/v1/user-movies/**
+
+        # ─── 5. IDENTITY SERVICE (Port 8081: Auth, User Profile, Admin, Booking Proxy)
+        - id: identity-service-auth
+          uri: ${services.identity.url:${services.backend.url:http://localhost:8081}}
+          predicates:
+            - Path=/api/v1/auth/**
+
+        - id: identity-service-admin
+          uri: ${services.identity.url:${services.backend.url:http://localhost:8081}}
+          predicates:
+            - Path=/api/v1/admin/**
+
+        - id: identity-service-user-profile
+          uri: ${services.identity.url:${services.backend.url:http://localhost:8081}}
+          predicates:
+            - Path=/api/v1/user/**, /api/v1/users/**
+
+        - id: identity-service-booking-proxy
+          uri: ${services.identity.url:${services.backend.url:http://localhost:8081}}
           predicates:
             - Path=/api/v1/booking/**
 
 # ─── Downstream Microservices URLs ─────────────────────────────────────────────
 services:
+  identity:
+    url: ${IDENTITY_SERVICE_URL:${BACKEND_SERVICE_URL:http://localhost:8081}}
   backend:
     url: ${BACKEND_SERVICE_URL:http://localhost:8081}
+  movie:
+    url: ${MOVIE_SERVICE_URL:http://localhost:8082}
+  interaction:
+    url: ${INTERACTION_SERVICE_URL:http://localhost:8083}
   ticket:
     url: ${TICKET_SERVICE_URL:http://localhost:8002}
   ai-core:

@@ -1,6 +1,5 @@
 package com.moviestream.backend_service.dto;
 
-import com.moviestream.backend_service.entity.Movie;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -48,32 +47,6 @@ public class MovieDTO {
         this.genresText = genresText;
         this.status = status;
         this.createdAt = createdAt;
-    }
-
-    // Static Mapper Method
-    public static MovieDTO fromEntity(Movie entity) {
-        if (entity == null) {
-            return null;
-        }
-        return new MovieDTO(
-                entity.getId(),
-                entity.getTitle(),
-                entity.getOriginalTitle(),
-                entity.getOverview(),
-                entity.getReleaseDate(),
-                entity.getRuntime(),
-                entity.getVoteAverage(),
-                entity.getVoteCount(),
-                entity.getPopularity(),
-                entity.getPosterPath(),
-                entity.getBackdropPath(),
-                entity.getTrailerYoutubeKey(),
-                entity.getDirector(),
-                entity.getTopCast(),
-                entity.getGenresText(),
-                entity.getStatus(),
-                entity.getCreatedAt()
-        );
     }
 
     public Long getId() {
