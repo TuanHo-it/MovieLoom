@@ -51,6 +51,19 @@ public class MovieController {
         return ResponseEntity.ok(movieService.getMovieById(id));
     }
 
+    // POST /api/v1/movies/batch -> Lấy danh sách phim theo mảng ID (ngăn ngừa N+1 HTTP calls)
+    @PostMapping("/batch")
+    public ResponseEntity<List<MovieDTO>> getMoviesByIds(@RequestBody List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return ResponseEntity.ok(List.of());
+        }
+        List<MovieDTO> movies = movieRepository.findAllById(ids)
+                .stream()
+                .map(MovieDTO::fromEntity)
+                .toList();
+        return ResponseEntity.ok(movies);
+    }
+
     // GET /api/v1/movies/top10 -> Cho Top10Row và Spotlight
     @GetMapping("/top10")
     public ResponseEntity<List<MovieDTO>> getTop10() {
@@ -94,4 +107,3 @@ public class MovieController {
         ));
     }
 }
-

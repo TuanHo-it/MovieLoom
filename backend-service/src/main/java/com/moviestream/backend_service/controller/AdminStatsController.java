@@ -23,20 +23,20 @@ public class AdminStatsController {
     private final UserRepository userRepository;
     private final TicketServiceClient ticketServiceClient;
     private final RestTemplate restTemplate;
-
-    @Value("${movie.service.url:http://localhost:8082}")
-    private String movieServiceUrl;
-
-    @Value("${interaction.service.url:http://localhost:8083}")
-    private String interactionServiceUrl;
+    private final String movieServiceUrl;
+    private final String interactionServiceUrl;
 
     public AdminStatsController(
             UserRepository userRepository,
             TicketServiceClient ticketServiceClient,
-            RestTemplate restTemplate) {
+            RestTemplate restTemplate,
+            @Value("${movie.service.url:http://localhost:8082}") String movieServiceUrl,
+            @Value("${interaction.service.url:http://localhost:8083}") String interactionServiceUrl) {
         this.userRepository = userRepository;
         this.ticketServiceClient = ticketServiceClient;
         this.restTemplate = restTemplate;
+        this.movieServiceUrl = (movieServiceUrl != null && !movieServiceUrl.isBlank()) ? movieServiceUrl : "http://localhost:8082";
+        this.interactionServiceUrl = (interactionServiceUrl != null && !interactionServiceUrl.isBlank()) ? interactionServiceUrl : "http://localhost:8083";
     }
 
     // GET /api/v1/admin/stats

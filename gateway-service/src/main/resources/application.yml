@@ -36,42 +36,42 @@ spring:
         - id: ticket-service-direct
           uri: ${services.ticket.url:http://localhost:8002}
           predicates:
-            - Path=/api/v1/tickets/**
+            - Path=/api/v1/tickets, /api/v1/tickets/**
           filters:
             - RewritePath=/api/v1/tickets/?(?<segment>.*), /$\{segment}
 
         - id: ticket-service-cinemas
           uri: ${services.ticket.url:http://localhost:8002}
           predicates:
-            - Path=/cinemas/**
+            - Path=/cinemas, /cinemas/**
 
         - id: ticket-service-showtimes
           uri: ${services.ticket.url:http://localhost:8002}
           predicates:
-            - Path=/showtimes/**
+            - Path=/showtimes, /showtimes/**
 
         - id: ticket-service-bookings
           uri: ${services.ticket.url:http://localhost:8002}
           predicates:
-            - Path=/bookings/**
+            - Path=/bookings, /bookings/**
 
         - id: ticket-service-payments
           uri: ${services.ticket.url:http://localhost:8002}
           predicates:
-            - Path=/payments/**
+            - Path=/payments, /payments/**
 
         # ─── 2. AI SERVICE (FastAPI Core & CF RecSys) ───────────────────────────
         - id: ai-service-core
           uri: ${services.ai-core.url:http://localhost:8000}
           predicates:
-            - Path=/api/v1/ai/core/**
+            - Path=/api/v1/ai/core, /api/v1/ai/core/**
           filters:
             - RewritePath=/api/v1/ai/core/?(?<segment>.*), /api/v1/$\{segment}
 
         - id: ai-service-cf
           uri: ${services.ai-cf.url:http://localhost:8001}
           predicates:
-            - Path=/api/v1/ai/cf/**
+            - Path=/api/v1/ai/cf, /api/v1/ai/cf/**
           filters:
             - RewritePath=/api/v1/ai/cf/?(?<segment>.*), /api/v1/cf/$\{segment}
 
@@ -79,49 +79,49 @@ spring:
         - id: movie-service-admin-movies
           uri: ${services.movie.url:http://localhost:8082}
           predicates:
-            - Path=/api/v1/admin/movies/**
+            - Path=/api/v1/admin/movies, /api/v1/admin/movies/**
 
         - id: movie-service-catalog
           uri: ${services.movie.url:http://localhost:8082}
           predicates:
-            - Path=/api/v1/movies/**
+            - Path=/api/v1/movies, /api/v1/movies/**
 
         - id: movie-service-recommendations
           uri: ${services.movie.url:http://localhost:8082}
           predicates:
-            - Path=/api/v1/recommendation/**, /api/v1/collaborative/**
+            - Path=/api/v1/recommendation, /api/v1/recommendation/**, /api/v1/collaborative, /api/v1/collaborative/**
 
         # ─── 4. INTERACTION SERVICE (Port 8083: Ratings, Watchlist, Favorites) ──
         - id: interaction-service-ratings
           uri: ${services.interaction.url:http://localhost:8083}
           predicates:
-            - Path=/api/v1/ratings/**
+            - Path=/api/v1/ratings, /api/v1/ratings/**
 
         - id: interaction-service-user-lists
           uri: ${services.interaction.url:http://localhost:8083}
           predicates:
-            - Path=/api/v1/user/watchlist/**, /api/v1/user/favorites/**, /api/v1/user/watch-history/**, /api/v1/user-movies/**
+            - Path=/api/v1/user/watchlist, /api/v1/user/watchlist/**, /api/v1/user/favorites, /api/v1/user/favorites/**, /api/v1/user/watch-history, /api/v1/user/watch-history/**, /api/v1/user-movies, /api/v1/user-movies/**
 
         # ─── 5. IDENTITY SERVICE (Port 8081: Auth, User Profile, Admin, Booking Proxy)
         - id: identity-service-auth
           uri: ${services.identity.url:${services.backend.url:http://localhost:8081}}
           predicates:
-            - Path=/api/v1/auth/**
+            - Path=/api/v1/auth, /api/v1/auth/**
 
         - id: identity-service-admin
           uri: ${services.identity.url:${services.backend.url:http://localhost:8081}}
           predicates:
-            - Path=/api/v1/admin/**
+            - Path=/api/v1/admin, /api/v1/admin/**
 
         - id: identity-service-user-profile
           uri: ${services.identity.url:${services.backend.url:http://localhost:8081}}
           predicates:
-            - Path=/api/v1/user/**, /api/v1/users/**
+            - Path=/api/v1/user, /api/v1/user/**, /api/v1/users, /api/v1/users/**
 
         - id: identity-service-booking-proxy
           uri: ${services.identity.url:${services.backend.url:http://localhost:8081}}
           predicates:
-            - Path=/api/v1/booking/**
+            - Path=/api/v1/booking, /api/v1/booking/**
 
 # ─── Downstream Microservices URLs ─────────────────────────────────────────────
 services:

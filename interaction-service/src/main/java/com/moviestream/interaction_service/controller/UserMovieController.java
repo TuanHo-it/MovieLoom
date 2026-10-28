@@ -24,7 +24,7 @@ import com.moviestream.interaction_service.service.MovieServiceClient;
 import com.moviestream.interaction_service.service.UserMovieService;
 
 @RestController
-@RequestMapping("/api/v1/user")
+@RequestMapping({"/api/v1/user", "/api/v1/user-movies"})
 @CrossOrigin(origins = "*")
 public class UserMovieController {
 
@@ -45,17 +45,17 @@ public class UserMovieController {
     // ── Watchlist ─────────────────────────────────────────────────────
 
     @PostMapping("/watchlist/add")
-    public ResponseEntity<?> addToWatchlist(@RequestBody Map<String, Long> request, HttpServletRequest servletRequest, Authentication auth) {
+    public ResponseEntity<?> addToWatchlist(@RequestBody Map<String, Object> request, HttpServletRequest servletRequest, Authentication auth) {
         Long userId = resolveUserId(servletRequest);
-        Long movieId = request.get("movieId");
+        Long movieId = extractMovieId(request);
         userMovieService.addToWatchlist(userId, movieId);
         return ResponseEntity.ok(Map.of("message", "Đã thêm vào watchlist"));
     }
 
     @PostMapping("/watchlist/remove")
-    public ResponseEntity<?> removeFromWatchlist(@RequestBody Map<String, Long> request, HttpServletRequest servletRequest, Authentication auth) {
+    public ResponseEntity<?> removeFromWatchlist(@RequestBody Map<String, Object> request, HttpServletRequest servletRequest, Authentication auth) {
         Long userId = resolveUserId(servletRequest);
-        Long movieId = request.get("movieId");
+        Long movieId = extractMovieId(request);
         userMovieService.removeFromWatchlist(userId, movieId);
         return ResponseEntity.ok(Map.of("message", "Đã xóa khỏi watchlist"));
     }
@@ -64,10 +64,8 @@ public class UserMovieController {
     public ResponseEntity<List<MovieDTO>> getWatchlist(HttpServletRequest servletRequest, Authentication auth) {
         Long userId = resolveUserId(servletRequest);
         List<WatchList> watchlist = userMovieService.getUserWatchlist(userId);
-        List<MovieDTO> movies = watchlist.stream()
-                .map(w -> movieServiceClient.getMovieById(w.getMovieId()))
-                .filter(Objects::nonNull)
-                .toList();
+        List<Long> movieIds = watchlist.stream().map(WatchList::getMovieId).filter(Objects::nonNull).toList();
+        List<MovieDTO> movies = movieServiceClient.getMoviesByIds(movieIds);
         return ResponseEntity.ok(movies);
     }
 
@@ -81,17 +79,17 @@ public class UserMovieController {
     // ── Watch History ─────────────────────────────────────────────────
 
     @PostMapping("/watch-history/mark")
-    public ResponseEntity<?> markAsWatched(@RequestBody Map<String, Long> request, HttpServletRequest servletRequest, Authentication auth) {
+    public ResponseEntity<?> markAsWatched(@RequestBody Map<String, Object> request, HttpServletRequest servletRequest, Authentication auth) {
         Long userId = resolveUserId(servletRequest);
-        Long movieId = request.get("movieId");
+        Long movieId = extractMovieId(request);
         userMovieService.markAsWatched(userId, movieId);
         return ResponseEntity.ok(Map.of("message", "Đã đánh dấu là đã xem"));
     }
 
     @PostMapping("/watch-history/remove")
-    public ResponseEntity<?> removeFromWatchHistory(@RequestBody Map<String, Long> request, HttpServletRequest servletRequest, Authentication auth) {
+    public ResponseEntity<?> removeFromWatchHistory(@RequestBody Map<String, Object> request, HttpServletRequest servletRequest, Authentication auth) {
         Long userId = resolveUserId(servletRequest);
-        Long movieId = request.get("movieId");
+        Long movieId = extractMovieId(request);
         userMovieService.removeFromWatchHistory(userId, movieId);
         return ResponseEntity.ok(Map.of("message", "Đã xóa khỏi lịch sử"));
     }
@@ -100,10 +98,8 @@ public class UserMovieController {
     public ResponseEntity<List<MovieDTO>> getWatchHistory(HttpServletRequest servletRequest, Authentication auth) {
         Long userId = resolveUserId(servletRequest);
         List<WatchHistory> history = userMovieService.getUserWatchHistory(userId);
-        List<MovieDTO> movies = history.stream()
-                .map(h -> movieServiceClient.getMovieById(h.getMovieId()))
-                .filter(Objects::nonNull)
-                .toList();
+        List<Long> movieIds = history.stream().map(WatchHistory::getMovieId).filter(Objects::nonNull).toList();
+        List<MovieDTO> movies = movieServiceClient.getMoviesByIds(movieIds);
         return ResponseEntity.ok(movies);
     }
 
@@ -117,17 +113,17 @@ public class UserMovieController {
     // ── Favorites (Phim yêu thích) ───────────────────────────────────
 
     @PostMapping("/favorites/add")
-    public ResponseEntity<?> addToFavorites(@RequestBody Map<String, Long> request, HttpServletRequest servletRequest, Authentication auth) {
+    public ResponseEntity<?> addToFavorites(@RequestBody Map<String, Object> request, HttpServletRequest servletRequest, Authentication auth) {
         Long userId = resolveUserId(servletRequest);
-        Long movieId = request.get("movieId");
+        Long movieId = extractMovieId(request);
         userMovieService.addToFavorites(userId, movieId);
         return ResponseEntity.ok(Map.of("message", "Đã thêm vào danh sách yêu thích"));
     }
 
     @PostMapping("/favorites/remove")
-    public ResponseEntity<?> removeFromFavorites(@RequestBody Map<String, Long> request, HttpServletRequest servletRequest, Authentication auth) {
+    public ResponseEntity<?> removeFromFavorites(@RequestBody Map<String, Object> request, HttpServletRequest servletRequest, Authentication auth) {
         Long userId = resolveUserId(servletRequest);
-        Long movieId = request.get("movieId");
+        Long movieId = extractMovieId(request);
         userMovieService.removeFromFavorites(userId, movieId);
         return ResponseEntity.ok(Map.of("message", "Đã xóa khỏi danh sách yêu thích"));
     }
@@ -136,10 +132,8 @@ public class UserMovieController {
     public ResponseEntity<List<MovieDTO>> getFavorites(HttpServletRequest servletRequest, Authentication auth) {
         Long userId = resolveUserId(servletRequest);
         List<MovieFavorite> favorites = userMovieService.getUserFavorites(userId);
-        List<MovieDTO> movies = favorites.stream()
-                .map(f -> movieServiceClient.getMovieById(f.getMovieId()))
-                .filter(Objects::nonNull)
-                .toList();
+        List<Long> movieIds = favorites.stream().map(MovieFavorite::getMovieId).filter(Objects::nonNull).toList();
+        List<MovieDTO> movies = movieServiceClient.getMoviesByIds(movieIds);
         return ResponseEntity.ok(movies);
     }
 
@@ -150,13 +144,29 @@ public class UserMovieController {
         return ResponseEntity.ok(Map.of("inFavorites", inFavorites));
     }
 
-    // ── Helper ────────────────────────────────────────────────────────
+    // ── Helpers ───────────────────────────────────────────────────────
+
+    private Long extractMovieId(Map<String, ?> request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Request body không được để trống");
+        }
+        Object val = request.get("movieId");
+        if (val instanceof Number n) {
+            return n.longValue();
+        }
+        if (val instanceof String s) {
+            try {
+                return Long.parseLong(s.trim());
+            } catch (NumberFormatException ignored) {}
+        }
+        throw new IllegalArgumentException("Trường 'movieId' không hợp lệ hoặc bị thiếu");
+    }
 
     private Long resolveUserId(HttpServletRequest request) {
         String xUserId = request.getHeader("X-User-Id");
         if (xUserId != null && !xUserId.isBlank()) {
             try {
-                return Long.parseLong(xUserId);
+                return Long.parseLong(xUserId.trim());
             } catch (NumberFormatException ignored) {}
         }
         String authHeader = request.getHeader("Authorization");
@@ -169,4 +179,3 @@ public class UserMovieController {
         throw new IllegalArgumentException("Không tìm thấy thông tin người dùng trong token");
     }
 }
-
