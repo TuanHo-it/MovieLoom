@@ -7,6 +7,10 @@ const express = require('express');
 const router = express.Router();
 const { pool } = require('../db');
 const { mapBookingRow } = require('./bookings');
+const { requireAdmin } = require('../middleware/auth');
+
+// Bắt buộc quyền ADMIN cho toàn bộ router
+router.use(requireAdmin);
 
 /**
  * GET /admin/bookings
@@ -27,13 +31,12 @@ router.get('/bookings', async (req, res) => {
             const term = `%${search.trim()}%`;
             whereClauses.push(`(
                 id LIKE ? OR 
-                external_booking_id LIKE ? OR 
                 movie_title LIKE ? OR 
                 cinema_name LIKE ? OR 
                 user_id LIKE ? OR 
                 payment_transaction_no LIKE ?
             )`);
-            params.push(term, term, term, term, term, term);
+            params.push(term, term, term, term, term);
         }
 
         if (status && status !== 'ALL') {
@@ -61,14 +64,11 @@ router.get('/bookings', async (req, res) => {
         const total = countResult[0]?.total || 0;
         const totalPages = Math.ceil(total / limit);
 
-        // 2. Lấy dữ liệu trang hiện tại (JOIN movies để luôn có tên và poster chuẩn xác nhất)
+        // 2. Lấy dữ liệu trang hiện tại từ bảng bookings độc lập (không cross-service JOIN với movies)
         const dataQuery = `
             SELECT 
-                b.*,
-                COALESCE(m.title, b.movie_title) AS movie_title,
-                COALESCE(m.poster_path, b.movie_poster) AS movie_poster
+                b.*
             FROM bookings b
-            LEFT JOIN movies m ON b.movie_id = m.id
             ${whereSQL} 
             ORDER BY b.booked_at DESC 
             LIMIT ? OFFSET ?
@@ -86,22 +86,23 @@ router.get('/bookings', async (req, res) => {
             bookings,
         });
     } catch (err) {
-        console.error('[ADMIN GET BOOKINGS ERROR]', err);
-        return res.status(500).json({ error: 'Lỗi server khi truy vấn danh sách vé', message: err.message });
+        console.error('[ADMIN GET BOOKINGS ERROR]', err.message);
+        return res.status(500).json({ error: 'Lỗi server khi truy vấn danh sách vé' });
     }
 });
 
 /**
  * GET /admin/stats
  * Thống kê doanh thu, số vé, biểu đồ theo ngày, cụm rạp và top phim
+ * Doanh thu tính CHÍNH XÁC từ các đơn đã thanh toán thành công (payment_status = 'PAID' AND status = 'CONFIRMED')
  */
 router.get('/stats', async (req, res) => {
     try {
-        // 1. Tổng quan KPI
+        // 1. Tổng quan KPI — Doanh thu thực nhận strictly PAID + CONFIRMED
         const [kpiRows] = await pool.query(`
             SELECT 
                 COUNT(*) as totalBookings,
-                COALESCE(SUM(CASE WHEN (payment_status = 'PAID' OR status = 'CONFIRMED') AND status != 'CANCELLED' THEN total_amount ELSE 0 END), 0) as totalRevenue,
+                COALESCE(SUM(CASE WHEN payment_status = 'PAID' AND status = 'CONFIRMED' THEN total_amount ELSE 0 END), 0) as totalRevenue,
                 COUNT(CASE WHEN payment_status = 'PAID' THEN 1 END) as paidCount,
                 COUNT(CASE WHEN status = 'CONFIRMED' THEN 1 END) as confirmedCount,
                 COUNT(CASE WHEN status = 'PENDING_PAYMENT' OR payment_status = 'UNPAID' THEN 1 END) as pendingCount,
@@ -110,12 +111,12 @@ router.get('/stats', async (req, res) => {
         `);
         const kpi = kpiRows[0] || {};
 
-        // 2. Thống kê theo ngày (14 mốc ngày gần nhất có doanh thu)
+        // 2. Thống kê theo ngày (14 mốc ngày gần nhất có doanh thu thực nhận)
         const [dateRows] = await pool.query(`
             SELECT 
                 DATE(booked_at) as rawDate,
                 DATE_FORMAT(booked_at, '%d/%m') as dateLabel,
-                COALESCE(SUM(CASE WHEN status != 'CANCELLED' THEN total_amount ELSE 0 END), 0) as revenue,
+                COALESCE(SUM(CASE WHEN payment_status = 'PAID' AND status = 'CONFIRMED' THEN total_amount ELSE 0 END), 0) as revenue,
                 COUNT(*) as bookings,
                 COUNT(CASE WHEN status = 'CONFIRMED' THEN 1 END) as confirmedBookings
             FROM bookings
@@ -123,7 +124,6 @@ router.get('/stats', async (req, res) => {
             ORDER BY rawDate DESC
             LIMIT 14
         `);
-        // Đảo lại thứ tự thời gian tăng dần để vẽ biểu đồ từ trái sang phải
         const revenueByDate = dateRows.reverse().map(r => ({
             date: r.dateLabel,
             fullDate: r.rawDate,
@@ -132,11 +132,11 @@ router.get('/stats', async (req, res) => {
             confirmed: Number(r.confirmedBookings),
         }));
 
-        // 3. Thống kê theo cụm rạp
+        // 3. Thống kê theo cụm rạp (chỉ tính doanh thu thực nhận)
         const [cinemaRows] = await pool.query(`
             SELECT 
                 cinema_name as cinemaName,
-                COALESCE(SUM(CASE WHEN status != 'CANCELLED' THEN total_amount ELSE 0 END), 0) as revenue,
+                COALESCE(SUM(CASE WHEN payment_status = 'PAID' AND status = 'CONFIRMED' THEN total_amount ELSE 0 END), 0) as revenue,
                 COUNT(*) as bookings,
                 COUNT(CASE WHEN status = 'CONFIRMED' THEN 1 END) as confirmedBookings
             FROM bookings
@@ -150,17 +150,16 @@ router.get('/stats', async (req, res) => {
             bookings: Number(r.bookings),
         }));
 
-        // 4. Top phim có doanh thu cao nhất (luôn lấy title và poster thật từ bảng movies)
+        // 4. Top phim có doanh thu cao nhất (dùng dữ liệu b.movie_title và b.movie_poster lưu sẵn, không cross-service JOIN)
         const [movieRows] = await pool.query(`
             SELECT 
                 b.movie_id as movieId,
-                COALESCE(m.title, b.movie_title) as movieTitle,
-                COALESCE(m.poster_path, b.movie_poster) as moviePoster,
-                COALESCE(SUM(CASE WHEN b.status != 'CANCELLED' THEN b.total_amount ELSE 0 END), 0) as revenue,
+                b.movie_title as movieTitle,
+                b.movie_poster as moviePoster,
+                COALESCE(SUM(CASE WHEN b.payment_status = 'PAID' AND b.status = 'CONFIRMED' THEN b.total_amount ELSE 0 END), 0) as revenue,
                 COUNT(*) as bookings
             FROM bookings b
-            LEFT JOIN movies m ON b.movie_id = m.id
-            GROUP BY b.movie_id, COALESCE(m.title, b.movie_title), COALESCE(m.poster_path, b.movie_poster)
+            GROUP BY b.movie_id, b.movie_title, b.movie_poster
             ORDER BY revenue DESC
             LIMIT 6
         `);
@@ -200,14 +199,114 @@ router.get('/stats', async (req, res) => {
             })),
         });
     } catch (err) {
-        console.error('[ADMIN STATS ERROR]', err);
-        return res.status(500).json({ error: 'Lỗi server khi thống kê doanh thu', message: err.message });
+        console.error('[ADMIN STATS ERROR]', err.message);
+        return res.status(500).json({ error: 'Lỗi server khi thống kê doanh thu' });
     }
 });
 
 /**
+ * Kiểm tra tính hợp lệ của việc chuyển đổi trạng thái đơn vé (Booking State Machine)
+ * Đảm bảo tính nhất quán tuyệt đối giữa status và paymentStatus trong mô hình mô phỏng
+ */
+function validateBookingTransition(current, status, paymentStatus) {
+    const targetStatus = status || current.status;
+    const targetPaymentStatus = paymentStatus || current.payment_status;
+
+    // Không cho phép kích hoạt lại đơn vé đã CANCELLED
+    if (current.status === 'CANCELLED') {
+        if (targetStatus !== 'CANCELLED' || targetPaymentStatus !== 'FAILED') {
+            return {
+                valid: false,
+                status: 400,
+                error: 'Đơn vé đã bị hủy trước đó. Không thể kích hoạt lại trạng thái CONFIRMED hoặc PAID.',
+            };
+        }
+    }
+
+    // Chặn mọi thay đổi hạ cấp hoặc hủy đối với đơn vé đã thanh toán thành công (PAID)
+    if (current.payment_status === 'PAID') {
+        if (targetStatus === 'PENDING_PAYMENT') {
+            return {
+                valid: false,
+                status: 400,
+                error: 'Đơn vé đã thanh toán thành công (PAID), không thể chuyển về trạng thái chờ thanh toán (PENDING_PAYMENT).',
+            };
+        }
+        if (targetStatus === 'CANCELLED') {
+            return {
+                valid: false,
+                status: 400,
+                error: 'Hệ thống mô phỏng chưa có nghiệp vụ hoàn tiền (Refund), không thể hủy đơn vé đã thanh toán thành công (PAID) qua API cập nhật trạng thái thông thường.',
+            };
+        }
+        if (targetPaymentStatus === 'UNPAID' || targetPaymentStatus === 'FAILED') {
+            return {
+                valid: false,
+                status: 400,
+                error: `Đơn vé đã thanh toán thành công (PAID), không thể chuyển ngược trạng thái thanh toán sang ${targetPaymentStatus}.`,
+            };
+        }
+    }
+
+    // Chặn Admin tự ý đánh dấu thanh toán VNPay thành công (bắt buộc qua IPN/Return có chữ ký số)
+    if (targetPaymentStatus === 'PAID' && current.payment_status !== 'PAID') {
+        if (current.payment_method === 'VNPAY') {
+            return {
+                valid: false,
+                status: 400,
+                error: 'Không thể xác nhận thanh toán thủ công cho đơn vé VNPay. Thanh toán VNPay bắt buộc phải được xác thực qua luồng đối soát IPN/Return có chữ ký số.',
+            };
+        }
+    }
+
+    // Kiểm tra tính hợp lệ của cặp trạng thái đích (Target Pair Consistency)
+    // Các cặp trạng thái chuẩn trong mô hình mô phỏng:
+    // - PENDING_PAYMENT / UNPAID (Đang chờ thanh toán)
+    // - CONFIRMED / PAID (Đã thanh toán và xác nhận)
+    // - CANCELLED / FAILED (Đã hủy hoặc thanh toán thất bại)
+    const VALID_PAIRS = [
+        ['PENDING_PAYMENT', 'UNPAID'],
+        ['CONFIRMED', 'PAID'],
+        ['CANCELLED', 'FAILED'],
+    ];
+
+    const isPairValid = VALID_PAIRS.some(
+        ([s, ps]) => s === targetStatus && ps === targetPaymentStatus
+    );
+
+    if (!isPairValid) {
+        if (targetStatus === 'CONFIRMED' && targetPaymentStatus === 'UNPAID') {
+            return {
+                valid: false,
+                status: 400,
+                error: 'Không thể xác nhận đơn vé (CONFIRMED) khi trạng thái thanh toán vẫn là UNPAID.',
+            };
+        }
+        if (targetStatus === 'PENDING_PAYMENT' && targetPaymentStatus === 'FAILED') {
+            return {
+                valid: false,
+                status: 400,
+                error: 'Không thể đặt trạng thái thanh toán FAILED khi đơn vé vẫn ở trạng thái PENDING_PAYMENT. Vui lòng chuyển đồng thời trạng thái vé sang CANCELLED.',
+            };
+        }
+        return {
+            valid: false,
+            status: 400,
+            error: `Tổ hợp trạng thái đích không hợp lệ: status=${targetStatus}, paymentStatus=${targetPaymentStatus}.`,
+        };
+    }
+
+    return {
+        valid: true,
+        targetStatus,
+        targetPaymentStatus,
+    };
+}
+
+/**
  * PUT /admin/bookings/:id/status
- * Cập nhật trạng thái đơn vé (ví dụ: Hủy vé, Xác nhận thanh toán)
+ * Cập nhật trạng thái đơn vé có kiểm soát máy trạng thái nghiêm ngặt (Critical Fix B & Phase 2A.3 Consistency)
+ * Chặn hoàn toàn việc tự ý đánh dấu thanh toán thành công cho đơn vé VNPay
  */
 router.put('/bookings/:id/status', async (req, res) => {
     const { id } = req.params;
@@ -217,21 +316,44 @@ router.put('/bookings/:id/status', async (req, res) => {
         return res.status(400).json({ error: 'Cần cung cấp status hoặc paymentStatus cần cập nhật' });
     }
 
+    const ALLOWED_STATUSES = ['PENDING_PAYMENT', 'CONFIRMED', 'CANCELLED'];
+    const ALLOWED_PAYMENT_STATUSES = ['UNPAID', 'PAID', 'FAILED'];
+
+    if (status && !ALLOWED_STATUSES.includes(status)) {
+        return res.status(400).json({ error: `Giá trị status không hợp lệ: ${status}` });
+    }
+    if (paymentStatus && !ALLOWED_PAYMENT_STATUSES.includes(paymentStatus)) {
+        return res.status(400).json({ error: `Giá trị paymentStatus không hợp lệ: ${paymentStatus}` });
+    }
+
     const conn = await pool.getConnection();
+    let inTransaction = false;
+
     try {
         await conn.beginTransaction();
+        inTransaction = true;
 
         const [rows] = await conn.query('SELECT * FROM bookings WHERE id = ? FOR UPDATE', [id]);
         if (rows.length === 0) {
             await conn.rollback();
+            inTransaction = false;
             return res.status(404).json({ error: 'Không tìm thấy đơn vé với ID: ' + id });
         }
 
         const currentBooking = rows[0];
-        const newStatus = status || currentBooking.status;
-        const newPaymentStatus = paymentStatus || currentBooking.payment_status;
-        const cancelledAt = newStatus === 'CANCELLED' ? (currentBooking.cancelled_at || new Date()) : null;
-        const paymentTime = (newPaymentStatus === 'PAID' && !currentBooking.payment_time) ? new Date() : currentBooking.payment_time;
+
+        // Xác thực State Machine Transition
+        const validation = validateBookingTransition(currentBooking, status, paymentStatus);
+        if (!validation.valid) {
+            await conn.rollback();
+            inTransaction = false;
+            return res.status(validation.status || 400).json({ error: validation.error });
+        }
+
+        const { targetStatus, targetPaymentStatus } = validation;
+
+        const cancelledAt = targetStatus === 'CANCELLED' ? (currentBooking.cancelled_at || new Date()) : null;
+        const paymentTime = (targetPaymentStatus === 'PAID' && !currentBooking.payment_time) ? new Date() : currentBooking.payment_time;
 
         await conn.query(`
             UPDATE bookings 
@@ -240,30 +362,34 @@ router.put('/bookings/:id/status', async (req, res) => {
                 cancelled_at = ?,
                 payment_time = ?
             WHERE id = ?
-        `, [newStatus, newPaymentStatus, cancelledAt, paymentTime, id]);
+        `, [targetStatus, targetPaymentStatus, cancelledAt, paymentTime, id]);
 
         // Cập nhật trạng thái ghế trong bảng booking_seats
-        if (newStatus === 'CANCELLED') {
+        if (targetStatus === 'CANCELLED') {
             await conn.query(`UPDATE booking_seats SET status = 'CANCELLED' WHERE booking_id = ?`, [id]);
-        } else if (newStatus === 'CONFIRMED') {
+        } else if (targetStatus === 'CONFIRMED') {
             await conn.query(`UPDATE booking_seats SET status = 'CONFIRMED' WHERE booking_id = ?`, [id]);
         }
 
         await conn.commit();
+        inTransaction = false;
 
         const [updatedRows] = await pool.query('SELECT * FROM bookings WHERE id = ?', [id]);
         return res.json({
             success: true,
             booking: mapBookingRow(updatedRows[0]),
-            message: `Cập nhật đơn vé ${id} thành công!`,
+            message: `Cập nhật trạng thái đơn vé ${id} thành công!`,
         });
     } catch (err) {
-        await conn.rollback();
-        console.error('[ADMIN UPDATE BOOKING STATUS ERROR]', err);
-        return res.status(500).json({ error: 'Lỗi server khi cập nhật trạng thái vé: ' + err.message });
+        if (inTransaction) {
+            try { await conn.rollback(); } catch (ignored) {}
+        }
+        console.error('[ADMIN UPDATE BOOKING STATUS ERROR]', err.message);
+        return res.status(500).json({ error: 'Lỗi server khi cập nhật trạng thái vé' });
     } finally {
         conn.release();
     }
 });
 
+router.validateBookingTransition = validateBookingTransition;
 module.exports = router;

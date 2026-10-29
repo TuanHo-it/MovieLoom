@@ -1,0 +1,371 @@
+package com.moviestream.backend_service;
+
+import com.moviestream.backend_service.controller.AdminStatsController;
+import com.moviestream.backend_service.controller.AuthController;
+import com.moviestream.backend_service.controller.UserController;
+import com.moviestream.backend_service.dto.AdminStatsDTO;
+import com.moviestream.backend_service.dto.AuthResponseDTO;
+import com.moviestream.backend_service.dto.LoginRequestDTO;
+import com.moviestream.backend_service.dto.RegisterRequestDTO;
+import com.moviestream.backend_service.entity.User;
+import com.moviestream.backend_service.repository.UserRepository;
+import com.moviestream.backend_service.service.AuthService;
+import com.moviestream.backend_service.service.JwtService;
+import com.moviestream.backend_service.service.TicketServiceClient;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Example;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.repository.query.FluentQuery;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestTemplate;
+
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class IdentityServiceTests {
+
+    private InMemoryUserRepository userRepository;
+    private PlainPasswordEncoder passwordEncoder;
+    private JwtService jwtService;
+    private AuthService authService;
+    private AuthController authController;
+    private UserController userController;
+
+    private static final String TEST_SECRET = "01234567890123456789012345678901"; // 32 bytes
+
+    @BeforeEach
+    void setUp() {
+        userRepository = new InMemoryUserRepository();
+        passwordEncoder = new PlainPasswordEncoder();
+        jwtService = new JwtService(TEST_SECRET, 86400000L);
+        authService = new AuthService(userRepository, passwordEncoder, jwtService, "admin@moviestream.com");
+        authController = new AuthController(authService);
+        userController = new UserController(userRepository);
+    }
+
+    @Test
+    @DisplayName("Đăng ký người dùng mới thành công và tạo JWT hợp lệ")
+    void testRegisterSuccess() {
+        RegisterRequestDTO request = new RegisterRequestDTO();
+        request.setEmail("newuser@example.com");
+        request.setPassword("password123");
+        request.setFullName("New User");
+
+        ResponseEntity<?> response = authController.register(request);
+        assertEquals(HttpStatus.CREATED, response.getStatusCode());
+        assertNotNull(response.getBody());
+
+        AuthResponseDTO authDTO = (AuthResponseDTO) response.getBody();
+        assertEquals("newuser@example.com", authDTO.getEmail());
+        assertEquals("USER", authDTO.getRole());
+        assertTrue(jwtService.isValid(authDTO.getToken()));
+        assertEquals("newuser@example.com", jwtService.extractEmail(authDTO.getToken()));
+        assertEquals(1, userRepository.count());
+    }
+
+    @Test
+    @DisplayName("Đăng ký thất bại khi email đã tồn tại")
+    void testRegisterDuplicateEmail() {
+        User existing = new User();
+        existing.setEmail("existing@example.com");
+        existing.setPassword("pass");
+        existing.setFullName("Existing");
+        userRepository.save(existing);
+
+        RegisterRequestDTO request = new RegisterRequestDTO();
+        request.setEmail("existing@example.com");
+        request.setPassword("password123");
+        request.setFullName("Existing User");
+
+        assertThrows(IllegalStateException.class, () -> authService.register(request));
+    }
+
+    @Test
+    @DisplayName("Đăng nhập thành công trả về token và thông tin user")
+    void testLoginSuccess() {
+        User user = new User();
+        user.setEmail("user@example.com");
+        user.setPassword(passwordEncoder.encode("secretPass"));
+        user.setFullName("Valid User");
+        user.setRole("USER");
+        userRepository.save(user);
+
+        LoginRequestDTO request = new LoginRequestDTO();
+        request.setEmail("user@example.com");
+        request.setPassword("secretPass");
+
+        ResponseEntity<?> response = authController.login(request);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+
+        AuthResponseDTO authDTO = (AuthResponseDTO) response.getBody();
+        assertNotNull(authDTO);
+        assertEquals("user@example.com", authDTO.getEmail());
+        assertTrue(jwtService.isValid(authDTO.getToken()));
+    }
+
+    @Test
+    @DisplayName("Đăng nhập thất bại khi sai mật khẩu")
+    void testLoginWrongPassword() {
+        User user = new User();
+        user.setEmail("user@example.com");
+        user.setPassword(passwordEncoder.encode("correctPass"));
+        userRepository.save(user);
+
+        LoginRequestDTO request = new LoginRequestDTO();
+        request.setEmail("user@example.com");
+        request.setPassword("wrongPass");
+
+        assertThrows(IllegalArgumentException.class, () -> authService.login(request));
+    }
+
+    @Test
+    @DisplayName("Truy vấn profile người dùng hiện tại (GET /api/v1/user/me)")
+    void testGetCurrentUserProfile() {
+        User user = new User();
+        user.setEmail("alice@example.com");
+        user.setFullName("Alice");
+        user.setRole("USER");
+        User saved = userRepository.save(user);
+
+        Authentication auth = new UsernamePasswordAuthenticationToken("alice@example.com", null);
+
+        var response = userController.getCurrentUser(auth);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertEquals(saved.getId(), response.getBody().userId());
+        assertEquals("Alice", response.getBody().fullName());
+        assertEquals("USER", response.getBody().role());
+    }
+
+    // ─── Admin Statistics API Composition Tests ──────────────────────────────
+
+    @Test
+    @DisplayName("Admin Stats Composition: Tất cả downstreams phản hồi bình thường")
+    void testAdminStatsAllDownstreamsHealthy() {
+        for (int i = 0; i < 50; i++) {
+            User u = new User();
+            u.setEmail("u" + i + "@example.com");
+            u.setPassword("pass");
+            userRepository.save(u);
+        }
+
+        StubRestTemplate restTemplate = new StubRestTemplate();
+        restTemplate.movieStats = Map.of(
+                "totalMovies", 120,
+                "recentMovies", List.of(
+                        Map.of("id", 1, "title", "Movie A", "posterPath", "/a.jpg", "voteAverage", 8.5, "releaseDate", "2026-01-01")
+                )
+        );
+        restTemplate.ratingStats = Map.of("totalRatings", 350);
+
+        StubTicketServiceClient ticketClient = new StubTicketServiceClient();
+        ticketClient.stats = Map.of("totalBookings", 80, "totalRevenue", 12000000L);
+
+        AdminStatsController statsController = new AdminStatsController(
+                userRepository, ticketClient, restTemplate, "http://localhost:8082", "http://localhost:8083");
+        ResponseEntity<AdminStatsDTO> response = statsController.getStats();
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        AdminStatsDTO dto = response.getBody();
+        assertNotNull(dto);
+        assertEquals(50L, dto.totalUsers());
+        assertEquals(120L, dto.totalMovies());
+        assertEquals(350L, dto.totalRatings());
+        assertEquals(80L, dto.totalBookings());
+        assertEquals(12000000L, dto.totalRevenue());
+        assertEquals(1, dto.recentMovies().size());
+        assertEquals("Movie A", dto.recentMovies().get(0).getTitle());
+    }
+
+    @Test
+    @DisplayName("Admin Stats Composition: Movie Service ngừng hoạt động -> Graceful fallback")
+    void testAdminStatsMovieServiceDown() {
+        for (int i = 0; i < 15; i++) {
+            User u = new User();
+            u.setEmail("user" + i + "@example.com");
+            u.setPassword("pass");
+            userRepository.save(u);
+        }
+
+        StubRestTemplate restTemplate = new StubRestTemplate();
+        restTemplate.movieThrows = true; // Mô phỏng Movie service down
+        restTemplate.ratingStats = Map.of("totalRatings", 200);
+
+        StubTicketServiceClient ticketClient = new StubTicketServiceClient();
+        ticketClient.stats = Map.of("totalBookings", 15, "totalRevenue", 1500000L);
+
+        AdminStatsController statsController = new AdminStatsController(
+                userRepository, ticketClient, restTemplate, "http://localhost:8082", "http://localhost:8083");
+        ResponseEntity<AdminStatsDTO> response = statsController.getStats();
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        AdminStatsDTO dto = response.getBody();
+        assertNotNull(dto);
+        assertEquals(15L, dto.totalUsers());
+        assertEquals(0L, dto.totalMovies()); // Fallback an toàn
+        assertTrue(dto.recentMovies().isEmpty()); // Fallback an toàn
+        assertEquals(200L, dto.totalRatings());
+        assertEquals(15L, dto.totalBookings());
+    }
+
+    @Test
+    @DisplayName("Admin Stats Composition: Interaction Service & Ticket Service đều ngừng hoạt động")
+    void testAdminStatsMultipleDownstreamsDown() {
+        User u = new User();
+        u.setEmail("single@example.com");
+        u.setPassword("pass");
+        userRepository.save(u);
+
+        StubRestTemplate restTemplate = new StubRestTemplate();
+        restTemplate.movieThrows = true;
+        restTemplate.ratingThrows = true;
+
+        StubTicketServiceClient ticketClient = new StubTicketServiceClient();
+        ticketClient.throwsException = true;
+
+        AdminStatsController statsController = new AdminStatsController(
+                userRepository, ticketClient, restTemplate, "http://localhost:8082", "http://localhost:8083");
+        ResponseEntity<AdminStatsDTO> response = statsController.getStats();
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        AdminStatsDTO dto = response.getBody();
+        assertNotNull(dto);
+        assertEquals(1L, dto.totalUsers());
+        assertEquals(0L, dto.totalMovies());
+        assertEquals(0L, dto.totalRatings());
+        assertEquals(0L, dto.totalBookings());
+        assertEquals(0L, dto.totalRevenue());
+    }
+
+    // ─── Test Helper Classes (Fast, In-Memory, No ByteBuddy/Attach API) ──────
+
+    private static class PlainPasswordEncoder implements PasswordEncoder {
+        @Override
+        public String encode(CharSequence rawPassword) {
+            return "ENC_" + rawPassword;
+        }
+
+        @Override
+        public boolean matches(CharSequence rawPassword, String encodedPassword) {
+            return ("ENC_" + rawPassword).equals(encodedPassword);
+        }
+    }
+
+    private static class StubRestTemplate extends RestTemplate {
+        Map<String, Object> movieStats;
+        Map<String, Object> ratingStats;
+        boolean movieThrows = false;
+        boolean ratingThrows = false;
+
+        @Override
+        public <T> T getForObject(String url, Class<T> responseType, Object... uriVariables) throws RestClientException {
+            if (url.contains("/api/v1/movies/stats/summary")) {
+                if (movieThrows) throw new RestClientException("Movie service unavailable");
+                return responseType.cast(movieStats);
+            }
+            if (url.contains("/api/v1/ratings/stats/count")) {
+                if (ratingThrows) throw new RestClientException("Interaction service unavailable");
+                return responseType.cast(ratingStats);
+            }
+            return null;
+        }
+    }
+
+    private static class StubTicketServiceClient extends TicketServiceClient {
+        Map<String, Object> stats;
+        boolean throwsException = false;
+
+        public StubTicketServiceClient() {
+            super(null, "http://localhost:8002");
+        }
+
+        @Override
+        public Map<String, Object> getAdminBookingStats() {
+            if (throwsException) throw new RuntimeException("Ticket service error");
+            return stats;
+        }
+    }
+
+    private static class InMemoryUserRepository implements UserRepository {
+        private final Map<Long, User> store = new ConcurrentHashMap<>();
+        private final AtomicLong idGen = new AtomicLong(1);
+
+        @Override
+        public Optional<User> findByEmailIgnoreCase(String email) {
+            return store.values().stream()
+                    .filter(u -> u.getEmail() != null && u.getEmail().equalsIgnoreCase(email))
+                    .findFirst();
+        }
+
+        @Override
+        public boolean existsByEmailIgnoreCase(String email) {
+            return findByEmailIgnoreCase(email).isPresent();
+        }
+
+        @Override
+        public <S extends User> S save(S entity) {
+            if (entity.getId() == null) {
+                entity.setId(idGen.getAndIncrement());
+            }
+            store.put(entity.getId(), entity);
+            return entity;
+        }
+
+        @Override
+        public long count() {
+            return store.size();
+        }
+
+        @Override
+        public Optional<User> findById(Long aLong) {
+            return Optional.ofNullable(store.get(aLong));
+        }
+
+        @Override
+        public boolean existsById(Long aLong) {
+            return store.containsKey(aLong);
+        }
+
+        @Override public <S extends User> List<S> saveAll(Iterable<S> entities) { throw new UnsupportedOperationException(); }
+        @Override public List<User> findAll() { return new ArrayList<>(store.values()); }
+        @Override public List<User> findAllById(Iterable<Long> longs) { throw new UnsupportedOperationException(); }
+        @Override public void deleteById(Long aLong) { store.remove(aLong); }
+        @Override public void delete(User entity) { store.remove(entity.getId()); }
+        @Override public void deleteAllById(Iterable<? extends Long> longs) { throw new UnsupportedOperationException(); }
+        @Override public void deleteAll(Iterable<? extends User> entities) { throw new UnsupportedOperationException(); }
+        @Override public void deleteAll() { store.clear(); }
+        @Override public void flush() {}
+        @Override public <S extends User> S saveAndFlush(S entity) { return save(entity); }
+        @Override public <S extends User> List<S> saveAllAndFlush(Iterable<S> entities) { throw new UnsupportedOperationException(); }
+        @Override public void deleteAllInBatch(Iterable<User> entities) {}
+        @Override public void deleteAllByIdInBatch(Iterable<Long> longs) {}
+        @Override public void deleteAllInBatch() {}
+        @Override public User getOne(Long aLong) { return store.get(aLong); }
+        @Override public User getById(Long aLong) { return store.get(aLong); }
+        @Override public User getReferenceById(Long aLong) { return store.get(aLong); }
+        @Override public <S extends User> Optional<S> findOne(Example<S> example) { return Optional.empty(); }
+        @Override public <S extends User> List<S> findAll(Example<S> example) { return List.of(); }
+        @Override public <S extends User> List<S> findAll(Example<S> example, Sort sort) { return List.of(); }
+        @Override public <S extends User> Page<S> findAll(Example<S> example, Pageable pageable) { return Page.empty(); }
+        @Override public <S extends User> long count(Example<S> example) { return 0; }
+        @Override public <S extends User> boolean exists(Example<S> example) { return false; }
+        @Override public <S extends User, R> R findBy(Example<S> example, Function<FluentQuery.FetchableFluentQuery<S>, R> queryFunction) { return null; }
+        @Override public List<User> findAll(Sort sort) { return new ArrayList<>(store.values()); }
+        @Override public Page<User> findAll(Pageable pageable) { return Page.empty(); }
+        @Override public Page<User> findByFullNameContainingIgnoreCaseOrEmailContainingIgnoreCase(String fullName, String email, Pageable pageable) { return Page.empty(); }
+    }
+}

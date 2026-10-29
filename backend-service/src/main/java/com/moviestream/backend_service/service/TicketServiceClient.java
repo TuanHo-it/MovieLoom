@@ -1,25 +1,59 @@
 package com.moviestream.backend_service.service;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.Map;
-
 
 @Service
 public class TicketServiceClient {
 
     private final RestTemplate restTemplate;
     private final String ticketServiceUrl;
+    private final String internalSecret;
 
     public TicketServiceClient(RestTemplate restTemplate,
-                               @Value("${ticket.service.url:http://localhost:8002}") String ticketServiceUrl) {
+                               @Value("${ticket.service.url:http://localhost:8002}") String ticketServiceUrl,
+                               @Value("${internal.secret:movieloom_internal_secret_2026_production_key}") String internalSecret) {
         this.restTemplate = restTemplate;
         this.ticketServiceUrl = ticketServiceUrl;
+        this.internalSecret = internalSecret;
+    }
+
+    public TicketServiceClient(RestTemplate restTemplate, String ticketServiceUrl) {
+        this(restTemplate, ticketServiceUrl, "movieloom_internal_secret_2026_production_key");
+    }
+
+    private HttpHeaders buildAuthHeaders() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-Internal-Secret", internalSecret);
+        try {
+            RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+            if (attrs instanceof ServletRequestAttributes sra) {
+                HttpServletRequest req = sra.getRequest();
+                String auth = req.getHeader("Authorization");
+                if (auth != null && !auth.isBlank()) {
+                    headers.set("Authorization", auth);
+                }
+                String uid = req.getHeader("X-User-Id");
+                if (uid != null && !uid.isBlank()) headers.set("X-User-Id", uid);
+                String uemail = req.getHeader("X-User-Email");
+                if (uemail != null && !uemail.isBlank()) headers.set("X-User-Email", uemail);
+                String urole = req.getHeader("X-User-Role");
+                if (urole != null && !urole.isBlank()) headers.set("X-User-Role", urole);
+                String ufname = req.getHeader("X-User-FullName");
+                if (ufname != null && !ufname.isBlank()) headers.set("X-User-FullName", ufname);
+            }
+        } catch (Exception ignored) {}
+        return headers;
     }
 
     // ─── Cinemas ──────────────────────────────────────────────────────────────
@@ -97,7 +131,7 @@ public class TicketServiceClient {
      * Đặt vé — gửi request tới ticket service
      */
     public Map<String, Object> createBooking(Map<String, Object> bookingPayload) {
-        HttpHeaders headers = new HttpHeaders();
+        HttpHeaders headers = buildAuthHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(bookingPayload, headers);
 
@@ -115,10 +149,13 @@ public class TicketServiceClient {
      */
     public Map<String, Object> getBookingsByUser(String userId) {
         String url = ticketServiceUrl + "/bookings?userId=" + userId;
+        HttpHeaders headers = buildAuthHeaders();
+        HttpEntity<Void> entity = new HttpEntity<>(headers);
+
         ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                 url,
                 HttpMethod.GET,
-                null,
+                entity,
                 new ParameterizedTypeReference<Map<String, Object>>() {}
         );
         return response.getBody();
@@ -129,10 +166,13 @@ public class TicketServiceClient {
      */
     public Map<String, Object> cancelBooking(String bookingId, String userId) {
         String url = ticketServiceUrl + "/bookings/" + bookingId + "?userId=" + userId;
+        HttpHeaders headers = buildAuthHeaders();
+        HttpEntity<Void> entity = new HttpEntity<>(headers);
+
         ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                 url,
                 HttpMethod.DELETE,
-                null,
+                entity,
                 new ParameterizedTypeReference<Map<String, Object>>() {}
         );
         return response.getBody();
@@ -144,7 +184,7 @@ public class TicketServiceClient {
      * Tạo URL thanh toán VNPay Sandbox
      */
     public Map<String, Object> createPaymentUrl(Map<String, Object> payload) {
-        HttpHeaders headers = new HttpHeaders();
+        HttpHeaders headers = buildAuthHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(payload, headers);
 
@@ -192,10 +232,13 @@ public class TicketServiceClient {
             });
         }
 
+        HttpHeaders headers = buildAuthHeaders();
+        HttpEntity<Void> entity = new HttpEntity<>(headers);
+
         ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                 builder.toUriString(),
                 HttpMethod.GET,
-                null,
+                entity,
                 new ParameterizedTypeReference<Map<String, Object>>() {}
         );
         return response.getBody();
@@ -206,10 +249,13 @@ public class TicketServiceClient {
      */
     public Map<String, Object> getAdminBookingStats() {
         String url = ticketServiceUrl + "/admin/stats";
+        HttpHeaders headers = buildAuthHeaders();
+        HttpEntity<Void> entity = new HttpEntity<>(headers);
+
         ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                 url,
                 HttpMethod.GET,
-                null,
+                entity,
                 new ParameterizedTypeReference<Map<String, Object>>() {}
         );
         return response.getBody();
@@ -220,7 +266,7 @@ public class TicketServiceClient {
      */
     public Map<String, Object> updateAdminBookingStatus(String bookingId, Map<String, Object> payload) {
         String url = ticketServiceUrl + "/admin/bookings/" + bookingId + "/status";
-        HttpHeaders headers = new HttpHeaders();
+        HttpHeaders headers = buildAuthHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(payload, headers);
 
