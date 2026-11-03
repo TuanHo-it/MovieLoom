@@ -1,0 +1,256 @@
+services:
+  # ─── 1. DATABASE: MySQL 8.0 ────────────────────────────────────────────────
+  mysql:
+    image: mysql:8.0
+    container_name: movieloom-mysql
+    restart: unless-stopped
+    ports:
+      - "${DB_PORT_HOST:-3307}:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASS:-123456}
+      MYSQL_DATABASE: ${DB_NAME:-movieloom_db}
+      TZ: Asia/Ho_Chi_Minh
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --default-authentication-plugin=mysql_native_password
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - movieloom-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_PASS:-123456}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ─── 2. AI CORE ENGINE (FastAPI - Port 8000: FAISS, Gemini, Hybrid) ────────
+  ai-core-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: movieloom-ai-core
+    restart: unless-stopped
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "8000:8000"
+    environment:
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - EMBEDDINGS_DIR=/app/embeddings
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - ./movie-data-prep/embeddings:/app/embeddings
+    networks:
+      - movieloom-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # ─── 3. AI CF ENGINE (FastAPI - Port 8001: Collaborative Filtering) ────────
+  ai-cf-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: movieloom-ai-cf
+    restart: unless-stopped
+    command: ["uvicorn", "collaborative_service:app", "--host", "0.0.0.0", "--port", "8001"]
+    ports:
+      - "8001:8001"
+    environment:
+      - DB_HOST=mysql
+      - DB_PORT=3306
+      - DB_USER=root
+      - DB_PASS=${DB_PASS:-123456}
+      - DB_NAME=${DB_NAME:-movieloom_db}
+      - CF_INTERNAL_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
+      - PYTHONUNBUFFERED=1
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - movieloom-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/api/v1/cf/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # ─── 4. TICKET & VNPAY SERVICE (Express.js - Port 8002) ────────────────────
+  ticket-service:
+    build:
+      context: ./ticket-service
+      dockerfile: Dockerfile
+    container_name: movieloom-ticket-service
+    restart: unless-stopped
+    ports:
+      - "8002:8002"
+    environment:
+      - NODE_ENV=production
+      - PORT=8002
+      - DB_HOST=mysql
+      - DB_PORT=3306
+      - DB_USER=root
+      - DB_PASSWORD=${DB_PASS:-123456}
+      - DB_NAME=${DB_NAME:-movieloom_db}
+      - JWT_SECRET=${JWT_SECRET:-9a2fa593bf921cfc33fa217b4792167a26093b0171cf007bae1b57b4d72e1ef4}
+      - INTERNAL_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
+      - VNPAY_TMN_CODE=${VNPAY_TMN_CODE:-DT0K99TT}
+      - VNPAY_HASH_SECRET=${VNPAY_HASH_SECRET:-test_vnpay_hash_secret_key_1234567890}
+      - VNPAY_API_URL=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html
+      - VNPAY_RETURN_URL=${VNPAY_RETURN_URL:-http://localhost:5173/payment-return}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - movieloom-network
+
+  # ─── 5. IDENTITY SERVICE (Spring Boot - Port 8081) ─────────────────────────
+  backend-service:
+    build:
+      context: ./backend-service
+      dockerfile: Dockerfile
+    container_name: movieloom-identity-service
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    environment:
+      - SERVER_PORT=8081
+      - DB_URL=jdbc:mysql://mysql:3306/movieloom_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
+      - DB_USER=root
+      - DB_PASS=${DB_PASS:-123456}
+      - JWT_SECRET=${JWT_SECRET:-9a2fa593bf921cfc33fa217b4792167a26093b0171cf007bae1b57b4d72e1ef4}
+      - MOVIE_SERVICE_URL=http://movie-service:8082
+      - INTERACTION_SERVICE_URL=http://interaction-service:8083
+      - TICKET_SERVICE_URL=http://ticket-service:8002
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - movieloom-network
+
+  # ─── 6. MOVIE CATALOG & REC SERVICE (Spring Boot - Port 8082) ──────────────
+  movie-service:
+    build:
+      context: ./movie-service
+      dockerfile: Dockerfile
+    container_name: movieloom-movie-service
+    restart: unless-stopped
+    ports:
+      - "8082:8082"
+    environment:
+      - SERVER_PORT=8082
+      - DB_URL=jdbc:mysql://mysql:3306/movieloom_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
+      - DB_USER=root
+      - DB_PASS=${DB_PASS:-123456}
+      - JWT_SECRET=${JWT_SECRET:-9a2fa593bf921cfc33fa217b4792167a26093b0171cf007bae1b57b4d72e1ef4}
+      - AI_RECOMMEND_URL=http://ai-core-service:8000/api/v1/recommend
+      - AI_SIMILAR_URL=http://ai-core-service:8000/api/v1/recommend/similar
+      - AI_SYNC_URL=http://ai-core-service:8000/api/v1/movies/sync
+      - AI_HYBRID_URL=http://ai-core-service:8000/api/v1/recommend/hybrid
+      - AI_CF_URL=http://ai-cf-service:8001/api/v1/cf/recommend
+      - AI_CF_REFRESH_URL=http://ai-cf-service:8001/api/v1/cf/refresh
+      - AI_CF_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      ai-core-service:
+        condition: service_started
+      ai-cf-service:
+        condition: service_started
+    networks:
+      - movieloom-network
+
+  # ─── 7. INTERACTION SERVICE (Spring Boot - Port 8083) ──────────────────────
+  interaction-service:
+    build:
+      context: ./interaction-service
+      dockerfile: Dockerfile
+    container_name: movieloom-interaction-service
+    restart: unless-stopped
+    ports:
+      - "8083:8083"
+    environment:
+      - SERVER_PORT=8083
+      - DB_URL=jdbc:mysql://mysql:3306/movieloom_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
+      - DB_USER=root
+      - DB_PASS=${DB_PASS:-123456}
+      - JWT_SECRET=${JWT_SECRET:-9a2fa593bf921cfc33fa217b4792167a26093b0171cf007bae1b57b4d72e1ef4}
+      - MOVIE_SERVICE_URL=http://movie-service:8082
+      - AI_CF_REFRESH_URL=http://ai-cf-service:8001/api/v1/cf/refresh
+      - AI_CF_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      movie-service:
+        condition: service_started
+      ai-cf-service:
+        condition: service_started
+    networks:
+      - movieloom-network
+
+  # ─── 8. SPRING CLOUD API GATEWAY (Port 8080 - Single Entry Point) ──────────
+  gateway-service:
+    build:
+      context: ./gateway-service
+      dockerfile: Dockerfile
+    container_name: movieloom-gateway-service
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - SERVER_PORT=8080
+      - JWT_SECRET=${JWT_SECRET:-9a2fa593bf921cfc33fa217b4792167a26093b0171cf007bae1b57b4d72e1ef4}
+      - IDENTITY_SERVICE_URL=http://backend-service:8081
+      - MOVIE_SERVICE_URL=http://movie-service:8082
+      - INTERACTION_SERVICE_URL=http://interaction-service:8083
+      - TICKET_SERVICE_URL=http://ticket-service:8002
+      - AI_CORE_URL=http://ai-core-service:8000
+      - AI_CF_URL=http://ai-cf-service:8001
+    depends_on:
+      backend-service:
+        condition: service_started
+      movie-service:
+        condition: service_started
+      interaction-service:
+        condition: service_started
+      ticket-service:
+        condition: service_started
+      ai-core-service:
+        condition: service_started
+      ai-cf-service:
+        condition: service_started
+    networks:
+      - movieloom-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # ─── 9. FRONTEND WEB SPA (React 19 / Nginx - Port 5173 / 80) ───────────────
+  frontend-web:
+    build:
+      context: ./frontend-web
+      dockerfile: Dockerfile
+      args:
+        - VITE_API_BASE_URL=http://localhost:8080
+        - VITE_TMDB_API_KEY=${VITE_TMDB_API_KEY:-0702790e0f073d17b492c2c38ce60e58}
+    container_name: movieloom-frontend-web
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      - gateway-service
+    networks:
+      - movieloom-network
+
+networks:
+  movieloom-network:
+    driver: bridge
+
+volumes:
+  mysql_data:
+

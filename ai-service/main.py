@@ -25,11 +25,18 @@ sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 load_dotenv()
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_EMB_DIR = os.path.abspath(os.path.join(BASE_DIR, "..", "movie-data-prep", "embeddings"))
+DEFAULT_EMB_DIR = os.getenv("EMBEDDINGS_DIR")
+if not DEFAULT_EMB_DIR or not os.path.exists(DEFAULT_EMB_DIR):
+    local_emb = os.path.join(BASE_DIR, "embeddings")
+    if os.path.exists(local_emb):
+        DEFAULT_EMB_DIR = local_emb
+    else:
+        DEFAULT_EMB_DIR = os.path.abspath(os.path.join(BASE_DIR, "..", "movie-data-prep", "embeddings"))
 
-FAISS_PATH = os.path.join(DEFAULT_EMB_DIR, "faiss_index.bin")
-METADATA_PATH = os.path.join(DEFAULT_EMB_DIR, "movies_metadata.pkl")
-VECTORS_PATH = os.path.join(DEFAULT_EMB_DIR, "movie_vectors.npy")
+FAISS_PATH = os.getenv("FAISS_INDEX_PATH") or os.getenv("FAISS_PATH") or os.path.join(DEFAULT_EMB_DIR, "faiss_index.bin")
+METADATA_PATH = os.getenv("METADATA_PATH") or os.path.join(DEFAULT_EMB_DIR, "movies_metadata.pkl")
+VECTORS_PATH = os.getenv("VECTORS_PATH") or os.path.join(DEFAULT_EMB_DIR, "movie_vectors.npy")
+
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
 app = FastAPI(title="MovieStream Core RecSys Engine", version="8.0")

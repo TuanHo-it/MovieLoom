@@ -40,7 +40,13 @@ def ensure_context_loaded():
         return
 
     base_dir = os.path.dirname(os.path.abspath(__file__))
-    emb_dir = os.path.abspath(os.path.join(base_dir, "..", "movie-data-prep", "embeddings"))
+    emb_dir = os.getenv("EMBEDDINGS_DIR")
+    if not emb_dir or not os.path.exists(emb_dir):
+        local_emb = os.path.join(base_dir, "embeddings")
+        if os.path.exists(local_emb):
+            emb_dir = local_emb
+        else:
+            emb_dir = os.path.abspath(os.path.join(base_dir, "..", "movie-data-prep", "embeddings"))
     faiss_path = os.path.join(emb_dir, "faiss_index.bin")
     metadata_path = os.path.join(emb_dir, "movies_metadata.pkl")
     vectors_path = os.path.join(emb_dir, "movie_vectors.npy")
