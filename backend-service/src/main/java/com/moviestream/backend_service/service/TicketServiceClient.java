@@ -1,6 +1,7 @@
 package com.moviestream.backend_service.service;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.*;
@@ -20,6 +21,7 @@ public class TicketServiceClient {
     private final String ticketServiceUrl;
     private final String internalSecret;
 
+    @Autowired
     public TicketServiceClient(RestTemplate restTemplate,
                                @Value("${ticket.service.url:http://localhost:8002}") String ticketServiceUrl,
                                @Value("${internal.secret:movieloom_internal_secret_2026_production_key}") String internalSecret) {

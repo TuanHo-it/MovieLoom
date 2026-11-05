@@ -2,8 +2,8 @@
 FROM node:20-alpine AS builder
 WORKDIR /app
 
-# Build arguments for Vite environment variables
-ARG VITE_API_BASE_URL=http://localhost:8080
+# Build arguments for Vite environment variables (để trống để dùng relative path /api/* qua Nginx reverse proxy)
+ARG VITE_API_BASE_URL=
 ARG VITE_TMDB_API_KEY=0702790e0f073d17b492c2c38ce60e58
 
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
@@ -23,7 +23,7 @@ COPY nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost/ || exit 1
+  CMD wget --no-verbose --tries=1 --spider http://127.0.0.1/ || exit 1
 
 CMD ["nginx", "-g", "daemon off;"]
 

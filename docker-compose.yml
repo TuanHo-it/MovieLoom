@@ -13,6 +13,7 @@ services:
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --default-authentication-plugin=mysql_native_password
     volumes:
       - mysql_data:/var/lib/mysql
+      - ./data.sql:/docker-entrypoint-initdb.d/init.sql:ro
     networks:
       - movieloom-network
     healthcheck:
@@ -27,6 +28,7 @@ services:
     build:
       context: ./ai-service
       dockerfile: Dockerfile
+    image: movieloom-ai-service:latest
     container_name: movieloom-ai-core
     restart: unless-stopped
     command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
@@ -52,6 +54,7 @@ services:
     build:
       context: ./ai-service
       dockerfile: Dockerfile
+    image: movieloom-ai-service:latest
     container_name: movieloom-ai-cf
     restart: unless-stopped
     command: ["uvicorn", "collaborative_service:app", "--host", "0.0.0.0", "--port", "8001"]
@@ -124,6 +127,7 @@ services:
       - MOVIE_SERVICE_URL=http://movie-service:8082
       - INTERACTION_SERVICE_URL=http://interaction-service:8083
       - TICKET_SERVICE_URL=http://ticket-service:8002
+      - INTERNAL_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
     depends_on:
       mysql:
         condition: service_healthy
@@ -206,6 +210,7 @@ services:
       - MOVIE_SERVICE_URL=http://movie-service:8082
       - INTERACTION_SERVICE_URL=http://interaction-service:8083
       - TICKET_SERVICE_URL=http://ticket-service:8002
+      - INTERNAL_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
       - AI_CORE_URL=http://ai-core-service:8000
       - AI_CF_URL=http://ai-cf-service:8001
     depends_on:
@@ -236,7 +241,7 @@ services:
       context: ./frontend-web
       dockerfile: Dockerfile
       args:
-        - VITE_API_BASE_URL=http://localhost:8080
+        - VITE_API_BASE_URL=
         - VITE_TMDB_API_KEY=${VITE_TMDB_API_KEY:-0702790e0f073d17b492c2c38ce60e58}
     container_name: movieloom-frontend-web
     restart: unless-stopped
