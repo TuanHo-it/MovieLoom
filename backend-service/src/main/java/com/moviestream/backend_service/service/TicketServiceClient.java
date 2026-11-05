@@ -1,6 +1,7 @@
 package com.moviestream.backend_service.service;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.*;
@@ -20,9 +21,10 @@ public class TicketServiceClient {
     private final String ticketServiceUrl;
     private final String internalSecret;
 
+    @Autowired
     public TicketServiceClient(RestTemplate restTemplate,
-                               @Value("${ticket.service.url:http://localhost:8002}") String ticketServiceUrl,
-                               @Value("${internal.secret:movieloom_internal_secret_2026_production_key}") String internalSecret) {
+            @Value("${ticket.service.url:http://localhost:8002}") String ticketServiceUrl,
+            @Value("${internal.secret:movieloom_internal_secret_2026_production_key}") String internalSecret) {
         this.restTemplate = restTemplate;
         this.ticketServiceUrl = ticketServiceUrl;
         this.internalSecret = internalSecret;
@@ -44,34 +46,47 @@ public class TicketServiceClient {
                     headers.set("Authorization", auth);
                 }
                 String uid = req.getHeader("X-User-Id");
-                if (uid != null && !uid.isBlank()) headers.set("X-User-Id", uid);
+                if (uid != null && !uid.isBlank()) {
+                    headers.set("X-User-Id", uid);
+                }
                 String uemail = req.getHeader("X-User-Email");
-                if (uemail != null && !uemail.isBlank()) headers.set("X-User-Email", uemail);
+                if (uemail != null && !uemail.isBlank()) {
+                    headers.set("X-User-Email", uemail);
+                }
                 String urole = req.getHeader("X-User-Role");
-                if (urole != null && !urole.isBlank()) headers.set("X-User-Role", urole);
+                if (urole != null && !urole.isBlank()) {
+                    headers.set("X-User-Role", urole);
+                }
                 String ufname = req.getHeader("X-User-FullName");
-                if (ufname != null && !ufname.isBlank()) headers.set("X-User-FullName", ufname);
+                if (ufname != null && !ufname.isBlank()) {
+                    headers.set("X-User-FullName", ufname);
+                }
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
         return headers;
     }
 
     // ─── Cinemas ──────────────────────────────────────────────────────────────
-
     /**
      * Lấy danh sách rạp, lọc theo movieId và/hoặc city
      */
     public Map<String, Object> getCinemas(String movieId, String city) {
         UriComponentsBuilder builder = UriComponentsBuilder
                 .fromUriString(ticketServiceUrl + "/cinemas");
-        if (movieId != null) builder.queryParam("movieId", movieId);
-        if (city != null) builder.queryParam("city", city);
+        if (movieId != null) {
+            builder.queryParam("movieId", movieId);
+        }
+        if (city != null) {
+            builder.queryParam("city", city);
+        }
 
         ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                 builder.toUriString(),
                 HttpMethod.GET,
                 null,
-                new ParameterizedTypeReference<Map<String, Object>>() {}
+                new ParameterizedTypeReference<Map<String, Object>>() {
+        }
         );
         return response.getBody();
     }
@@ -85,13 +100,13 @@ public class TicketServiceClient {
                 url,
                 HttpMethod.GET,
                 null,
-                new ParameterizedTypeReference<Map<String, Object>>() {}
+                new ParameterizedTypeReference<Map<String, Object>>() {
+        }
         );
         return response.getBody();
     }
 
     // ─── Showtimes ────────────────────────────────────────────────────────────
-
     /**
      * Lấy suất chiếu theo rạp + phim + ngày
      */
@@ -100,13 +115,16 @@ public class TicketServiceClient {
                 .fromUriString(ticketServiceUrl + "/showtimes")
                 .queryParam("cinemaId", cinemaId)
                 .queryParam("movieId", movieId);
-        if (date != null) builder.queryParam("date", date);
+        if (date != null) {
+            builder.queryParam("date", date);
+        }
 
         ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                 builder.toUriString(),
                 HttpMethod.GET,
                 null,
-                new ParameterizedTypeReference<Map<String, Object>>() {}
+                new ParameterizedTypeReference<Map<String, Object>>() {
+        }
         );
         return response.getBody();
     }
@@ -120,13 +138,13 @@ public class TicketServiceClient {
                 url,
                 HttpMethod.GET,
                 null,
-                new ParameterizedTypeReference<Map<String, Object>>() {}
+                new ParameterizedTypeReference<Map<String, Object>>() {
+        }
         );
         return response.getBody();
     }
 
     // ─── Bookings ─────────────────────────────────────────────────────────────
-
     /**
      * Đặt vé — gửi request tới ticket service
      */
@@ -139,7 +157,8 @@ public class TicketServiceClient {
                 ticketServiceUrl + "/bookings",
                 HttpMethod.POST,
                 entity,
-                new ParameterizedTypeReference<Map<String, Object>>() {}
+                new ParameterizedTypeReference<Map<String, Object>>() {
+        }
         );
         return response.getBody();
     }
@@ -156,7 +175,8 @@ public class TicketServiceClient {
                 url,
                 HttpMethod.GET,
                 entity,
-                new ParameterizedTypeReference<Map<String, Object>>() {}
+                new ParameterizedTypeReference<Map<String, Object>>() {
+        }
         );
         return response.getBody();
     }
@@ -173,13 +193,13 @@ public class TicketServiceClient {
                 url,
                 HttpMethod.DELETE,
                 entity,
-                new ParameterizedTypeReference<Map<String, Object>>() {}
+                new ParameterizedTypeReference<Map<String, Object>>() {
+        }
         );
         return response.getBody();
     }
 
     // ─── Payments (VNPay Sandbox) ─────────────────────────────────────────────
-
     /**
      * Tạo URL thanh toán VNPay Sandbox
      */
@@ -192,7 +212,8 @@ public class TicketServiceClient {
                 ticketServiceUrl + "/payments/create-url",
                 HttpMethod.POST,
                 entity,
-                new ParameterizedTypeReference<Map<String, Object>>() {}
+                new ParameterizedTypeReference<Map<String, Object>>() {
+        }
         );
         return response.getBody();
     }
@@ -211,13 +232,13 @@ public class TicketServiceClient {
                 builder.toUriString(),
                 HttpMethod.GET,
                 null,
-                new ParameterizedTypeReference<Map<String, Object>>() {}
+                new ParameterizedTypeReference<Map<String, Object>>() {
+        }
         );
         return response.getBody();
     }
 
     // ─── Admin Bookings & Revenue Management ──────────────────────────────────
-
     /**
      * Lấy danh sách toàn bộ vé dành cho Admin (có phân trang, search, lọc)
      */
@@ -239,7 +260,8 @@ public class TicketServiceClient {
                 builder.toUriString(),
                 HttpMethod.GET,
                 entity,
-                new ParameterizedTypeReference<Map<String, Object>>() {}
+                new ParameterizedTypeReference<Map<String, Object>>() {
+        }
         );
         return response.getBody();
     }
@@ -256,7 +278,8 @@ public class TicketServiceClient {
                 url,
                 HttpMethod.GET,
                 entity,
-                new ParameterizedTypeReference<Map<String, Object>>() {}
+                new ParameterizedTypeReference<Map<String, Object>>() {
+        }
         );
         return response.getBody();
     }
@@ -274,7 +297,8 @@ public class TicketServiceClient {
                 url,
                 HttpMethod.PUT,
                 entity,
-                new ParameterizedTypeReference<Map<String, Object>>() {}
+                new ParameterizedTypeReference<Map<String, Object>>() {
+        }
         );
         return response.getBody();
     }
