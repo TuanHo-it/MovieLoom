@@ -58,16 +58,34 @@ spring:
           predicates:
             - Path=/payments, /payments/**
 
-        # ─── 2. AI SERVICE (FastAPI Core & CF RecSys) ───────────────────────────
-        - id: ai-service-core
+        # ─── 2. AI SERVICE (FastAPI Core: Gemini Chatbot & Semantic Search - Port 8000)
+        - id: ai-service-recommend-chat
+          uri: ${services.ai-core.url:http://localhost:8000}
+          predicates:
+            - Path=/api/v1/recommend
+            - Method=POST
+
+        - id: ai-service-movies-sync
+          uri: ${services.ai-core.url:http://localhost:8000}
+          predicates:
+            - Path=/api/v1/movies/sync, /api/v1/movies/sync/**
+            - Method=POST
+
+        - id: ai-service-core-legacy
           uri: ${services.ai-core.url:http://localhost:8000}
           predicates:
             - Path=/api/v1/ai/core, /api/v1/ai/core/**
           filters:
             - RewritePath=/api/v1/ai/core/?(?<segment>.*), /api/v1/$\{segment}
 
-        - id: ai-service-cf
-          uri: ${services.ai-cf.url:http://localhost:8001}
+        # ─── 2.1 RECOMMENDATION SERVICE (Port 8001: Content-Based, CF, Hybrid) ─
+        - id: recommend-service-direct
+          uri: ${services.recommend.url:${services.ai-cf.url:http://localhost:8001}}
+          predicates:
+            - Path=/api/v1/recommend/similar/**, /api/v1/recommend/hybrid, /api/v1/recommend/hybrid/**, /api/v1/recommend/health, /api/v1/recommend/sync/reload, /api/v1/cf, /api/v1/cf/**
+
+        - id: recommend-service-cf-legacy
+          uri: ${services.recommend.url:${services.ai-cf.url:http://localhost:8001}}
           predicates:
             - Path=/api/v1/ai/cf, /api/v1/ai/cf/**
           filters:
@@ -137,6 +155,8 @@ services:
     url: ${AI_CORE_URL:http://localhost:8000}
   ai-cf:
     url: ${AI_CF_URL:http://localhost:8001}
+  recommend:
+    url: ${RECOMMEND_SERVICE_URL:http://localhost:8001}
 
 # ─── Auth JWT configuration ───────────────────────────────────────────────────
 auth:

@@ -21,7 +21,8 @@ from google.genai import types
 os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
 warnings.filterwarnings("ignore", category=UserWarning, module="huggingface_hub")
 
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
 load_dotenv()
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -50,7 +51,7 @@ movie_vectors = np.load(VECTORS_PATH).astype(np.float32)
 
 with open(METADATA_PATH, "rb") as f:
     payload = pickle.load(f)
-    movies_metadata = payload["movies"]
+    movies_metadata = list(payload["movies"])
     GLOBAL_MAX_POP = payload.get("global_max_popularity", 100.0)
 
 # Khẳng định tính toàn vẹn ban đầu
@@ -67,17 +68,6 @@ id_to_idx = {m['id']: idx for idx, m in enumerate(movies_metadata)}
 title_to_idx = {m['title'].lower(): idx for idx, m in enumerate(movies_metadata)}
 movie_title_list = [m['title'] for m in movies_metadata]
 
-# Tích hợp Hybrid Recommendation Engine
-from hybrid_service import router as hybrid_router, set_hybrid_context
-set_hybrid_context(
-    faiss_index=faiss_index,
-    movie_vectors=movie_vectors,
-    movies_metadata=movies_metadata,
-    id_to_idx=id_to_idx,
-    global_max_pop=GLOBAL_MAX_POP
-)
-app.include_router(hybrid_router)
-
 
 def infer_release_status(release_date: str) -> str:
     if not release_date:
@@ -88,19 +78,62 @@ def infer_release_status(release_date: str) -> str:
         return "released"
 
 
+def notify_recommend_service_reload() -> None:
+    """Gửi thông báo nội bộ cho recommend-service làm mới vector và metadata sau Movie Sync."""
+    recommend_url = os.getenv("RECOMMEND_RELOAD_URL")
+    if not recommend_url:
+        base = os.getenv("RECOMMEND_SERVICE_URL", "http://recommend-service:8001")
+        recommend_url = f"{base.rstrip('/')}/api/v1/recommend/sync/reload"
+    secret = os.getenv("CF_INTERNAL_SECRET", "")
+    try:
+        import urllib.request
+        req = urllib.request.Request(
+            recommend_url,
+            data=b"{}",
+            headers={
+                "Content-Type": "application/json",
+                "x-internal-secret": secret,
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            print(f"[AI-SERVICE] Đã thông báo reload tới {recommend_url}: HTTP {resp.status}")
+    except Exception as exc:
+        print(f"[AI-SERVICE] Thông báo reload tới recommend-service không thành công (có thể service đang tắt): {exc}")
+
+
 def persist_artifacts() -> None:
+    """Ghi nguyên tử (atomic write) ma trận vector, FAISS index và metadata xuống đĩa."""
     global GLOBAL_MAX_POP
     GLOBAL_MAX_POP = max(
         [float(m.get("popularity", 0.0) or 0.0) for m in movies_metadata] or [100.0]
     )
-    faiss.write_index(faiss_index, FAISS_PATH)
-    np.save(VECTORS_PATH, movie_vectors)
+
+    # 1. Ghi FAISS index nguyên tử qua file tạm
+    tmp_faiss = f"{FAISS_PATH}.tmp"
+    faiss.write_index(faiss_index, tmp_faiss)
+    if os.path.exists(tmp_faiss):
+        os.replace(tmp_faiss, FAISS_PATH)
+
+    # 2. Ghi movie vectors nguyên tử qua file tạm
+    tmp_vectors = f"{VECTORS_PATH}.tmp.npy"
+    np.save(tmp_vectors, movie_vectors)
+    if os.path.exists(tmp_vectors):
+        os.replace(tmp_vectors, VECTORS_PATH)
+
+    # 3. Ghi metadata nguyên tử qua file tạm
     payload = {
         "global_max_popularity": float(GLOBAL_MAX_POP),
         "movies": movies_metadata,
     }
-    with open(METADATA_PATH, "wb") as f:
+    tmp_meta = f"{METADATA_PATH}.tmp"
+    with open(tmp_meta, "wb") as f:
         pickle.dump(payload, f)
+    if os.path.exists(tmp_meta):
+        os.replace(tmp_meta, METADATA_PATH)
+
+    # 4. Bắn tín hiệu cho recommend-service cập nhật bộ nhớ
+    notify_recommend_service_reload()
 
 
 def build_fallback_intent(req: "RecommendRequest") -> dict:
@@ -191,79 +224,6 @@ def health_check():
     }
 
 
-#  ENDPOINT GỢI Ý PHIM TƯƠNG TỰ DỰA TRÊN VECTOR EMBEDDINGS (ITEM-TO-ITEM RETRIEVAL)
-
-@app.get("/api/v1/recommend/similar/{movie_id}")
-def get_similar_movies(movie_id: int, top_k: int = 10):
-    try:
-        if movie_id not in id_to_idx:
-            raise HTTPException(status_code=404, detail=f"Không tìm thấy phim với ID {movie_id} trong Vector Index")
-
-        target_idx = id_to_idx[movie_id]
-        target_movie = movies_metadata[target_idx]
-        target_vec = movie_vectors[target_idx:target_idx + 1]  # shape (1, 384)
-
-        # Lấy top_k + 10 ứng viên để lọc bỏ chính nó và dự phòng
-        search_k = min(top_k + 10, faiss_index.ntotal)
-        distances, indices = faiss_index.search(target_vec, search_k)
-
-        similar_candidates = []
-        for rank, cand_idx in enumerate(indices[0]):
-            if cand_idx == -1 or cand_idx >= len(movies_metadata):
-                continue
-            cand_m = movies_metadata[cand_idx]
-            cand_id = cand_m.get("id")
-            if cand_id == movie_id:
-                continue
-
-            # Cosine similarity (do vector đã L2-normalized)
-            sim_score = max(0.0, min(float(distances[0][rank]), 1.0))
-
-            # Kết hợp thêm bayesian rating và độ phổ biến nhẹ để tránh phim quá kém chất lượng
-            bayesian_rate = float(cand_m.get('bayesian_rating', 0.5))
-            pop_score = np.log1p(float(cand_m.get('popularity', 1.0))) / np.log1p(GLOBAL_MAX_POP)
-            final_score = 0.70 * sim_score + 0.20 * bayesian_rate + 0.10 * pop_score
-
-            m_release_date = str(cand_m.get("release_date", ""))
-            movie_item = {
-                "idx": int(cand_idx),
-                "id": int(cand_id),
-                "title": str(cand_m.get("title", "")),
-                "genres": str(cand_m.get("genres_text", "")),
-                "genres_text": str(cand_m.get("genres_text", "")),
-                "director": str(cand_m.get("director", "")),
-                "top_cast": str(cand_m.get("top_cast", "")),
-                "overview": str(cand_m.get("overview", "")),
-                "vote_average": float(cand_m.get("vote_average", 0.0)),
-                "popularity": float(cand_m.get("popularity", 0.0)),
-                "release_date": m_release_date,
-                "status": str(cand_m.get("status", "released")),
-                "poster_path": str(cand_m.get("poster_path", "") or ""),
-                "trailer_youtube_key": str(cand_m.get("trailer_youtube_key", "") or ""),
-                "backdrop_path": str(cand_m.get("backdrop_path", "") or ""),
-                "runtime": int(cand_m.get("runtime", 0) or 0),
-                "similarity_score": round(sim_score, 4),
-                "final_ranking_score": round(float(final_score), 4)
-            }
-            similar_candidates.append(movie_item)
-
-        similar_candidates.sort(key=lambda x: x["final_ranking_score"], reverse=True)
-        final_list = similar_candidates[:top_k]
-
-        return {
-            "status": "success",
-            "target_movie_id": movie_id,
-            "target_title": str(target_movie.get("title", "")),
-            "total_candidates": len(final_list),
-            "similar_movies": final_list
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-
 #  ROCCHIO USER PROFILE VECTO
 
 def build_rocchio_profile_vector(history: List[UserHistoryItem]):
@@ -292,11 +252,12 @@ def build_rocchio_profile_vector(history: List[UserHistoryItem]):
     if not pos_indices and not neg_indices:
         return None
 
-    pos_vecs = movie_vectors[pos_indices] if pos_indices else np.empty((0, 384), dtype=np.float32)
-    neg_vecs = movie_vectors[neg_indices] if neg_indices else np.empty((0, 384), dtype=np.float32)
+    vec_dim = int(movie_vectors.shape[1])
+    pos_vecs = movie_vectors[pos_indices] if pos_indices else np.empty((0, vec_dim), dtype=np.float32)
+    neg_vecs = movie_vectors[neg_indices] if neg_indices else np.empty((0, vec_dim), dtype=np.float32)
 
-    pos_mean = np.mean(pos_vecs, axis=0) if len(pos_vecs) > 0 else np.zeros(384, dtype=np.float32)
-    neg_mean = np.mean(neg_vecs, axis=0) if len(neg_vecs) > 0 else np.zeros(384, dtype=np.float32)
+    pos_mean = np.mean(pos_vecs, axis=0) if len(pos_vecs) > 0 else np.zeros(vec_dim, dtype=np.float32)
+    neg_mean = np.mean(neg_vecs, axis=0) if len(neg_vecs) > 0 else np.zeros(vec_dim, dtype=np.float32)
 
     profile = pos_mean - 0.30 * neg_mean
     profile = np.ascontiguousarray(np.expand_dims(profile, axis=0), dtype=np.float32)

@@ -9,10 +9,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python dependencies: cài PyTorch CPU-only trước để tránh kéo 5.5GB CUDA packages từ PyPI
 COPY requirements.txt .
-RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
-    && pip install --no-cache-dir -r requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python -m pip install --timeout 180 --retries 10 torch --index-url https://download.pytorch.org/whl/cpu \
+    && python -m pip install --timeout 180 --retries 10 -r requirements.txt
 
 # Copy application source code
 COPY . .
@@ -23,10 +23,8 @@ RUN mkdir -p /app/embeddings
 ENV PYTHONUNBUFFERED=1
 ENV EMBEDDINGS_DIR=/app/embeddings
 
-EXPOSE 8000 8001
+EXPOSE 8000
 
-# Default command: chạy AI Core RecSys engine trên port 8000
-# Đối với Collaborative Filtering service, override CMD:
-# uvicorn collaborative_service:app --host 0.0.0.0 --port 8001
+# Default command: chạy AI Core Service trên port 8000
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
 
