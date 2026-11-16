@@ -53,12 +53,20 @@ spring:
           predicates:
             - Path=/bookings, /bookings/**
 
-        - id: ticket-service-payments
-          uri: ${services.ticket.url:http://localhost:8002}
+        # ─── PAYMENT SERVICE (Port 8004: VNPay Sandbox) ───────────────────
+        - id: payment-service-direct
+          uri: ${services.payment.url:http://localhost:8004}
           predicates:
             - Path=/payments, /payments/**
 
-        # ─── 2. AI SERVICE (FastAPI Core: Gemini Chatbot & Semantic Search - Port 8000)
+        - id: payment-service-api-v1
+          uri: ${services.payment.url:http://localhost:8004}
+          predicates:
+            - Path=/api/v1/payments, /api/v1/payments/**
+          filters:
+            - RewritePath=/api/v1/payments/?(?<segment>.*), /payments/$\{segment}
+
+        # ─── AI SERVICE (FastAPI Core: Gemini Chatbot & Semantic Search - Port 8000)
         - id: ai-service-recommend-chat
           uri: ${services.ai-core.url:http://localhost:8000}
           predicates:
@@ -151,6 +159,8 @@ services:
     url: ${INTERACTION_SERVICE_URL:http://localhost:8083}
   ticket:
     url: ${TICKET_SERVICE_URL:http://localhost:8002}
+  payment:
+    url: ${PAYMENT_SERVICE_URL:http://localhost:8004}
   ai-core:
     url: ${AI_CORE_URL:http://localhost:8000}
   ai-cf:

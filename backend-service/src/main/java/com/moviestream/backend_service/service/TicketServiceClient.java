@@ -19,19 +19,22 @@ public class TicketServiceClient {
 
     private final RestTemplate restTemplate;
     private final String ticketServiceUrl;
+    private final String paymentServiceUrl;
     private final String internalSecret;
 
     @Autowired
     public TicketServiceClient(RestTemplate restTemplate,
             @Value("${ticket.service.url:http://localhost:8002}") String ticketServiceUrl,
+            @Value("${payment.service.url:http://localhost:8004}") String paymentServiceUrl,
             @Value("${internal.secret:movieloom_internal_secret_2026_production_key}") String internalSecret) {
         this.restTemplate = restTemplate;
         this.ticketServiceUrl = ticketServiceUrl;
+        this.paymentServiceUrl = paymentServiceUrl;
         this.internalSecret = internalSecret;
     }
 
     public TicketServiceClient(RestTemplate restTemplate, String ticketServiceUrl) {
-        this(restTemplate, ticketServiceUrl, "movieloom_internal_secret_2026_production_key");
+        this(restTemplate, ticketServiceUrl, "http://localhost:8004", "movieloom_internal_secret_2026_production_key");
     }
 
     private HttpHeaders buildAuthHeaders() {
@@ -209,7 +212,7 @@ public class TicketServiceClient {
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(payload, headers);
 
         ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
-                ticketServiceUrl + "/payments/create-url",
+                paymentServiceUrl + "/payments/create-url",
                 HttpMethod.POST,
                 entity,
                 new ParameterizedTypeReference<Map<String, Object>>() {
@@ -223,7 +226,7 @@ public class TicketServiceClient {
      */
     public Map<String, Object> verifyPaymentReturn(Map<String, String> allParams) {
         UriComponentsBuilder builder = UriComponentsBuilder
-                .fromUriString(ticketServiceUrl + "/payments/vnpay-return");
+                .fromUriString(paymentServiceUrl + "/payments/vnpay-return");
         for (Map.Entry<String, String> entry : allParams.entrySet()) {
             builder.queryParam(entry.getKey(), entry.getValue());
         }

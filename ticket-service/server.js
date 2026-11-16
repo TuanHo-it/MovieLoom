@@ -15,6 +15,7 @@ const showtimesRouter = require('./routes/showtimes');
 const bookingsRouter = require('./routes/bookings');
 const paymentsRouter = require('./routes/payments');
 const adminRouter = require('./routes/admin');
+const internalRouter = require('./routes/internal');
 const { authenticate } = require('./middleware/auth');
 
 const app = express();
@@ -75,6 +76,7 @@ app.use('/showtimes', showtimesRouter);
 app.use('/bookings', bookingsRouter);
 app.use('/payments', paymentsRouter);
 app.use('/admin', adminRouter);
+app.use('/internal', internalRouter);
 
 // ─── 404 Handler ─────────────────────────────────────────────────────────────
 app.use((req, res) => {

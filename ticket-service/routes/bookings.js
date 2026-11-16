@@ -7,7 +7,6 @@ const express = require('express');
 const router = express.Router();
 const crypto = require('crypto');
 const { pool } = require('../db');
-const { buildPaymentUrl } = require('../utils/vnpay');
 const { requireAuth } = require('../middleware/auth');
 const { lookupShowtime, validateAndPriceSeats } = require('../services/showtimeService');
 
@@ -236,7 +235,7 @@ router.post('/', requireAuth, async (req, res) => {
             qrCode,
         };
 
-        // 10. Tạo URL thanh toán VNPay Sandbox an toàn
+        // 10. Tạo URL thanh toán VNPay Sandbox an toàn qua Payment Service
         let paymentUrl = null;
         if (paymentMethod === 'VNPAY') {
             const clientIp =
@@ -245,25 +244,49 @@ router.post('/', requireAuth, async (req, res) => {
                 req.socket.remoteAddress ||
                 '127.0.0.1';
 
+            const paymentServiceUrl = process.env.PAYMENT_SERVICE_URL || 'http://127.0.0.1:8004';
             try {
-                paymentUrl = buildPaymentUrl({
-                    bookingId,
-                    totalAmount: authoritativeTotal,
-                    movieTitle: movieTitle || 'Vé xem phim',
-                    ipAddr: typeof clientIp === 'string' ? clientIp.split(',')[0].trim() : '127.0.0.1',
-                    returnUrl,
+                // Thử tạo URL qua Payment Service để khởi tạo giao dịch INITIATED đồng bộ
+                const pRes = await fetch(`${paymentServiceUrl}/internal/payments/create-url`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Internal-Secret': process.env.INTERNAL_SECRET || '',
+                    },
+                    body: JSON.stringify({
+                        bookingId,
+                        returnUrl,
+                        userId: finalUserId,
+                        role: req.user ? req.user.role : 'USER',
+                    }),
+                    signal: AbortSignal.timeout(3000),
                 });
-            } catch (urlErr) {
-                console.warn('[BOOKING] Cảnh báo lỗi sinh URL thanh toán VNPay:', urlErr.message);
-                // Đơn vé đã được commit an toàn, client có thể gọi /payments/create-url để lấy lại URL bất cứ lúc nào
+                if (pRes.ok) {
+                    const pData = await pRes.json();
+                    paymentUrl = pData.paymentUrl;
+                }
+            } catch (pErr) {
+                // Payment Service tạm thời không phản hồi hoặc timeout
+                console.warn('[BOOKING] Payment Service create-url warning:', pErr.message);
             }
+
+            // Fix 1: Ticket Service tuyệt đối KHÔNG tự ký hoặc sinh VNPay URL cục bộ.
+            // Chỉ Payment Service được phép phát hành payment URL sau khi đã lưu bản ghi INITIATED.
+            // Nếu Payment Service offline, paymentUrl là null, đơn vé vẫn lưu PENDING_PAYMENT an toàn và client có thể lấy link lại sau.
         }
 
-        return res.status(201).json({
+        const responsePayload = {
             success: true,
             booking,
-            paymentUrl,
-        });
+            paymentUrl: paymentUrl || null,
+        };
+
+        if (!paymentUrl && paymentMethod === 'VNPAY') {
+            responsePayload.paymentStatusMessage = 'Đơn vé đã được tạo thành công ở trạng thái PENDING_PAYMENT. Dịch vụ thanh toán tạm thời bận, vui lòng gọi API tạo link thanh toán lại sau.';
+            responsePayload.canRetryPayment = true;
+        }
+
+        return res.status(201).json(responsePayload);
     } catch (err) {
         if (inTransaction) {
             try { await conn.rollback(); } catch (ignored) {}
