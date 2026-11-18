@@ -29,27 +29,35 @@ const TICKET_SERVICE_URL = process.env.TICKET_SERVICE_URL || 'http://localhost:8
 // ─── 3. Database Configuration & Isolation ───────────────────────────────────
 const DB_HOST = process.env.DB_HOST || '127.0.0.1';
 const DB_PORT = parseInt(process.env.DB_PORT || '3306', 10);
-const DB_USER = process.env.DB_USER || 'root';
-const DB_PASSWORD = process.env.DB_PASSWORD;
+const DB_USER = NODE_ENV === 'test'
+    ? (process.env.PAYMENT_TEST_DB_USER || process.env.DB_USER || 'root')
+    : (process.env.DB_USER || 'ml_payment');
+const DB_PASSWORD = NODE_ENV === 'test'
+    ? (process.env.PAYMENT_TEST_DB_PASS !== undefined ? process.env.PAYMENT_TEST_DB_PASS : process.env.DB_PASSWORD)
+    : process.env.DB_PASSWORD;
 if (DB_PASSWORD === undefined && NODE_ENV !== 'test') {
     throw new Error('[SECURITY FATAL] Cấu hình DB_PASSWORD chưa được thiết lập. Server từ chối khởi động với mật khẩu mặc định.');
 }
 
-// Ràng buộc cách ly Database kiểm thử
+// Ràng buộc cách ly Database kiểm thử & loại bỏ silent fallback về movieloom_db
+let DB_NAME;
 if (NODE_ENV === 'test') {
-    const testDbName = process.env.TEST_DB_NAME ? process.env.TEST_DB_NAME.trim() : '';
+    const testDbName = (process.env.PAYMENT_TEST_DB_NAME || process.env.TEST_DB_NAME || '').trim();
     if (!testDbName) {
-        throw new Error('[SECURITY FATAL] Bắt buộc phải cấu hình TEST_DB_NAME khi NODE_ENV=test để cách ly hoàn toàn dữ liệu kiểm thử.');
+        throw new Error('[SECURITY FATAL] Bắt buộc phải cấu hình PAYMENT_TEST_DB_NAME (hoặc TEST_DB_NAME) khi NODE_ENV=test để cách ly hoàn toàn dữ liệu kiểm thử.');
     }
-    const defaultDb = (process.env.DB_NAME || 'movieloom_db').trim();
-    if (testDbName === defaultDb) {
-        throw new Error(`[SECURITY FATAL] TEST_DB_NAME (${testDbName}) không được phép trùng với database chính (${defaultDb}).`);
+    const prodDb = (process.env.DB_NAME || 'movieloom_payment_db').trim();
+    if (testDbName === prodDb || testDbName === 'movieloom_db' || testDbName === 'movieloom_payment_db') {
+        throw new Error(`[SECURITY FATAL] Test DB (${testDbName}) không được phép trùng với database chính (${prodDb}).`);
     }
+    DB_NAME = testDbName;
+} else {
+    const configuredDb = process.env.DB_NAME ? process.env.DB_NAME.trim() : '';
+    if (!configuredDb && NODE_ENV === 'production') {
+        throw new Error('[SECURITY FATAL] Bắt buộc phải cấu hình DB_NAME cho Payment Service trong môi trường production (không dùng silent fallback).');
+    }
+    DB_NAME = configuredDb || 'movieloom_payment_db';
 }
-
-const DB_NAME = NODE_ENV === 'test'
-    ? process.env.TEST_DB_NAME.trim()
-    : (process.env.DB_NAME || 'movieloom_db');
 
 // ─── 4. VNPay Configuration ──────────────────────────────────────────────────
 const VNPAY_TMN_CODE = process.env.VNPAY_TMN_CODE;

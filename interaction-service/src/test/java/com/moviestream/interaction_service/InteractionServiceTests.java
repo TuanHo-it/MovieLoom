@@ -1,5 +1,7 @@
 package com.moviestream.interaction_service;
 
+import com.moviestream.interaction_service.config.InternalSecretFilter;
+import com.moviestream.interaction_service.controller.InternalRatingController;
 import com.moviestream.interaction_service.controller.MovieRatingController;
 import com.moviestream.interaction_service.controller.UserMovieController;
 import com.moviestream.interaction_service.dto.MovieDTO;
@@ -22,7 +24,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 
@@ -240,6 +244,46 @@ class InteractionServiceTests {
         assertEquals(2L, response.getBody().get("totalRatings"));
     }
 
+    @Test
+    @DisplayName("InternalRatingController: Cursor snapshot phân trang & ratings theo userId (R4.DB-1)")
+    void testInternalRatingsSnapshotAndUserRatings() throws Exception {
+        for (int i = 1; i <= 3; i++) {
+            MovieRating r = new MovieRating();
+            r.setUserId((long) (i == 3 ? 1 : i));
+            r.setMovieId((long) (100 + i));
+            r.setScore(7 + i);
+            ratingRepository.save(r);
+        }
+
+        InternalRatingController internalController = new InternalRatingController(ratingRepository);
+
+        ResponseEntity<Map<String, Object>> page1 = internalController.getRatingsSnapshot(0L, 2);
+        assertEquals(HttpStatus.OK, page1.getStatusCode());
+        assertEquals(true, page1.getBody().get("hasMore"));
+        assertEquals(2L, ((Number) page1.getBody().get("nextAfterId")).longValue());
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items1 = (List<Map<String, Object>>) page1.getBody().get("items");
+        assertEquals(2, items1.size());
+
+        ResponseEntity<Map<String, Object>> page2 = internalController.getRatingsSnapshot(2L, 2);
+        assertEquals(false, page2.getBody().get("hasMore"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items2 = (List<Map<String, Object>>) page2.getBody().get("items");
+        assertEquals(1, items2.size());
+        assertEquals(103L, items2.get(0).get("movieId"));
+
+        ResponseEntity<Map<String, Object>> user1 = internalController.getUserRatings(1L);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> u1Ratings = (List<Map<String, Object>>) user1.getBody().get("ratings");
+        assertEquals(2, u1Ratings.size());
+
+        InternalSecretFilter filter = new InternalSecretFilter("test-secret");
+        MockHttpServletRequest badReq = new MockHttpServletRequest("GET", "/internal/ratings/snapshot");
+        MockHttpServletResponse badRes = new MockHttpServletResponse();
+        filter.doFilter(badReq, badRes, new MockFilterChain());
+        assertEquals(403, badRes.getStatus());
+    }
+
     // ─── Helpers & Stubs ────────────────────────────────────────────────────
 
     private Authentication createAuth(String email) {
@@ -322,6 +366,21 @@ class InteractionServiceTests {
                     }
                     if ("count".equals(name)) {
                         return (long) store.size();
+                    }
+                    if ("findAllByUserId".equals(name)) {
+                        Long uid = (Long) args[0];
+                        return store.values().stream()
+                                .filter(r -> uid.equals(r.getUserId()))
+                                .toList();
+                    }
+                    if ("findSnapshotPage".equals(name)) {
+                        Long afterId = (Long) args[0];
+                        org.springframework.data.domain.Pageable pageable = (org.springframework.data.domain.Pageable) args[1];
+                        return store.values().stream()
+                                .filter(r -> r.getId() != null && r.getId() > afterId && r.getScore() != null)
+                                .sorted(Comparator.comparing(MovieRating::getId))
+                                .limit(pageable.getPageSize())
+                                .toList();
                     }
                     if ("delete".equals(name)) {
                         MovieRating r = (MovieRating) args[0];

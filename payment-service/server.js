@@ -10,7 +10,7 @@
 const express = require('express');
 const cors = require('cors');
 const { initDatabase, pool } = require('./db');
-const { PORT, NODE_ENV, VNPAY_TMN_CODE } = require('./config/env');
+const { PORT, NODE_ENV, VNPAY_TMN_CODE, DB_NAME } = require('./config/env');
 const paymentsRouter = require('./routes/payments');
 const internalRouter = require('./routes/internal');
 const { authenticate } = require('./middleware/auth');
@@ -63,7 +63,7 @@ app.get('/health', async (req, res) => {
         database: {
             type: 'MySQL',
             status: dbStatus,
-            name: process.env.DB_NAME || 'movieloom_db',
+            name: DB_NAME,
             ...(dbError && { error: dbError }),
         },
         vnpay: {

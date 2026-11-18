@@ -127,7 +127,7 @@ async def lifespan(app: FastAPI):
     # 1. Khởi động nạp artifacts
     load_artifacts(allow_missing=True)
 
-    # 2. Khởi tạo và nạp CF rating cache từ MySQL
+    # 2. Khởi tạo và nạp CF rating cache qua Interaction Service Internal API
     try:
         collaborative.load_data_from_db()
     except Exception as exc:
@@ -298,7 +298,7 @@ def refresh_cache(x_internal_secret: Optional[str] = Header(None)):
 
     ok = collaborative.load_data_from_db()
     if not ok:
-        raise HTTPException(status_code=500, detail="Không thể làm mới cache từ cơ sở dữ liệu")
+        raise HTTPException(status_code=500, detail="Không thể làm mới cache từ Interaction Service")
     return {
         "status": "success",
         "message": "Đã làm mới cache nguyên tử thành công",

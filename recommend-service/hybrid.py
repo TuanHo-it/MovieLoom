@@ -16,11 +16,13 @@ KHÔNG tự tính vector hồ sơ người dùng, KHÔNG tự lặp tính Cosine
 KHÔNG nhân bản thuật toán CF và KHÔNG giữ bản sao mutable cache gây stale state.
 """
 
+import os
+import urllib.error
+import urllib.parse
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import text
 
 try:
     from . import collaborative, content_based
@@ -30,8 +32,9 @@ except (ImportError, ValueError):
     import content_based
     from content_based import ContentBasedContext
 
-# Tái sử dụng engine cơ sở dữ liệu được cấu hình chuẩn từ biến môi trường (không hardcode mật khẩu)
-engine = collaborative.engine
+INTERACTION_SERVICE_URL = (os.getenv("INTERACTION_SERVICE_URL") or "http://localhost:8083").rstrip("/")
+IDENTITY_SERVICE_URL = (os.getenv("IDENTITY_SERVICE_URL") or "http://localhost:8081").rstrip("/")
+TICKET_SERVICE_URL = (os.getenv("TICKET_SERVICE_URL") or "http://localhost:8002").rstrip("/")
 
 
 # ==============================================================================
@@ -126,81 +129,145 @@ class HybridRecommendResponse(BaseModel):
 # HELPER FUNCTIONS: USER SIGNALS & DYNAMIC ALPHA
 # ==============================================================================
 
+def _get_internal_secret() -> str:
+    return (
+        collaborative.INTERNAL_SECRET
+        or os.getenv("INTERNAL_SECRET")
+        or os.getenv("CF_INTERNAL_SECRET")
+        or ""
+    )
+
+
+def get_user_ratings_from_api(
+    user_id: int,
+    interaction_url: Optional[str] = None,
+    internal_secret: Optional[str] = None,
+) -> Dict[int, float]:
+    """
+    Lấy danh sách đánh giá của user qua Interaction Service Internal API.
+    Fallback sang snapshot cache in-memory nếu Interaction Service tạm thời không khả dụng.
+    """
+    base_url = (interaction_url or os.getenv("INTERACTION_SERVICE_URL") or INTERACTION_SERVICE_URL).rstrip("/")
+    secret = internal_secret if internal_secret is not None else _get_internal_secret()
+
+    if not secret:
+        print(f"[HYBRID-WARN] Thiếu internal secret khi lấy ratings user {user_id}; fallback CF snapshot.")
+        return collaborative.get_user_ratings_from_cache(user_id)
+
+    try:
+        url = f"{base_url}/internal/ratings/user/{int(user_id)}"
+        payload = collaborative._fetch_internal_json(url, secret=secret, timeout=3.0)
+        ratings: Dict[int, float] = {}
+        for item in payload.get("ratings") or []:
+            mid = item.get("movieId")
+            score = item.get("score")
+            if mid is not None and score is not None:
+                ratings[int(mid)] = float(score)
+        return ratings
+    except Exception as e:
+        print(f"[HYBRID-WARN] Lỗi lấy ratings của user {user_id} qua API ({e}); fallback CF snapshot.")
+        return collaborative.get_user_ratings_from_cache(user_id)
+
+
 def get_user_ratings_from_db(
     user_id: int,
-    db_engine: Optional[Any] = None,
+    *_args: Any,
+    **_kwargs: Any,
 ) -> Dict[int, float]:
-    """Lấy danh sách đánh giá của user từ MySQL."""
-    ratings: Dict[int, float] = {}
-    active_engine = db_engine if db_engine is not None else engine
+    """Entrypoint tương thích ngược; ủy quyền qua Internal API của Interaction Service."""
+    return get_user_ratings_from_api(user_id)
+
+
+def _lookup_user_email_from_identity(
+    user_id: int,
+    identity_url: Optional[str] = None,
+    internal_secret: Optional[str] = None,
+) -> str:
+    """Tra cứu email của user từ Identity Service để ánh xạ legacy bookings keyed by email."""
+    base_url = (identity_url or os.getenv("IDENTITY_SERVICE_URL") or IDENTITY_SERVICE_URL).rstrip("/")
+    secret = internal_secret if internal_secret is not None else _get_internal_secret()
+    if not secret:
+        return ""
+
     try:
-        with active_engine.connect() as conn:
-            stmt = text(
-                "SELECT movie_id, score FROM movie_ratings WHERE user_id = :uid AND score IS NOT NULL"
-            )
-            rows = conn.execute(stmt, {"uid": user_id}).fetchall()
-            for r in rows:
-                ratings[int(r[0])] = float(r[1])
+        url = f"{base_url}/internal/users/{int(user_id)}"
+        payload = collaborative._fetch_internal_json(url, secret=secret, timeout=2.0)
+        return str(payload.get("email") or "").strip()
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            print(f"[HYBRID-WARN] Identity lookup HTTP {e.code} cho user {user_id}: {e}")
+        return ""
     except Exception as e:
-        print(f"[HYBRID-WARN] Lỗi lấy ratings của user {user_id}: {e}")
-    return ratings
+        print(f"[HYBRID-WARN] Identity Service không khả dụng khi tra email user {user_id}: {e}")
+        return ""
 
 
-def get_user_bookings_from_db(
+def get_user_bookings_from_api(
     user_id: int,
     context: Optional[ContentBasedContext] = None,
-    db_engine: Optional[Any] = None,
+    identity_url: Optional[str] = None,
+    ticket_url: Optional[str] = None,
+    internal_secret: Optional[str] = None,
 ) -> Tuple[List[int], Set[str], Set[str]]:
     """
-    Lấy danh sách phim đã đặt vé thành công từ bảng bookings.
-    Trả về: (booked_movie_ids, booked_genres, booked_directors)
+    Lấy danh sách phim đã đặt vé thành công (CONFIRMED) qua Identity + Ticket Internal APIs.
+    Hỗ trợ ánh xạ legacy user_id số lẫn email. Fallback an toàn ([], set(), set()) khi upstream lỗi.
     """
     booked_movie_ids: List[int] = []
     booked_genres: Set[str] = set()
     booked_directors: Set[str] = set()
 
     active_ctx = context if context is not None else content_based.get_context()
-    active_engine = db_engine if db_engine is not None else engine
+    secret = internal_secret if internal_secret is not None else _get_internal_secret()
+    if not secret:
+        print(f"[HYBRID-WARN] Thiếu internal secret khi lấy bookings user {user_id}.")
+        return booked_movie_ids, booked_genres, booked_directors
 
+    user_email = _lookup_user_email_from_identity(
+        user_id,
+        identity_url=identity_url,
+        internal_secret=secret,
+    )
+
+    base_ticket_url = (ticket_url or os.getenv("TICKET_SERVICE_URL") or TICKET_SERVICE_URL).rstrip("/")
     try:
-        with active_engine.connect() as conn:
-            user_row = conn.execute(
-                text("SELECT email FROM users WHERE id = :uid"), {"uid": user_id}
-            ).fetchone()
-            user_email = user_row[0] if user_row else ""
+        params: Dict[str, str] = {"userId": str(int(user_id))}
+        if user_email:
+            params["email"] = user_email
+        query = urllib.parse.urlencode(params)
+        url = f"{base_ticket_url}/internal/bookings/confirmed-movies?{query}"
+        payload = collaborative._fetch_internal_json(url, secret=secret, timeout=3.0)
 
-            stmt = text(
-                """
-                SELECT movie_id
-                FROM bookings
-                WHERE (user_id = :uid_str OR user_id = :u_email)
-                  AND status = 'CONFIRMED'
-                """
-            )
-            rows = conn.execute(
-                stmt, {"uid_str": str(user_id), "u_email": user_email}
-            ).fetchall()
-
-            for r in rows:
-                try:
-                    m_id = int(r[0])
-                    booked_movie_ids.append(m_id)
-                    if active_ctx and m_id in active_ctx.id_to_idx:
-                        idx = active_ctx.id_to_idx[m_id]
-                        m = active_ctx.movies_metadata[idx]
-                        genres_text = m.get("genres_text", "") or ""
-                        for g in genres_text.replace(",", " ").split():
-                            if g.strip():
-                                booked_genres.add(g.strip().lower())
-                        director = (m.get("director", "") or "").strip().lower()
-                        if director:
-                            booked_directors.add(director)
-                except ValueError:
-                    continue
+        for raw_mid in payload.get("movieIds") or []:
+            try:
+                m_id = int(raw_mid)
+                booked_movie_ids.append(m_id)
+                if active_ctx and m_id in active_ctx.id_to_idx:
+                    idx = active_ctx.id_to_idx[m_id]
+                    m = active_ctx.movies_metadata[idx]
+                    genres_text = m.get("genres_text", "") or ""
+                    for g in genres_text.replace(",", " ").split():
+                        if g.strip():
+                            booked_genres.add(g.strip().lower())
+                    director = (m.get("director", "") or "").strip().lower()
+                    if director:
+                        booked_directors.add(director)
+            except (ValueError, TypeError):
+                continue
     except Exception as e:
-        print(f"[HYBRID-WARN] Lỗi lấy thông tin bookings của user {user_id}: {e}")
+        print(f"[HYBRID-WARN] Lỗi lấy thông tin bookings của user {user_id} qua API: {e}")
 
     return booked_movie_ids, booked_genres, booked_directors
+
+
+def get_user_bookings_from_db(
+    user_id: int,
+    context: Optional[ContentBasedContext] = None,
+    *_args: Any,
+    **_kwargs: Any,
+) -> Tuple[List[int], Set[str], Set[str]]:
+    """Entrypoint tương thích ngược; ủy quyền qua Identity + Ticket Internal APIs."""
+    return get_user_bookings_from_api(user_id, context=context)
 
 
 def compute_dynamic_alpha(

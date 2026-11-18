@@ -7,8 +7,8 @@
 const mysql = require('mysql2/promise');
 const { DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, NODE_ENV } = require('./config/env');
 
-if (NODE_ENV === 'test' && DB_NAME === 'movieloom_db') {
-    throw new Error('[SECURITY FATAL] Tuyệt đối không được kết nối đến movieloom_db trong môi trường kiểm thử!');
+if (NODE_ENV === 'test' && (DB_NAME === 'movieloom_db' || DB_NAME === 'movieloom_payment_db')) {
+    throw new Error(`[SECURITY FATAL] Tuyệt đối không được kết nối đến ${DB_NAME} trong môi trường kiểm thử!`);
 }
 
 const pool = mysql.createPool({
@@ -29,6 +29,14 @@ async function initDatabase() {
     try {
         connection = await pool.getConnection();
         console.log(`[PAYMENT DB] Kết nối thành công đến MySQL database: ${DB_NAME} (Môi trường: ${NODE_ENV})`);
+
+        const shouldAutoInit = NODE_ENV === 'test' || process.env.DB_AUTO_INIT === 'true';
+        if (!shouldAutoInit) {
+            // Schema được quản lý bằng versioned migrations; tài khoản runtime chỉ có quyền DML.
+            await connection.query('SELECT 1 FROM payment_transactions LIMIT 1');
+            console.log(`[PAYMENT DB] Đã xác thực schema payment_transactions trên ${DB_NAME} (validate mode)`);
+            return true;
+        }
 
         // Tạo bảng payment_transactions
         await connection.query(`

@@ -7,6 +7,11 @@
 const crypto = require('crypto');
 const { JWT_SECRET, INTERNAL_SECRET } = require('../config/env');
 
+const ALLOWED_JWT_ALGORITHMS = Object.freeze({
+    HS256: 'sha256',
+    HS512: 'sha512',
+});
+
 /**
  * Giải mã và kiểm tra chữ ký số của token JWT
  */
@@ -17,26 +22,32 @@ function verifyJwtToken(token) {
 
     const [headerB64, payloadB64, signatureB64] = parts;
 
-    // 1. Kiểm tra Header
+    // 1. Kiểm tra Header & Strict Algorithm Allowlist (HS256, HS512)
     let header;
     try {
         header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'));
     } catch {
         return null;
     }
-    if (!header || header.alg !== 'HS256') {
+    if (
+        !header ||
+        typeof header.alg !== 'string' ||
+        !Object.hasOwn(ALLOWED_JWT_ALGORITHMS, header.alg)
+    ) {
         return null;
     }
 
-    // 2. Xác thực chữ ký số HMAC-SHA256
+    const hmacAlgorithm = ALLOWED_JWT_ALGORITHMS[header.alg];
+
+    // 2. Xác thực chữ ký số HMAC tương ứng với thuật toán trong allowlist
     if (!JWT_SECRET) return null;
-    const hmac = crypto.createHmac('sha256', JWT_SECRET);
+    const hmac = crypto.createHmac(hmacAlgorithm, JWT_SECRET);
     const expectedSig = hmac.update(`${headerB64}.${payloadB64}`).digest('base64url');
 
     if (signatureB64.length !== expectedSig.length) return null;
     const sigBuf = Buffer.from(signatureB64);
     const expBuf = Buffer.from(expectedSig);
-    if (!crypto.timingSafeEqual(sigBuf, expBuf)) return null;
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
 
     // 3. Giải mã Payload
     let payload;

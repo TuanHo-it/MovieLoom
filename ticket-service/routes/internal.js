@@ -29,6 +29,44 @@ function requireInternalSecret(req, res, next) {
 router.use(requireInternalSecret);
 
 /**
+ * GET /internal/bookings/confirmed-movies?userId=...&email=...
+ * Retrieve confirmed movie IDs for Recommendation Service Booking Affinity Boost.
+ * Supports legacy bookings keyed by either numeric userId or email.
+ */
+router.get('/bookings/confirmed-movies', async (req, res) => {
+    const rawUserId = req.query.userId ? String(req.query.userId).trim() : '';
+    const rawEmail = req.query.email ? String(req.query.email).trim() : '';
+
+    if (!rawUserId && !rawEmail) {
+        return res.json({ success: true, movieIds: [] });
+    }
+
+    try {
+        let rows;
+        if (rawUserId && rawEmail && rawUserId !== rawEmail) {
+            [rows] = await pool.query(
+                `SELECT movie_id FROM bookings WHERE (user_id = ? OR user_id = ?) AND status = 'CONFIRMED'`,
+                [rawUserId, rawEmail]
+            );
+        } else {
+            const identifier = rawUserId || rawEmail;
+            [rows] = await pool.query(
+                `SELECT movie_id FROM bookings WHERE user_id = ? AND status = 'CONFIRMED'`,
+                [identifier]
+            );
+        }
+
+        return res.json({
+            success: true,
+            movieIds: rows.map((r) => r.movie_id).filter((id) => id !== null && id !== undefined),
+        });
+    } catch (err) {
+        console.error('[INTERNAL CONFIRMED MOVIES ERROR]', err.message);
+        return res.status(500).json({ error: 'Lỗi server nội bộ khi tra cứu phim đã đặt vé' });
+    }
+});
+
+/**
  * GET /internal/bookings/:id
  * Retrieve authoritative booking details for Payment Service validation
  */

@@ -3,8 +3,10 @@ package com.moviestream.interaction_service.repository;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.moviestream.interaction_service.entity.MovieRating;
 
@@ -24,4 +26,12 @@ public interface MovieRatingRepository extends JpaRepository<MovieRating, Long> 
     List<MovieRating> findAllByUserId(Long userId);
 
     List<MovieRating> findAllByMovieId(Long movieId);
+
+    @Query("""
+        select r
+        from MovieRating r
+        where r.id > :afterId and r.score is not null
+        order by r.id asc
+    """)
+    List<MovieRating> findSnapshotPage(@Param("afterId") Long afterId, Pageable pageable);
 }

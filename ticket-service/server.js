@@ -9,6 +9,7 @@
 const express = require('express');
 const cors = require('cors');
 const { initDatabase, pool } = require('./db');
+const { DB_NAME } = require('./config/env');
 
 const cinemasRouter = require('./routes/cinemas');
 const showtimesRouter = require('./routes/showtimes');
@@ -64,7 +65,7 @@ app.get('/health', async (req, res) => {
         database: {
             type: 'MySQL',
             status: dbStatus,
-            name: process.env.DB_NAME || 'movieloom_db',
+            name: DB_NAME,
             ...(dbError && { error: dbError }),
         },
         timestamp: new Date().toISOString(),
@@ -99,7 +100,7 @@ async function startServer() {
                 console.log('╔═══════════════════════════════════════════╗');
                 console.log('║   🎬  MovieLoom Ticket Service v1.0.0     ║');
                 console.log(`║   ✅  Running on http://localhost:${PORT}    ║`);
-                console.log('║   💾  Database: MySQL (movieloom_db)      ║');
+                console.log(`║   💾  Database: MySQL (${DB_NAME})      ║`);
                 console.log('║   📋  Endpoints:                          ║');
                 console.log('║      GET  /cinemas                        ║');
                 console.log('║      GET  /showtimes                      ║');

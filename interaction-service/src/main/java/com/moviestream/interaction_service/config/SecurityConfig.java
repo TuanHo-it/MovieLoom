@@ -2,6 +2,7 @@ package com.moviestream.interaction_service.config;
 
 import com.moviestream.interaction_service.service.JwtService;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -16,7 +17,11 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http, JwtAuthenticationFilter jwtAuthenticationFilter) throws Exception {
+    public SecurityFilterChain filterChain(
+            HttpSecurity http,
+            JwtAuthenticationFilter jwtAuthenticationFilter,
+            @Value("${internal.secret:${ai.cf.secret:}}") String internalSecret) throws Exception {
+        InternalSecretFilter internalSecretFilter = new InternalSecretFilter(internalSecret);
         http
                 .cors(cors -> cors.disable())
                 .csrf(csrf -> csrf.disable())
@@ -29,6 +34,7 @@ public class SecurityConfig {
                         })
                 )
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/internal/**").hasRole("INTERNAL")
                         .requestMatchers(HttpMethod.GET, "/api/v1/ratings/movie/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/ratings/stats/**").permitAll()
                         .requestMatchers("/api/v1/ratings/**").authenticated()
@@ -36,6 +42,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/user-movies/**").authenticated()
                         .anyRequest().authenticated()
                 )
+                .addFilterBefore(internalSecretFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }

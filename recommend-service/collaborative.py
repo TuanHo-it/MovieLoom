@@ -9,7 +9,11 @@ cả Collaborative Service và Hybrid Recommendation cùng truy cập nhất qu�
 tránh lỗi stale reference khi làm mới (refresh) cache nguyên tử.
 """
 
+import json
 import os
+import urllib.error
+import urllib.parse
+import urllib.request
 from collections import defaultdict
 from dataclasses import dataclass
 from math import sqrt
@@ -19,31 +23,15 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from apscheduler.schedulers.background import BackgroundScheduler
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
-from sqlalchemy import create_engine, text
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 load_dotenv(os.path.join(BASE_DIR, "..", ".env"))
 
-
-def build_db_url() -> str:
-    """Xây dựng chuỗi kết nối cơ sở dữ liệu từ biến môi trường, không hardcode mật khẩu nhạy cảm."""
-    explicit_url = os.getenv("DATABASE_URL")
-    if explicit_url and "${" not in explicit_url:
-        return explicit_url
-    db_host = os.getenv("DB_HOST", "localhost")
-    db_port = os.getenv("DB_PORT", "3306")
-    db_user = os.getenv("DB_USER", "root")
-    db_pass = os.getenv("DB_PASS") or os.getenv("DB_PASSWORD", "123456")
-    db_name = os.getenv("DB_NAME", "movieloom_db")
-    return f"mysql+pymysql://{db_user}:{db_pass}@{db_host}:{db_port}/{db_name}"
-
-
-DB_URL = build_db_url()
-engine = create_engine(DB_URL)
+INTERACTION_SERVICE_URL = (os.getenv("INTERACTION_SERVICE_URL") or "http://localhost:8083").rstrip("/")
 
 # TASK 5: Không sử dụng fallback hardcode dễ đoán. Nếu chưa cấu hình, để rỗng để fail-closed
-INTERNAL_SECRET = os.getenv("CF_INTERNAL_SECRET") or ""
+INTERNAL_SECRET = os.getenv("INTERNAL_SECRET") or os.getenv("CF_INTERNAL_SECRET") or ""
 
 # Singleton scheduler duy nhất cho việc làm mới cache định kỳ
 scheduler = BackgroundScheduler()
@@ -225,38 +213,130 @@ def get_user_ratings_from_cache(
     return dict(snap.ratings_by_user.get(int(user_id), {}))
 
 
-def load_data_from_db(db_engine: Optional[Any] = None) -> bool:
+def _fetch_internal_json(url: str, secret: str, timeout: float = 5.0) -> Dict[str, Any]:
+    """Gọi Internal HTTP API có xác thực X-Internal-Secret và parse JSON trả về."""
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Accept": "application/json",
+            "X-Internal-Secret": secret,
+        },
+        method="GET",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read().decode("utf-8")
+        return json.loads(raw) if raw else {}
+
+
+def load_ratings_snapshot_from_api(
+    interaction_url: Optional[str] = None,
+    internal_secret: Optional[str] = None,
+    page_size: int = 1000,
+) -> bool:
     """
-    Kéo dữ liệu đánh giá từ bảng `movie_ratings` trong MySQL và thực hiện Atomic Snapshot Swap.
+    Kéo toàn bộ snapshot đánh giá theo cursor pagination từ Interaction Service Internal API
+    và thực hiện Atomic Snapshot Swap. Không truy vấn SQL trực tiếp sang DB khác.
     """
-    active_engine = db_engine if db_engine is not None else engine
+    base_url = (interaction_url or os.getenv("INTERACTION_SERVICE_URL") or INTERACTION_SERVICE_URL).rstrip("/")
+    secret = internal_secret if internal_secret is not None else (
+        INTERNAL_SECRET or os.getenv("INTERNAL_SECRET") or os.getenv("CF_INTERNAL_SECRET") or ""
+    )
+
+    if not secret:
+        print("[ERROR] Thiếu INTERNAL_SECRET/CF_INTERNAL_SECRET khi đồng bộ snapshot từ interaction-service.")
+        return False
+
     new_ratings_by_user: Dict[int, Dict[int, float]] = defaultdict(dict)
     new_ratings_by_item: Dict[int, Dict[int, float]] = defaultdict(dict)
 
     try:
-        with active_engine.connect() as conn:
-            query = text("SELECT user_id, movie_id, score FROM movie_ratings WHERE score IS NOT NULL")
-            result = conn.execute(query)
+        after_id = 0
+        has_more = True
+        safe_limit = max(1, min(int(page_size), 2000))
+        max_pages = 10000
 
-            for row in result:
-                new_ratings_by_user[int(row.user_id)][int(row.movie_id)] = float(row.score)
-                new_ratings_by_item[int(row.movie_id)][int(row.user_id)] = float(row.score)
+        for page_idx in range(max_pages):
+            if not has_more:
+                break
+            query = urllib.parse.urlencode({"afterId": after_id, "limit": safe_limit})
+            url = f"{base_url}/internal/ratings/snapshot?{query}"
+            payload = _fetch_internal_json(url, secret=secret, timeout=10.0)
+
+            if not isinstance(payload, dict):
+                raise RuntimeError("Incomplete ratings snapshot: response is not a valid JSON object")
+
+            raw_items = payload.get("items")
+            if not isinstance(raw_items, list):
+                raise RuntimeError("Incomplete ratings snapshot: items must be a list")
+
+            for row in raw_items:
+                if not isinstance(row, dict):
+                    continue
+                uid = row.get("userId")
+                mid = row.get("movieId")
+                score = row.get("score")
+                if uid is None or mid is None or score is None:
+                    continue
+                try:
+                    uid_int = int(uid)
+                    mid_int = int(mid)
+                    score_float = float(score)
+                except (ValueError, TypeError):
+                    continue
+                new_ratings_by_user[uid_int][mid_int] = score_float
+                new_ratings_by_item[mid_int][uid_int] = score_float
+
+            if "hasMore" not in payload or not isinstance(payload["hasMore"], bool):
+                raise RuntimeError("Incomplete ratings snapshot: 'hasMore' field is required and must be of boolean type")
+            has_more = payload["hasMore"]
+            raw_next_id = payload.get("nextAfterId")
+            if has_more:
+                if raw_next_id is None:
+                    raise RuntimeError("Incomplete ratings snapshot: missing nextAfterId when hasMore is True")
+                try:
+                    next_after_id = int(raw_next_id)
+                except (TypeError, ValueError):
+                    raise RuntimeError(f"Incomplete ratings snapshot: invalid nextAfterId value {raw_next_id}")
+
+                if not raw_items:
+                    raise RuntimeError("Incomplete ratings snapshot: hasMore is True but items list is empty")
+                if next_after_id <= after_id:
+                    raise RuntimeError(
+                        f"Incomplete ratings snapshot: invalid pagination cursor (nextAfterId={next_after_id} <= afterId={after_id})"
+                    )
+                after_id = next_after_id
+            else:
+                if raw_next_id is not None:
+                    try:
+                        after_id = int(raw_next_id)
+                    except (TypeError, ValueError):
+                        pass
+
+        if has_more:
+            raise RuntimeError("Incomplete ratings snapshot: page limit reached")
 
         new_user_mean_ratings = calculate_user_means(new_ratings_by_user)
 
         # TRÁO ĐỔI NGUYÊN TỬ SNAPSHOT: Build hoàn tất rồi mới swap trong một bước
         snap = _publish_new_snapshot(new_ratings_by_user, new_ratings_by_item, new_user_mean_ratings)
-        print(f"[SUCCESS] Đã load snapshot gồm {len(snap.ratings_by_user)} users và {len(snap.ratings_by_item)} movies.")
+        print(f"[SUCCESS] Đã load snapshot qua API gồm {len(snap.ratings_by_user)} users và {len(snap.ratings_by_item)} movies.")
         return True
     except Exception as e:
-        print(f"[ERROR] Lỗi khi kéo dữ liệu từ DB: {e}")
+        print(f"[ERROR] Lỗi khi kéo snapshot ratings từ interaction-service: {e}")
         return False
 
 
-def ensure_cache_loaded(db_engine: Optional[Any] = None) -> None:
-    """Tự động nạp cache từ DB lần đầu tiên nếu tiến trình hiện tại chưa nạp."""
+def load_data_from_db(*_args: Any, **_kwargs: Any) -> bool:
+    """
+    Entrypoint tương thích ngược cho CF refresh; ủy quyền hoàn toàn qua Internal API của interaction-service.
+    """
+    return load_ratings_snapshot_from_api()
+
+
+def ensure_cache_loaded(*_args: Any, **_kwargs: Any) -> None:
+    """Tự động nạp cache từ interaction-service lần đầu tiên nếu tiến trình hiện tại chưa nạp."""
     if not is_cache_loaded():
-        load_data_from_db(db_engine=db_engine)
+        load_data_from_db()
 
 
 def start_refresh_scheduler(interval_minutes: int = 5) -> None:

@@ -9,8 +9,8 @@ const mysql = require('mysql2/promise');
 const { DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, NODE_ENV } = require('./config/env');
 
 // Kiểm tra phòng ngừa lỗi ghi nhầm vào production/development database khi chạy test
-if (NODE_ENV === 'test' && DB_NAME === 'movieloom_db') {
-    throw new Error('[SECURITY FATAL] Tuyệt đối không được kết nối đến movieloom_db trong môi trường kiểm thử!');
+if (NODE_ENV === 'test' && (DB_NAME === 'movieloom_db' || DB_NAME === 'movieloom_ticket_db')) {
+    throw new Error(`[SECURITY FATAL] Tuyệt đối không được kết nối đến ${DB_NAME} trong môi trường kiểm thử!`);
 }
 
 const pool = mysql.createPool({
@@ -34,6 +34,15 @@ async function initDatabase() {
     try {
         connection = await pool.getConnection();
         console.log(`[DB] Kết nối thành công đến MySQL database: ${DB_NAME} (Môi trường: ${NODE_ENV})`);
+
+        const shouldAutoInit = NODE_ENV === 'test' || process.env.DB_AUTO_INIT === 'true';
+        if (!shouldAutoInit) {
+            // Schema được quản lý bằng versioned migrations; tài khoản runtime chỉ có quyền DML.
+            await connection.query('SELECT 1 FROM bookings LIMIT 1');
+            await connection.query('SELECT 1 FROM booking_seats LIMIT 1');
+            console.log(`[DB] Đã xác thực schema bookings & booking_seats trên ${DB_NAME} (validate mode)`);
+            return true;
+        }
 
         // 1. Tạo bảng bookings
         await connection.query(`

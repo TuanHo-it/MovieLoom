@@ -517,11 +517,222 @@ class TestRecommendServiceFastAPIApp(unittest.TestCase):
                     for alias in node.names:
                         self.assertNotIn("sentence_transformers", alias.name)
                         self.assertNotIn("google.genai", alias.name)
+                        self.assertNotIn("sqlalchemy", alias.name)
+                        self.assertNotIn("pymysql", alias.name)
                 elif isinstance(node, ast.ImportFrom):
                     mod_name = node.module or ""
                     self.assertNotIn("sentence_transformers", mod_name)
                     self.assertNotIn("google.genai", mod_name)
                     self.assertNotIn("ai_service", mod_name)
+                    self.assertNotIn("sqlalchemy", mod_name)
+                    self.assertNotIn("pymysql", mod_name)
+
+    def test_r4_cf_snapshot_paginated_api_and_preserve_on_error(self):
+        """R4.DB-1: CF refresh kéo snapshot phân trang qua Internal API và giữ snapshot cũ nếu API lỗi."""
+        pages = [
+            {
+                "items": [
+                    {"userId": 10, "movieId": 101, "score": 9},
+                    {"userId": 10, "movieId": 102, "score": 8},
+                ],
+                "nextAfterId": 2,
+                "hasMore": True,
+            },
+            {
+                "items": [
+                    {"userId": 11, "movieId": 101, "score": 8},
+                    {"userId": 11, "movieId": 103, "score": 9},
+                ],
+                "nextAfterId": 4,
+                "hasMore": False,
+            },
+        ]
+        call_urls = []
+
+        def fake_fetch(url, secret, timeout=10.0):
+            call_urls.append((url, secret))
+            return pages.pop(0)
+
+        with patch.object(collaborative, "_fetch_internal_json", side_effect=fake_fetch):
+            ok = collaborative.load_ratings_snapshot_from_api(
+                interaction_url="http://interaction-service:8083",
+                internal_secret="sec-r4",
+                page_size=2,
+            )
+        self.assertTrue(ok)
+        self.assertEqual(len(call_urls), 2)
+        self.assertIn("afterId=0", call_urls[0][0])
+        self.assertIn("afterId=2", call_urls[1][0])
+        snap = collaborative.get_snapshot()
+        self.assertEqual(snap.ratings_by_user[10][101], 9.0)
+        self.assertEqual(snap.ratings_by_user[11][103], 9.0)
+
+        # Khi API tạm thời lỗi -> không xóa snapshot đang có
+        with patch.object(collaborative, "_fetch_internal_json", side_effect=RuntimeError("connection refused")):
+            ok_fail = collaborative.load_ratings_snapshot_from_api(
+                interaction_url="http://interaction-service:8083",
+                internal_secret="sec-r4",
+            )
+        self.assertFalse(ok_fail)
+        self.assertEqual(collaborative.get_snapshot().ratings_by_user[10][101], 9.0)
+
+    def test_r4_fix3_pagination_edge_cases_and_recovery(self):
+        """FIX 3: Ngăn chặn partial snapshot publication khi pagination gặp lỗi và xác minh fail-closed."""
+        # 0. Thiết lập snapshot ban đầu làm baseline
+        collaborative.set_cache_data({99: {901: 7.5}})
+        baseline_snap = collaborative.get_snapshot()
+        self.assertEqual(baseline_snap.ratings_by_user[99][901], 7.5)
+
+        # 1. hasMore=True nhưng items rỗng -> Không publish, giữ snapshot cũ
+        empty_items_page = {"items": [], "nextAfterId": 10, "hasMore": True}
+        with patch.object(collaborative, "_fetch_internal_json", return_value=empty_items_page):
+            ok = collaborative.load_ratings_snapshot_from_api(
+                interaction_url="http://interaction-service:8083",
+                internal_secret="sec-r4",
+            )
+        self.assertFalse(ok)
+        self.assertEqual(collaborative.get_snapshot().ratings_by_user[99][901], 7.5)
+
+        # 2. hasMore=True nhưng nextAfterId không tăng (stalled/regressed cursor) -> Không publish
+        stalled_cursor_page = {
+            "items": [{"userId": 88, "movieId": 801, "score": 9}],
+            "nextAfterId": 0,
+            "hasMore": True,
+        }
+        with patch.object(collaborative, "_fetch_internal_json", return_value=stalled_cursor_page):
+            ok = collaborative.load_ratings_snapshot_from_api(
+                interaction_url="http://interaction-service:8083",
+                internal_secret="sec-r4",
+            )
+        self.assertFalse(ok)
+        self.assertEqual(collaborative.get_snapshot().ratings_by_user[99][901], 7.5)
+
+        # 3. HTTP response sai định dạng (không phải dict hoặc items không phải list) -> Không publish
+        with patch.object(collaborative, "_fetch_internal_json", return_value={"items": "invalid_not_a_list", "hasMore": False}):
+            ok = collaborative.load_ratings_snapshot_from_api(
+                interaction_url="http://interaction-service:8083",
+                internal_secret="sec-r4",
+            )
+        self.assertFalse(ok)
+        self.assertEqual(collaborative.get_snapshot().ratings_by_user[99][901], 7.5)
+
+        # 3b. Thiếu trường hasMore -> Bắt buộc có hasMore -> Không publish, trả False, giữ snapshot cũ
+        with patch.object(
+            collaborative,
+            "_fetch_internal_json",
+            return_value={"items": [{"userId": 88, "movieId": 801, "score": 9}], "nextAfterId": 1},
+        ):
+            ok = collaborative.load_ratings_snapshot_from_api(
+                interaction_url="http://interaction-service:8083",
+                internal_secret="sec-r4",
+            )
+        self.assertFalse(ok)
+        self.assertEqual(collaborative.get_snapshot().ratings_by_user[99][901], 7.5)
+
+        # 3c. hasMore không phải kiểu boolean (ví dụ string "false" hoặc int 1) -> Không publish, trả False, giữ snapshot cũ
+        with patch.object(
+            collaborative,
+            "_fetch_internal_json",
+            return_value={"items": [{"userId": 88, "movieId": 801, "score": 9}], "nextAfterId": 1, "hasMore": "false"},
+        ):
+            ok = collaborative.load_ratings_snapshot_from_api(
+                interaction_url="http://interaction-service:8083",
+                internal_secret="sec-r4",
+            )
+        self.assertFalse(ok)
+        self.assertEqual(collaborative.get_snapshot().ratings_by_user[99][901], 7.5)
+
+        with patch.object(
+            collaborative,
+            "_fetch_internal_json",
+            return_value={"items": [{"userId": 88, "movieId": 801, "score": 9}], "nextAfterId": 1, "hasMore": 1},
+        ):
+            ok = collaborative.load_ratings_snapshot_from_api(
+                interaction_url="http://interaction-service:8083",
+                internal_secret="sec-r4",
+            )
+        self.assertFalse(ok)
+        self.assertEqual(collaborative.get_snapshot().ratings_by_user[99][901], 7.5)
+
+        # 4. Exceed page limit: mock loop vượt max_pages với hasMore=True -> Không publish
+        def infinite_pages(url, secret, timeout=10.0):
+            # parse current afterId
+            from urllib.parse import parse_qs, urlparse
+            parsed = parse_qs(urlparse(url).query)
+            current_after = int(parsed.get("afterId", [0])[0])
+            return {
+                "items": [{"userId": 1, "movieId": 1, "score": 8}],
+                "nextAfterId": current_after + 1,
+                "hasMore": True,
+            }
+
+        # Giả lập với mock max_pages nhỏ (bằng cách patch range hoặc gọi)
+        with patch("collaborative.range", return_value=range(3), create=True), patch.object(
+            collaborative, "_fetch_internal_json", side_effect=infinite_pages
+        ):
+            ok = collaborative.load_ratings_snapshot_from_api(
+                interaction_url="http://interaction-service:8083",
+                internal_secret="sec-r4",
+            )
+        self.assertFalse(ok)
+        self.assertEqual(collaborative.get_snapshot().ratings_by_user[99][901], 7.5)
+
+        # 5. Phục hồi thành công ở lần refresh hợp lệ tiếp theo
+        valid_page = {
+            "items": [
+                {"userId": 200, "movieId": 201, "score": 9.5},
+            ],
+            "nextAfterId": 1,
+            "hasMore": False,
+        }
+        with patch.object(collaborative, "_fetch_internal_json", return_value=valid_page):
+            ok_recover = collaborative.load_ratings_snapshot_from_api(
+                interaction_url="http://interaction-service:8083",
+                internal_secret="sec-r4",
+            )
+        self.assertTrue(ok_recover)
+        new_snap = collaborative.get_snapshot()
+        self.assertIn(200, new_snap.ratings_by_user)
+        self.assertEqual(new_snap.ratings_by_user[200][201], 9.5)
+
+    def test_r4_hybrid_api_decoupling_booking_boost_and_fallbacks(self):
+        """R4.DB-1: Hybrid lấy ratings + bookings (legacy email mapping) qua Internal APIs và fallback an toàn."""
+        collaborative.set_cache_data({7: {101: 9.0}})
+
+        def fake_fetch(url, secret, timeout=5.0):
+            if "/internal/ratings/user/7" in url:
+                return {"userId": 7, "ratings": [{"movieId": 101, "score": 9}]}
+            if "/internal/users/7" in url:
+                return {"id": 7, "email": "legacy7@example.com"}
+            if "/internal/bookings/confirmed-movies" in url:
+                self.assertIn("userId=7", url)
+                self.assertIn("email=legacy7%40example.com", url)
+                return {"success": True, "movieIds": ["103"]}
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        with patch.object(collaborative, "INTERNAL_SECRET", "sec-r4"), patch.object(
+            collaborative, "_fetch_internal_json", side_effect=fake_fetch
+        ):
+            res = hybrid.generate_hybrid_recommendations(user_id=7, top_k=5, context=self.ctx)
+
+        self.assertEqual(res.status, "success")
+        self.assertEqual(res.user_ratings_count, 1)
+        self.assertEqual(res.user_bookings_count, 1)
+        # Phim 104 có thể loại Drama trùng với phim đã đặt vé 103 (Drama Romance) -> được Booking Boost (+20%)
+        rec_104 = next((r for r in res.recommendations if r.id == 104), None)
+        self.assertIsNotNone(rec_104)
+        self.assertTrue(rec_104.booking_boosted)
+        self.assertAlmostEqual(rec_104.final_score, rec_104.hybrid_score * 1.20, places=3)
+
+        # Fallback khi cả Interaction, Identity, Ticket tạm thời unreachable -> không trả rỗng, không 500
+        with patch.object(collaborative, "INTERNAL_SECRET", "sec-r4"), patch.object(
+            collaborative, "_fetch_internal_json", side_effect=RuntimeError("upstream down")
+        ):
+            res_fb = hybrid.generate_hybrid_recommendations(user_id=7, top_k=5, context=self.ctx)
+        self.assertEqual(res_fb.status, "success")
+        self.assertEqual(res_fb.user_ratings_count, 1)  # Lấy từ CF snapshot fallback
+        self.assertEqual(res_fb.user_bookings_count, 0)
+        self.assertGreater(len(res_fb.recommendations), 0)
 
 
 if __name__ == "__main__":

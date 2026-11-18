@@ -13,15 +13,19 @@
  */
 
 // ─── Ensure Isolated Test Environment Configuration ──────────────────────────
+const path = require('path');
+require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
 process.env.NODE_ENV = 'test';
-process.env.TEST_DB_NAME = process.env.TEST_DB_NAME || 'movieloom_test_db';
-process.env.DB_PORT = process.env.DB_PORT || '3307';
+process.env.TICKET_TEST_DB_NAME = process.env.TICKET_TEST_DB_NAME || 'movieloom_ticket_test_db';
+process.env.PAYMENT_TEST_DB_NAME = process.env.PAYMENT_TEST_DB_NAME || 'movieloom_payment_test_db';
+process.env.TEST_DB_NAME = process.env.TICKET_TEST_DB_NAME;
+process.env.DB_PORT = process.env.DB_PORT_HOST || process.env.DB_PORT || '3307';
 process.env.DB_HOST = process.env.DB_HOST || '127.0.0.1';
-process.env.DB_PASSWORD = process.env.DB_PASSWORD || '123456';
-process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_jwt_secret_must_be_at_least_32_bytes_long_12345';
-process.env.INTERNAL_SECRET = process.env.INTERNAL_SECRET || 'test_internal_secret_key';
-process.env.VNPAY_TMN_CODE = process.env.VNPAY_TMN_CODE || 'DT0K99TT';
-process.env.VNPAY_HASH_SECRET = process.env.VNPAY_HASH_SECRET || 'test_vnpay_hash_secret_key_1234567890';
+process.env.DB_PASSWORD = process.env.DB_PASSWORD || process.env.DB_PASS || '123456';
+process.env.JWT_SECRET = 'test_jwt_secret_must_be_at_least_32_bytes_long_12345';
+process.env.INTERNAL_SECRET = 'test_internal_secret_key';
+process.env.VNPAY_TMN_CODE = 'DT0K99TT';
+process.env.VNPAY_HASH_SECRET = 'test_vnpay_hash_secret_key_1234567890';
 
 const { test, describe, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
@@ -66,7 +70,8 @@ function createJwt(payload = {}, secret = JWT_SECRET, alg = 'HS256') {
         return `${headerB64}.${payloadB64}.`;
     }
 
-    const hmac = crypto.createHmac('sha256', secret);
+    const hmacAlgo = alg === 'HS512' ? 'sha512' : (alg === 'HS384' ? 'sha384' : 'sha256');
+    const hmac = crypto.createHmac(hmacAlgo, secret);
     const signature = hmac.update(`${headerB64}.${payloadB64}`).digest('base64url');
     return `${headerB64}.${payloadB64}.${signature}`;
 }
@@ -131,16 +136,14 @@ before(async () => {
     process.env.PAYMENT_SERVICE_URL = paymentBaseUrl;
     ticketClient.baseUrl = baseUrl;
 
-    console.log(`[TEST SERVERS] Ticket: ${baseUrl}, Payment: ${paymentBaseUrl} against ${process.env.TEST_DB_NAME}`);
+    console.log(`[TEST SERVERS] Ticket: ${baseUrl} (${process.env.TICKET_TEST_DB_NAME}), Payment: ${paymentBaseUrl} (${process.env.PAYMENT_TEST_DB_NAME})`);
 });
 
 after(async () => {
-    // Dọn dẹp có chọn lọc các booking do test tạo ra
+    // Dọn dẹp có chọn lọc các booking do test tạo ra trên đúng DB sở hữu từng service
     if (createdBookingIds.size > 0) {
         const ids = Array.from(createdBookingIds);
-        try {
-            await pool.query('DELETE FROM payment_transactions WHERE booking_id IN (?)', [ids]);
-        } catch (ignored) {}
+        await paymentPool.query('DELETE FROM payment_transactions WHERE booking_id IN (?)', [ids]);
         await pool.query('DELETE FROM booking_seats WHERE booking_id IN (?)', [ids]);
         await pool.query('DELETE FROM bookings WHERE id IN (?)', [ids]);
     }
@@ -251,6 +254,85 @@ describe('1. JWT Authentication & Strict Cryptographic Validation', () => {
         });
         assert.equal(res.status, 200);
         assert.ok(res.data.success);
+    });
+
+    test('ok 11 - Cho phép JWT HS256 hợp lệ truy cập endpoint (200/400 validation thay vì 401)', async () => {
+        const hs256Token = createJwt({ role: 'USER', userId: 'user_hs256' }, JWT_SECRET, 'HS256');
+        const res = await request('/bookings', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${hs256Token}` },
+            body: {},
+        });
+        // Không bị 401 Unauthorized (JWT hợp lệ, body rỗng nên bị 400 Bad Request)
+        assert.notEqual(res.status, 401);
+    });
+
+    test('ok 12 - Cho phép JWT HS512 hợp lệ truy cập endpoint (JWT Alignment)', async () => {
+        const hs512Token = createJwt({ role: 'USER', userId: 'user_hs512' }, JWT_SECRET, 'HS512');
+        const res = await request('/bookings', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${hs512Token}` },
+            body: {},
+        });
+        assert.notEqual(res.status, 401);
+    });
+
+    test('ok 13 - Từ chối JWT sử dụng thuật toán ngoài allowlist (ví dụ HS384) (401)', async () => {
+        const hs384Token = createJwt({ role: 'USER' }, JWT_SECRET, 'HS384');
+        const res = await request('/bookings', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${hs384Token}` },
+            body: {},
+        });
+        assert.equal(res.status, 401);
+    });
+
+    test('ok 14 - Từ chối JWT có payload bị sửa đổi sau khi ký (Tampered Payload) (401)', async () => {
+        const validToken = createJwt({ role: 'USER', userId: 'legit_user' });
+        const parts = validToken.split('.');
+        const tamperedPayload = Buffer.from(JSON.stringify({
+            sub: 'attacker@evil.com',
+            userId: 'legit_user',
+            role: 'ADMIN',
+            exp: Math.floor(Date.now() / 1000) + 3600,
+        })).toString('base64url');
+        const tamperedToken = `${parts[0]}.${tamperedPayload}.${parts[2]}`;
+        const res = await request('/bookings', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${tamperedToken}` },
+            body: {},
+        });
+        assert.equal(res.status, 401);
+    });
+
+    test('ok 15 - Từ chối JWT đổi header sang HS512 nhưng chữ ký là của HS256 (Algorithm Confusion) (401)', async () => {
+        const hs256Token = createJwt({ role: 'USER' }, JWT_SECRET, 'HS256');
+        const parts = hs256Token.split('.');
+        const newHeaderB64 = Buffer.from(JSON.stringify({ alg: 'HS512', typ: 'JWT' })).toString('base64url');
+        const confusedToken = `${newHeaderB64}.${parts[1]}.${parts[2]}`;
+        const res = await request('/bookings', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${confusedToken}` },
+            body: {},
+        });
+        assert.equal(res.status, 401);
+    });
+
+    test('ok 16 - Từ chối JWT sai định dạng không đủ 3 phần hoặc malformed base64url (401)', async () => {
+        const malformedTokens = [
+            'invalid.token',
+            'too.many.parts.here.extra',
+            '!!!.@@@.###',
+            'Bearer',
+        ];
+        for (const badToken of malformedTokens) {
+            const res = await request('/bookings', {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${badToken}` },
+                body: {},
+            });
+            assert.equal(res.status, 401);
+        }
     });
 });
 
@@ -832,8 +914,10 @@ describe('6. Safe Test Database Isolation & Cleanup', () => {
     });
 
     test('ok 3 - Fail-fast check: Hệ thống từ chối kết nối nếu TEST_DB_NAME không được cấu hình hoặc trùng DB_NAME chính', () => {
-        const defaultDb = (process.env.DB_NAME || 'movieloom_db').trim();
-        assert.notEqual(process.env.TEST_DB_NAME, defaultDb, 'TEST_DB_NAME không được trùng với main DB');
+        const defaultDb = (process.env.DB_NAME || 'movieloom_ticket_db').trim();
+        assert.notEqual(process.env.TICKET_TEST_DB_NAME, defaultDb, 'TICKET_TEST_DB_NAME không được trùng với main DB');
+        assert.notEqual(process.env.TICKET_TEST_DB_NAME, 'movieloom_db', 'TICKET_TEST_DB_NAME không được trùng với movieloom_db');
+        assert.notEqual(process.env.TICKET_TEST_DB_NAME, process.env.PAYMENT_TEST_DB_NAME, 'Ticket test DB và Payment test DB phải tách biệt');
     });
 
     test('ok 4 - Concurrency Isolation: Hai test runs chạy đồng thời không xóa lẫn nhau trong quá trình cleanup', () => {
@@ -842,5 +926,35 @@ describe('6. Safe Test Database Isolation & Cleanup', () => {
         for (const id of runASet) {
             assert.equal(runBSet.has(id), false);
         }
+    });
+
+    test('ok 5 - Internal API /internal/bookings/confirmed-movies: Fail-closed 403 & hỗ trợ legacy userId/email (R4.DB-1)', async () => {
+        const resNoSecret = await request('/internal/bookings/confirmed-movies?userId=901');
+        assert.equal(resNoSecret.status, 403);
+
+        const bkNumeric = `BK_INT_NUM_${Date.now()}`;
+        const bkEmail = `BK_INT_EML_${Date.now()}`;
+        const bkPending = `BK_INT_PND_${Date.now()}`;
+        createdBookingIds.add(bkNumeric);
+        createdBookingIds.add(bkEmail);
+        createdBookingIds.add(bkPending);
+
+        await pool.query(
+            `INSERT INTO bookings (id, user_id, movie_id, movie_title, showtime_id, cinema_id, cinema_name, booking_date, start_time, seats, total_amount, status, payment_status, booked_at)
+             VALUES
+             (?, '901', '550', 'Fight Club', 'st_1', 'c_1', 'CGV', '2026-11-20', '14:00', '[]', 85000, 'CONFIRMED', 'PAID', NOW()),
+             (?, 'legacy901@example.com', '155', 'The Dark Knight', 'st_1', 'c_1', 'CGV', '2026-11-20', '14:00', '[]', 85000, 'CONFIRMED', 'UNPAID', NOW()),
+             (?, '901', '27205', 'Inception', 'st_1', 'c_1', 'CGV', '2026-11-20', '14:00', '[]', 85000, 'PENDING_PAYMENT', 'UNPAID', NOW())`,
+            [bkNumeric, bkEmail, bkPending]
+        );
+
+        const resOk = await request('/internal/bookings/confirmed-movies?userId=901&email=legacy901%40example.com', {
+            headers: { 'X-Internal-Secret': process.env.INTERNAL_SECRET },
+        });
+        assert.equal(resOk.status, 200);
+        assert.equal(resOk.data.success, true);
+        assert.ok(resOk.data.movieIds.includes('550'));
+        assert.ok(resOk.data.movieIds.includes('155'));
+        assert.ok(!resOk.data.movieIds.includes('27205'));
     });
 });
