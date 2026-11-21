@@ -1,7 +1,9 @@
 package com.moviestream.backend_service;
 
+import com.moviestream.backend_service.config.InternalSecretFilter;
 import com.moviestream.backend_service.controller.AdminStatsController;
 import com.moviestream.backend_service.controller.AuthController;
+import com.moviestream.backend_service.controller.InternalUserController;
 import com.moviestream.backend_service.controller.UserController;
 import com.moviestream.backend_service.dto.AdminStatsDTO;
 import com.moviestream.backend_service.dto.AuthResponseDTO;
@@ -22,6 +24,9 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.repository.query.FluentQuery;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -249,6 +254,60 @@ class IdentityServiceTests {
         assertEquals(0L, dto.totalRatings());
         assertEquals(0L, dto.totalBookings());
         assertEquals(0L, dto.totalRevenue());
+    }
+
+    // ─── Internal API & Secret Filter Tests (R4.DB-1) ────────────────────────
+
+    @Test
+    @DisplayName("InternalUserController: Trả id & email tối thiểu cho user tồn tại và 404 khi không có")
+    void testInternalUserLookup() {
+        User u = new User();
+        u.setEmail("legacy@example.com");
+        u.setPassword("pass");
+        u.setFullName("Legacy User");
+        User saved = userRepository.save(u);
+
+        InternalUserController internalController = new InternalUserController(userRepository);
+        ResponseEntity<?> okRes = internalController.getInternalUserLookup(saved.getId());
+        assertEquals(HttpStatus.OK, okRes.getStatusCode());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> body = (Map<String, Object>) okRes.getBody();
+        assertNotNull(body);
+        assertEquals(saved.getId(), body.get("id"));
+        assertEquals("legacy@example.com", body.get("email"));
+        assertFalse(body.containsKey("password"));
+
+        ResponseEntity<?> notFoundRes = internalController.getInternalUserLookup(999999L);
+        assertEquals(HttpStatus.NOT_FOUND, notFoundRes.getStatusCode());
+    }
+
+    @Test
+    @DisplayName("InternalSecretFilter: Fail-closed 403 khi thiếu/sai secret và cho qua khi hợp lệ")
+    void testInternalSecretFilter() throws Exception {
+        InternalSecretFilter filter = new InternalSecretFilter("r4-internal-secret-123");
+
+        MockHttpServletRequest missingReq = new MockHttpServletRequest("GET", "/internal/users/1");
+        MockHttpServletResponse missingRes = new MockHttpServletResponse();
+        MockFilterChain missingChain = new MockFilterChain();
+        filter.doFilter(missingReq, missingRes, missingChain);
+        assertEquals(403, missingRes.getStatus());
+        assertNull(missingChain.getRequest());
+
+        MockHttpServletRequest wrongReq = new MockHttpServletRequest("GET", "//internal/users/1");
+        wrongReq.addHeader("X-Internal-Secret", "wrong-secret");
+        MockHttpServletResponse wrongRes = new MockHttpServletResponse();
+        MockFilterChain wrongChain = new MockFilterChain();
+        filter.doFilter(wrongReq, wrongRes, wrongChain);
+        assertEquals(403, wrongRes.getStatus());
+        assertNull(wrongChain.getRequest());
+
+        MockHttpServletRequest validReq = new MockHttpServletRequest("GET", "/internal/users/1");
+        validReq.addHeader("X-Internal-Secret", "r4-internal-secret-123");
+        MockHttpServletResponse validRes = new MockHttpServletResponse();
+        MockFilterChain validChain = new MockFilterChain();
+        filter.doFilter(validReq, validRes, validChain);
+        assertEquals(200, validRes.getStatus());
+        assertNotNull(validChain.getRequest());
     }
 
     // ─── Test Helper Classes (Fast, In-Memory, No ByteBuddy/Attach API) ──────

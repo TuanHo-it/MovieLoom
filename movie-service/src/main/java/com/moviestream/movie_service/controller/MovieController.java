@@ -4,6 +4,7 @@ import com.moviestream.movie_service.dto.MovieDTO;
 import com.moviestream.movie_service.entity.Movie;
 import com.moviestream.movie_service.repository.MovieRepository;
 import com.moviestream.movie_service.service.MovieService;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
 
+@Tag(name = "Movie Catalog", description = "Danh mục phim")
 @RestController
 @RequestMapping("/api/v1/movies")
 @CrossOrigin(origins = "*")

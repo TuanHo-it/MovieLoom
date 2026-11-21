@@ -42,6 +42,7 @@ services:
       - EMBEDDINGS_DIR=/app/embeddings
       - RECOMMEND_SERVICE_URL=http://recommend-service:8001
       - CF_INTERNAL_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
+      - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
       - PYTHONUNBUFFERED=1
     volumes:
       - ./movie-data-prep/embeddings:/app/embeddings
@@ -71,6 +72,7 @@ services:
       - TICKET_SERVICE_URL=http://ticket-service:8002
       - INTERNAL_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
       - CF_INTERNAL_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
+      - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
       - EMBEDDINGS_DIR=/app/embeddings
       - PYTHONUNBUFFERED=1
     volumes:
@@ -108,6 +110,7 @@ services:
       - VNPAY_HASH_SECRET=${VNPAY_HASH_SECRET:-test_vnpay_hash_secret_key_1234567890}
       - VNPAY_API_URL=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html
       - VNPAY_RETURN_URL=${VNPAY_RETURN_URL:-http://localhost:5173/payment-return}
+      - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
     depends_on:
       mysql:
         condition: service_healthy
@@ -139,6 +142,7 @@ services:
       - VNPAY_HASH_SECRET=${VNPAY_HASH_SECRET:-test_vnpay_hash_secret_key_1234567890}
       - VNPAY_API_URL=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html
       - VNPAY_RETURN_URL=${VNPAY_RETURN_URL:-http://localhost:5173/payment-return}
+      - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
     depends_on:
       mysql:
         condition: service_healthy
@@ -168,6 +172,7 @@ services:
       - TICKET_SERVICE_URL=http://ticket-service:8002
       - PAYMENT_SERVICE_URL=http://payment-service:8004
       - INTERNAL_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
+      - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
     depends_on:
       mysql:
         condition: service_healthy
@@ -197,6 +202,7 @@ services:
       - AI_CF_URL=http://recommend-service:8001/api/v1/cf/recommend
       - AI_CF_REFRESH_URL=http://recommend-service:8001/api/v1/cf/refresh
       - AI_CF_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
+      - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
     depends_on:
       mysql:
         condition: service_healthy
@@ -227,6 +233,7 @@ services:
       - AI_CF_REFRESH_URL=http://recommend-service:8001/api/v1/cf/refresh
       - AI_CF_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
       - INTERNAL_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
+      - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
     depends_on:
       mysql:
         condition: service_healthy
@@ -258,6 +265,7 @@ services:
       - AI_CORE_URL=http://ai-core-service:8000
       - AI_CF_URL=http://recommend-service:8001
       - RECOMMEND_SERVICE_URL=http://recommend-service:8001
+      - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
     depends_on:
       backend-service:
         condition: service_started

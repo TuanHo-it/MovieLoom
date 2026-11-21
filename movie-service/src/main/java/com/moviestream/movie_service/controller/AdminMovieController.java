@@ -4,6 +4,7 @@ import com.moviestream.movie_service.dto.MovieDTO;
 import com.moviestream.movie_service.entity.Movie;
 import com.moviestream.movie_service.repository.MovieRepository;
 import com.moviestream.movie_service.repository.MovieSpecification;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
+@Tag(name = "Admin Movie Management", description = "Quản trị danh mục phim")
 @RestController
 @RequestMapping("/api/v1/admin/movies")
 public class AdminMovieController {

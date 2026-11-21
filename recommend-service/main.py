@@ -144,10 +144,22 @@ async def lifespan(app: FastAPI):
     print("[INFO] Recommendation Service đã tắt Background Task và giải phóng tài nguyên.")
 
 
+def is_swagger_enabled() -> bool:
+    val = os.getenv("SWAGGER_ENABLED", "false").strip().lower()
+    return val in ("true", "1", "yes")
+
+SWAGGER_ENABLED = is_swagger_enabled()
+
 app = FastAPI(
     title="MovieLoom Recommendation Service",
-    description="Microservice độc lập cung cấp Content-Based, Collaborative Filtering và Hybrid Recommendations.",
+    description="Dịch vụ đề xuất phim",
     version="2.0",
+    docs_url="/docs" if SWAGGER_ENABLED else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if SWAGGER_ENABLED else None,
+    servers=[
+        {"url": "/", "description": "API Gateway Origin (Default)"},
+    ],
     lifespan=lifespan,
 )
 
@@ -164,8 +176,8 @@ app.add_middleware(
 # 1. HEALTH CHECKS
 # ==============================================================================
 
-@app.get("/api/v1/recommend/health", tags=["Health"])
-@app.get("/health", tags=["Health"])
+@app.get("/api/v1/recommend/health", tags=["Health"], summary="Kiểm tra trạng thái Recommendation Service", description="Kiểm tra sức khỏe dịch vụ đề xuất phim và trạng thái nạp dữ liệu vector.")
+@app.get("/health", tags=["Health"], summary="Kiểm tra trạng thái Recommendation Service (rút gọn)", description="Kiểm tra sức khỏe dịch vụ đề xuất phim.")
 def recommend_health():
     ctx = content_based.get_context()
     return {
@@ -184,7 +196,7 @@ def recommend_health():
     }
 
 
-@app.get("/api/v1/cf/health", tags=["Collaborative Filtering"])
+@app.get("/api/v1/cf/health", tags=["Collaborative Filtering"], summary="Kiểm tra trạng thái Collaborative Filtering", description="Kiểm tra trạng thái hoạt động và bộ nhớ đệm ma trận tương đồng Item-Based CF.")
 def cf_health():
     return {
         "status": "ok",
@@ -197,7 +209,7 @@ def cf_health():
 # 2. CONTENT-BASED RECOMMENDATION
 # ==============================================================================
 
-@app.get("/api/v1/recommend/similar/{movie_id}", tags=["Content-Based"])
+@app.get("/api/v1/recommend/similar/{movie_id}", tags=["Content-Based"], summary="Gợi ý phim tương tự nội dung", description="Gợi ý các bộ phim có nội dung tương tự nhất dựa trên Exact Vector Cosine Similarity và điểm chất lượng tổng hợp.")
 def get_similar_movies(movie_id: int, top_k: int = Query(default=10, ge=1, le=100)):
     """
     Gợi ý các bộ phim có nội dung tương tự nhất dựa trên Exact Vector Cosine Similarity
@@ -267,6 +279,8 @@ def get_similar_movies(movie_id: int, top_k: int = Query(default=10, ge=1, le=10
     "/api/v1/cf/recommend",
     response_model=collaborative.CollaborativeResponse,
     tags=["Collaborative Filtering"],
+    summary="Gợi ý phim theo lọc cộng tác",
+    description="Đề xuất danh sách phim dựa trên thuật toán Item-Based Collaborative Filtering từ lịch sử đánh giá của người dùng.",
 )
 def collaborative_recommend(request: collaborative.CollaborativeRequest):
     recommendations = collaborative.recommend_item_based(
@@ -280,7 +294,7 @@ def collaborative_recommend(request: collaborative.CollaborativeRequest):
     )
 
 
-@app.post("/api/v1/cf/refresh", tags=["Collaborative Filtering"])
+@app.post("/api/v1/cf/refresh", tags=["Collaborative Filtering"], include_in_schema=False)
 def refresh_cache(x_internal_secret: Optional[str] = Header(None)):
     """API làm mới cache đánh giá thủ công, bắt buộc Header bảo mật (fail-closed)."""
     configured_secret = collaborative.INTERNAL_SECRET
@@ -316,8 +330,8 @@ app.include_router(hybrid.router)
 # 5. ARTIFACTS SYNC & RELOAD ENDPOINT (INTERNAL)
 # ==============================================================================
 
-@app.post("/api/v1/recommend/sync/reload", tags=["Sync"])
-@app.post("/api/v1/recommend/reload", tags=["Sync"])
+@app.post("/api/v1/recommend/sync/reload", tags=["Sync"], include_in_schema=False)
+@app.post("/api/v1/recommend/reload", tags=["Sync"], include_in_schema=False)
 def reload_artifacts_endpoint(x_internal_secret: Optional[str] = Header(None)):
     """
     Endpoint bảo vệ nội bộ nhận tín hiệu từ ai-service sau khi Movie Sync hoàn tất

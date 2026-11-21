@@ -25,7 +25,9 @@ import com.moviestream.movie_service.dto.CollaborativeResponseDTO;
 import com.moviestream.movie_service.dto.MovieDTO;
 import com.moviestream.movie_service.repository.MovieRepository;
 import com.moviestream.movie_service.service.JwtService;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
+@Tag(name = "Collaborative Filtering Proxy", description = "Đề xuất theo hành vi")
 @RestController
 @RequestMapping("/api/v1/collaborative")
 @CrossOrigin(origins = "*")

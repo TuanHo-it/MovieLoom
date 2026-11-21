@@ -34,7 +34,9 @@ import com.moviestream.movie_service.dto.RecommendationRequestDTO;
 import com.moviestream.movie_service.entity.Movie;
 import com.moviestream.movie_service.repository.MovieRepository;
 import com.moviestream.movie_service.service.JwtService;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
+@Tag(name = "Movie Recommendation Proxy", description = "Đề xuất phim")
 @RestController
 @RequestMapping("/api/v1/recommendation")
 @CrossOrigin(origins = "*")

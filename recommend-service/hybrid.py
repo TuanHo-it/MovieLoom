@@ -463,7 +463,7 @@ def generate_hybrid_recommendations(
 router = APIRouter(prefix="/api/v1/recommend/hybrid", tags=["Hybrid Recommendation"])
 
 
-@router.get("/health")
+@router.get("/health", summary="Kiểm tra trạng thái Hybrid Recommendation", description="Kiểm tra trạng thái hệ thống gợi ý kết hợp thích ứng động (Dynamic Alpha Hybrid).")
 def hybrid_health():
     ctx = ensure_context_loaded()
     return {
@@ -479,7 +479,7 @@ def hybrid_health():
     }
 
 
-@router.post("", response_model=HybridRecommendResponse)
+@router.post("", response_model=HybridRecommendResponse, summary="Đề xuất phim kết hợp qua POST", description="Đề xuất danh sách phim kết hợp Content-Based và Collaborative Filtering theo payload JSON.")
 def get_hybrid_recommendations_post(req: HybridRecommendRequest):
     try:
         return generate_hybrid_recommendations(
@@ -491,7 +491,7 @@ def get_hybrid_recommendations_post(req: HybridRecommendRequest):
         raise HTTPException(status_code=500, detail=f"Lỗi phân hệ gợi ý lai: {str(e)}")
 
 
-@router.get("/{user_id}", response_model=HybridRecommendResponse)
+@router.get("/{user_id}", response_model=HybridRecommendResponse, summary="Đề xuất phim kết hợp qua GET", description="Đề xuất danh sách phim kết hợp thích ứng cho người dùng theo User ID.")
 def get_hybrid_recommendations_get(
     user_id: int,
     top_k: int = 10,

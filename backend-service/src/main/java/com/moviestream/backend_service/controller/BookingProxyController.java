@@ -2,6 +2,10 @@ package com.moviestream.backend_service.controller;
 
 import com.moviestream.backend_service.service.JwtService;
 import com.moviestream.backend_service.service.TicketServiceClient;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -10,7 +14,7 @@ import org.springframework.web.client.ResourceAccessException;
 
 import java.util.Map;
 
-
+@Tag(name = "Booking Proxy", description = "Proxy đặt vé & suất chiếu")
 @RestController
 @RequestMapping("/api/v1/booking")
 @CrossOrigin(origins = "*")
@@ -98,6 +102,14 @@ public class BookingProxyController {
      * POST /api/v1/booking/bookings
      * Yêu cầu JWT auth — lấy userId từ token để thêm vào payload
      */
+    @Operation(summary = "Proxy tạo đơn đặt vé xem phim", description = "Chuyển tiếp yêu cầu đặt vé sang Ticket Service.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Tạo đơn đặt vé thành công"),
+            @ApiResponse(responseCode = "400", description = "Dữ liệu không hợp lệ"),
+            @ApiResponse(responseCode = "401", description = "Chưa đăng nhập"),
+            @ApiResponse(responseCode = "409", description = "Ghế đã có người đặt trước đó"),
+            @ApiResponse(responseCode = "503", description = "Dịch vụ vé tạm thời không khả dụng hoặc hệ thống đang bận xử lý suất chiếu (Lock contention)")
+    })
     @PostMapping("/bookings")
     public ResponseEntity<?> createBooking(
             @RequestHeader("Authorization") String authHeader,

@@ -111,7 +111,8 @@ async function request(baseUrl, path, options = {}) {
     return { status: res.status, headers: res.headers, data };
 }
 
-const TEST_SHOWTIME_ID = 'st_cgv-vincom-ba-trieu_hall-1_550_2026-11-20_1400';
+const tomorrowStr = new Date(Date.now() + 86400000 * 2).toISOString().split('T')[0];
+const TEST_SHOWTIME_ID = `st_cgv-vincom-ba-trieu_hall-1_550_${tomorrowStr}_1400`;
 
 // ─── Setup and Teardown ───────────────────────────────────────────────────────
 

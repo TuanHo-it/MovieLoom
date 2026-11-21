@@ -40,7 +40,23 @@ VECTORS_PATH = os.getenv("VECTORS_PATH") or os.path.join(DEFAULT_EMB_DIR, "movie
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
-app = FastAPI(title="MovieStream Core RecSys Engine", version="8.0")
+def is_swagger_enabled() -> bool:
+    val = os.getenv("SWAGGER_ENABLED", "false").strip().lower()
+    return val in ("true", "1", "yes")
+
+SWAGGER_ENABLED = is_swagger_enabled()
+
+app = FastAPI(
+    title="MovieLoom AI Core Service API",
+    description="Dịch vụ AI tư vấn phim & tìm kiếm",
+    version="8.0",
+    docs_url="/docs" if SWAGGER_ENABLED else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if SWAGGER_ENABLED else None,
+    servers=[
+        {"url": "/", "description": "API Gateway Origin (Default)"},
+    ],
+)
 
 #  NẠP DỮ LIỆU & KIỂM TRA BẢO TOÀN INDEX
 
@@ -214,7 +230,7 @@ class MovieSyncItem(BaseModel):
     backdrop_path: Optional[str] = ""
     runtime: Optional[int] = 0
 
-@app.get("/api/v1/health")
+@app.get("/api/v1/health", tags=["Health"], summary="Kiểm tra trạng thái AI Core & FAISS Index", description="Kiểm tra trạng thái hoạt động của AI Core Service, số lượng phim và FAISS Index.")
 def health_check():
     return {
         "status": "ok",
@@ -297,7 +313,7 @@ def apply_mmr_diversification(candidates: list, top_k: int, lambda_param: float 
 
 #  ENDPOINT SYNC DỮ LIỆU ĐỊNH KỲ TỪ SPRING BOOT
 
-@app.post("/api/v1/movies/sync")
+@app.post("/api/v1/movies/sync", tags=["Sync"], summary="Đồng bộ phim mới vào FAISS index và vector embeddings", include_in_schema=False)
 def sync_movies_batch(movies: List[MovieSyncItem]):
     global movie_vectors, movies_metadata, id_to_idx, title_to_idx, movie_title_list
     
@@ -367,7 +383,7 @@ def sync_movies_batch(movies: List[MovieSyncItem]):
 
 #  PIPELINE ĐỀ XUẤT CHÍNH (HYBRID RETRIEVAL)
 
-@app.post("/api/v1/recommend")
+@app.post("/api/v1/recommend", tags=["AI Recommendation"], summary="Đề xuất phim ngữ nghĩa thông minh (Gemini + FAISS)", description="Đề xuất danh sách phim dựa trên ngữ nghĩa câu hỏi, cảm xúc, lịch sử xem phim kết hợp Gemini và FAISS.")
 def recommend_pipeline(req: RecommendRequest):
     try:
         # Bước 1: Phân tích Ý định & Dịch tên phim qua Gemini

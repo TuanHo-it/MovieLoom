@@ -491,4 +491,33 @@ class JwtAuthFilterTest {
         assertThat(json).doesNotContain("8001");
         assertThat(json).doesNotContain("http://localhost");
     }
+
+    @Test
+    @DisplayName("Kịch bản 24: Khi SWAGGER_ENABLED=false, truy cập Swagger/OpenAPI bị trả về 404")
+    void swaggerDisabled_AccessingSwaggerDocs_ShouldReturn404() {
+        JwtAuthFilter disabledFilter = new JwtAuthFilter(TEST_SECRET, false);
+        MockServerHttpRequest req = MockServerHttpRequest.get("/swagger-ui/index.html").build();
+        ServerWebExchange exchange = MockServerWebExchange.from(req);
+        disabledFilter.filter(exchange, ex -> Mono.empty()).block();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+
+        MockServerHttpRequest docsReq = MockServerHttpRequest.get("/v3/api-docs").build();
+        ServerWebExchange docsExchange = MockServerWebExchange.from(docsReq);
+        disabledFilter.filter(docsExchange, ex -> Mono.empty()).block();
+        assertThat(docsExchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("Kịch bản 25: Khi SWAGGER_ENABLED=true, truy cập Swagger/OpenAPI được phép đi tiếp không cần JWT")
+    void swaggerEnabled_AccessingSwaggerDocs_ShouldPassPublic() {
+        JwtAuthFilter enabledFilter = new JwtAuthFilter(TEST_SECRET, true);
+        MockServerHttpRequest req = MockServerHttpRequest.get("/swagger-ui/index.html").build();
+        ServerWebExchange exchange = MockServerWebExchange.from(req);
+        AtomicBoolean called = new AtomicBoolean(false);
+        enabledFilter.filter(exchange, ex -> {
+            called.set(true);
+            return Mono.empty();
+        }).block();
+        assertThat(called.get()).isTrue();
+    }
 }

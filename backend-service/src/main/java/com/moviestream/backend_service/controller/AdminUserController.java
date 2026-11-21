@@ -3,6 +3,7 @@ package com.moviestream.backend_service.controller;
 import com.moviestream.backend_service.dto.UserDTO;
 import com.moviestream.backend_service.entity.User;
 import com.moviestream.backend_service.repository.UserRepository;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
+@Tag(name = "Admin Users", description = "Quản lý người dùng")
 @RestController
 @RequestMapping("/api/v1/admin/users")
 public class AdminUserController {

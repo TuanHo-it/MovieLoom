@@ -18,6 +18,7 @@ const paymentsRouter = require('./routes/payments');
 const adminRouter = require('./routes/admin');
 const internalRouter = require('./routes/internal');
 const { authenticate } = require('./middleware/auth');
+const { setupSwagger } = require('./config/swagger');
 
 const app = express();
 const PORT = process.env.PORT || 8002;
@@ -71,6 +72,9 @@ app.get('/health', async (req, res) => {
         timestamp: new Date().toISOString(),
     });
 });
+
+// ─── Swagger / OpenAPI Documentation ─────────────────────────────────────────
+setupSwagger(app);
 
 app.use('/cinemas', cinemasRouter);
 app.use('/showtimes', showtimesRouter);

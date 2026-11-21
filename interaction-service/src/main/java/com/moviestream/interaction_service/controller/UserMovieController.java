@@ -22,7 +22,9 @@ import com.moviestream.interaction_service.entity.WatchList;
 import com.moviestream.interaction_service.service.JwtService;
 import com.moviestream.interaction_service.service.MovieServiceClient;
 import com.moviestream.interaction_service.service.UserMovieService;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
+@Tag(name = "User Movie Interactions", description = "Tương tác người dùng")
 @RestController
 @RequestMapping({"/api/v1/user", "/api/v1/user-movies"})
 @CrossOrigin(origins = "*")

@@ -1,126 +1,144 @@
-# MovieLoom - Microservices Ecosystem Startup Guide
+# MovieLoom
 
-Hệ thống MovieLoom được triển khai theo kiến trúc Microservices với API Gateway đóng vai trò làm điểm truy cập duy nhất
+Hệ thống đặt vé xem phim và gợi ý phim được xây dựng theo kiến trúc Microservices với API Gateway đóng vai trò làm điểm truy cập tập trung.
 
 ---
 
-## Danh Sách Các Services & Ports
+## 1. Bảng Cổng Dịch Vụ & Công Nghệ
 
-| Tên Dịch Vụ | Port | Công Nghệ | Trách Nhiệm Chính |
+| Thành Phần | Port | Công Nghệ | Mô Tả Ngắn Gọn |
 |---|---|---|---|
-| **MySQL Database** | `3306` | Docker MySQL 8.0 | Cơ sở dữ liệu chính (`movieloom_db`) |
-| **API Gateway** | `8080` | Spring Cloud Gateway | Điểm truy cập duy nhất, bảo mật JWT, strip headers, dedupe CORS |
-| **Identity Service** | `8081` | Spring Boot 4 / Java 21 | Xác thực, Đăng ký/Đăng nhập, User Profile, Admin Users, Admin Stats, Booking Proxy |
-| **Movie Service** | `8082` | Spring Boot 4 / Java 21 | Danh mục phim, Chi tiết, Thể loại, Tìm kiếm, Admin Movie CRUD, Đồng bộ AI |
-| **Interaction Service**| `8083` | Spring Boot 4 / Java 21 | Đánh giá (Ratings), Watchlist, Phim yêu thích, Lịch sử xem, Kích hoạt làm mới AI Cache |
-| **Ticket Service** | `8002` | Node.js / Express | Rạp chiếu, Suất chiếu, Ghế ngồi, Đặt vé, Thanh toán VNPay |
-| **AI Core Service** | `8000` | Python / FastAPI | Gợi ý theo nội dung (Content-based), Phim tương tự, Chatbot RecSys |
-| **AI CF Service** | `8001` | Python / FastAPI | Gợi ý lọc cộng tác (Item-based Collaborative Filtering) |
-| **Frontend Web** | `5173` | React 19 / Vite | Giao diện người dùng Web SPA |
+| **Frontend Web** | `5173` | React 19, Vite, TailwindCSS | Giao diện người dùng Web SPA |
+| **API Gateway** | `8080` | Spring Cloud Gateway, WebFlux | Điểm truy cập duy nhất, định tuyến, bảo mật JWT |
+| **Identity Service** | `8081` | Spring Boot 3.4, Java 21 | Xác thực JWT, tài khoản người dùng, quản trị admin |
+| **Movie Service** | `8082` | Spring Boot 3.4, Java 21 | Danh mục phim, tìm kiếm, lọc thể loại, quản trị phim |
+| **Interaction Service** | `8083` | Spring Boot 3.4, Java 21 | Đánh giá sao, Watchlist, Phim yêu thích, Lịch sử xem |
+| **Ticket Service** | `8002` | Node.js Express, MySQL | Rạp, phòng chiếu, suất chiếu, sơ đồ ghế, đặt vé (Named Lock) |
+| **Payment Service** | `8004` | Node.js Express, MySQL | Thanh toán VNPay Sandbox (HMAC-SHA512), xử lý IPN/Return |
+| **Recommendation Service** | `8001` | Python FastAPI, FAISS | Gợi ý phim: Content-Based, Item-Based CF, Hybrid động |
+| **AI Core Service** | `8000` | Python FastAPI, Gemini AI | Chatbot tư vấn phim, tìm kiếm ngữ nghĩa, trích xuất thực thể |
+| **MySQL Database** | `3307` | MySQL 8.4 Docker | Cơ sở dữ liệu chính (`movieloom_db`) |
 
 ---
 
-## Hướng Dẫn Khởi Chạy Chi Tiết
+## 2. Khởi Chạy Nhanh (Docker Compose — Khuyên Dùng)
 
-Mở các cửa sổ Terminal/PowerShell riêng biệt và khởi chạy theo các bước dưới đây:
+Khởi chạy toàn bộ 10 containers chỉ với 1 câu lệnh:
 
-### 1. Cơ sở dữ liệu (MySQL Database - Port 3306)
-Nếu container đã tạo:
 ```powershell
-docker start movieloom-mysql
+docker compose up -d
 ```
-Nếu tạo mới lần đầu:
+
+Kiểm tra trạng thái các container:
 ```powershell
-docker run --name movieloom-mysql -e MYSQL_ROOT_PASSWORD=123456 -e MYSQL_DATABASE=movieloom_db -p 3306:3306 -d mysql:8.0
+docker compose ps
 ```
+
+Dừng toàn bộ hệ thống:
+```powershell
+docker compose down
+```
+
+### Các Địa Chỉ Truy Cập Chính:
+- **Giao diện Web:** [http://localhost:5173](http://localhost:5173)
+- **Tài liệu API tập trung (Swagger UI):** [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html)
+- **Gateway Health Check:** [http://localhost:8080/actuator/health](http://localhost:8080/actuator/health)
 
 ---
 
-### 2. Dịch vụ AI Recommendation (Python FastAPI)
-Kích hoạt môi trường ảo và chạy 2 terminal:
+## 3. Khởi Chạy Thủ Công Từng Dịch Vụ (Development Mode)
 
-**Terminal 1 — AI Core Service (Port 8000):**
+Nếu muốn chạy từng service riêng biệt để debug hoặc phát triển:
+
+### Bước 1: Khởi động CSDL MySQL (Port 3307)
 ```powershell
+docker compose up -d mysql
+```
+
+### Bước 2: Python Services (AI Core & Recommendation)
+```powershell
+# Terminal 1: AI Core Service (Port 8000)
 cd ai-service
-.\venv\Scripts\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+
+# Terminal 2: Recommendation Service (Port 8001)
+cd recommend-service
+.\.venv\Scripts\Activate.ps1
+uvicorn main:app --host 0.0.0.0 --port 8001 --reload
 ```
 
-**Terminal 2 — Collaborative Filtering Service (Port 8001):**
+### Bước 3: Node.js Services (Ticket & Payment)
 ```powershell
-cd ai-service
-.\venv\Scripts\Activate.ps1
-uvicorn collaborative_service:app --host 0.0.0.0 --port 8001 --reload
-```
-
----
-
-### 3. Ticket Service (Port 8002 - Node.js Cinema & VNPay)
-```powershell
+# Terminal 3: Ticket Service (Port 8002)
 cd ticket-service
+npm install
+npm start
+
+# Terminal 4: Payment Service (Port 8004)
+cd payment-service
 npm install
 npm start
 ```
 
----
-
-### 4. Backend Microservices (Spring Boot / Java 21)
-
-**Terminal 3 — Identity Service (Port 8081):**
+### Bước 4: Java Spring Boot Services
 ```powershell
+# Terminal 5: Identity Service (Port 8081)
 cd backend-service
-.\run.ps1
-# hoặc: .\mvnw.cmd spring-boot:run
-```
+.\mvnw.cmd spring-boot:run
 
-**Terminal 4 — Movie Service (Port 8082):**
-```powershell
+# Terminal 6: Movie Service (Port 8082)
 cd movie-service
-.\run.ps1
-# hoặc: .\mvnw.cmd spring-boot:run
-```
+.\mvnw.cmd spring-boot:run
 
-**Terminal 5 — Interaction Service (Port 8083):**
-```powershell
+# Terminal 7: Interaction Service (Port 8083)
 cd interaction-service
-.\run.ps1
-# hoặc: .\mvnw.cmd spring-boot:run
+.\mvnw.cmd spring-boot:run
 ```
 
----
-
-### 5. API Gateway (Port 8080 - Điểm Vào Duy Nhất)
-Khởi động sau khi các microservices backend đã sẵn sàng:
+### Bước 5: API Gateway (Port 8080)
 ```powershell
+# Terminal 8: Gateway Service
 cd gateway-service
-.\run.ps1
-# hoặc: .\mvnw.cmd spring-boot:run
+.\mvnw.cmd spring-boot:run
 ```
 
----
-
-### 6. Frontend Web (Port 5173 - React Vite)
+### Bước 6: Frontend Web (Port 5173)
 ```powershell
+# Terminal 9: Frontend Web
 cd frontend-web
 npm install
 npm run dev
 ```
 
-Truy cập ứng dụng tại: [http://localhost:5173](http://localhost:5173)
+---
+
+## 4. Tài Liệu API & Kiểm Thử Trực Tiếp (Swagger UI)
+
+Hệ thống tích hợp cổng tài liệu API tập trung (Centralized Portal):
+
+- **URL:** [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html)
+- **Chọn dịch vụ:** Sử dụng dropdown ở góc trên bên phải để chuyển đổi giữa 7 microservices.
+- **Xác thực JWT:**
+  1. Gọi API `POST /api/v1/auth/login` để lấy `accessToken`.
+  2. Bấm nút **Authorize** ở đầu trang, nhập `Bearer <token>` để kiểm thử các API bảo vệ.
 
 ---
 
-## Ghi Chú Kiến Trúc & Định Tuyến (Routing)
+## 5. Chạy Kiểm Thử Tự Động (Automated Tests)
 
-1. **Frontend kết nối tập trung:**
-   - Client Frontend chỉ gọi trực tiếp tới Gateway tại `http://localhost:8080`.
-   - Gateway tự động xác thực token JWT, chuẩn hóa URL, gán định danh an toàn (`X-User-Id`, `X-User-Email`) và forward tới microservice tương ứng.
-2. **Quy tắc điều phối của API Gateway:**
-   - `/api/v1/auth/**`, `/api/v1/user/me`, `/api/v1/admin/**` (trừ movies), `/api/v1/booking/**` $\rightarrow$ **`identity-service:8081`**
-   - `/api/v1/admin/movies/**`, `/api/v1/movies/**`, `/api/v1/recommendation/**`, `/api/v1/collaborative/**` $\rightarrow$ **`movie-service:8082`**
-   - `/api/v1/ratings/**`, `/api/v1/user/watchlist/**`, `/api/v1/user/favorites/**`, `/api/v1/user/watch-history/**` $\rightarrow$ **`interaction-service:8083`**
-   - `/api/v1/tickets/**`, `/cinemas/**`, `/showtimes/**`, `/bookings/**`, `/payments/**` $\rightarrow$ **`ticket-service:8002`**
-   - `/api/v1/ai/core/**` $\rightarrow$ **`ai-service-core:8000`**
-   - `/api/v1/ai/cf/**` $\rightarrow$ **`ai-service-cf:8001`**
-3. **Kiểm tra hệ thống (Health Check):**
-   - Gateway Health: `GET http://localhost:8080/actuator/health`
+```powershell
+# 1. Ticket Service Tests (51 tests)
+cd ticket-service
+npm test
+
+# 2. Payment Service Tests (74 tests)
+cd payment-service
+npm test
+
+# 3. Java Unit Tests (55 tests)
+cd gateway-service ; .\mvnw.cmd test
+cd backend-service ; .\mvnw.cmd test
+cd movie-service ; .\mvnw.cmd test
+cd interaction-service ; .\mvnw.cmd test
+```

@@ -30,6 +30,56 @@ spring:
       default-filters:
         - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
       routes:
+        # ─── 0. OPENAPI SPECIFICATION AGGREGATION ROUTES ───────────────────────────
+        - id: openapi-identity
+          uri: ${services.identity.url:${services.backend.url:http://localhost:8081}}
+          predicates:
+            - Path=/v3/api-docs/identity
+          filters:
+            - RewritePath=/v3/api-docs/identity, /v3/api-docs
+
+        - id: openapi-movie
+          uri: ${services.movie.url:http://localhost:8082}
+          predicates:
+            - Path=/v3/api-docs/movie
+          filters:
+            - RewritePath=/v3/api-docs/movie, /v3/api-docs
+
+        - id: openapi-interaction
+          uri: ${services.interaction.url:http://localhost:8083}
+          predicates:
+            - Path=/v3/api-docs/interaction
+          filters:
+            - RewritePath=/v3/api-docs/interaction, /v3/api-docs
+
+        - id: openapi-ticket
+          uri: ${services.ticket.url:http://localhost:8002}
+          predicates:
+            - Path=/v3/api-docs/ticket
+          filters:
+            - RewritePath=/v3/api-docs/ticket, /openapi.json
+
+        - id: openapi-payment
+          uri: ${services.payment.url:http://localhost:8004}
+          predicates:
+            - Path=/v3/api-docs/payment
+          filters:
+            - RewritePath=/v3/api-docs/payment, /openapi.json
+
+        - id: openapi-recommendation
+          uri: ${services.recommend.url:${services.ai-cf.url:http://localhost:8001}}
+          predicates:
+            - Path=/v3/api-docs/recommendation
+          filters:
+            - RewritePath=/v3/api-docs/recommendation, /openapi.json
+
+        - id: openapi-ai
+          uri: ${services.ai-core.url:http://localhost:8000}
+          predicates:
+            - Path=/v3/api-docs/ai
+          filters:
+            - RewritePath=/v3/api-docs/ai, /openapi.json
+
         # ─── 1. TICKET SERVICE (Direct Vendor Routes) ───────────────────────────
         - id: ticket-service-direct
           uri: ${services.ticket.url:http://localhost:8002}
@@ -189,3 +239,27 @@ logging:
     root: INFO
     com.moviestream.gateway: INFO
     org.springframework.cloud.gateway: INFO
+
+# ─── Centralized Springdoc OpenAPI Configuration (Default false, enabled in dev)
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: ${SWAGGER_ENABLED:false}
+    custom-css: /swagger-custom.css
+    urls:
+      - name: 1. Identity Service (Port 8081)
+        url: /v3/api-docs/identity
+      - name: 2. Movie Catalog Service (Port 8082)
+        url: /v3/api-docs/movie
+      - name: 3. Interaction Service (Port 8083)
+        url: /v3/api-docs/interaction
+      - name: 4. Ticket Service (Port 8002)
+        url: /v3/api-docs/ticket
+      - name: 5. Payment Service (Port 8004)
+        url: /v3/api-docs/payment
+      - name: 6. Recommendation Service (Port 8001)
+        url: /v3/api-docs/recommendation
+      - name: 7. AI Core Service (Port 8000)
+        url: /v3/api-docs/ai

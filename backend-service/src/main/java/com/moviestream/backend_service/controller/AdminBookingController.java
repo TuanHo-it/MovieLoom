@@ -1,6 +1,7 @@
 package com.moviestream.backend_service.controller;
 
 import com.moviestream.backend_service.service.TicketServiceClient;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -9,6 +10,7 @@ import org.springframework.web.client.ResourceAccessException;
 
 import java.util.Map;
 
+@Tag(name = "Admin Bookings", description = "Quản lý đặt vé")
 @RestController
 @RequestMapping("/api/v1/admin/bookings")
 @CrossOrigin(origins = "*")

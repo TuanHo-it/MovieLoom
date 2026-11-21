@@ -2,6 +2,7 @@ package com.moviestream.interaction_service.controller;
 
 import com.moviestream.interaction_service.entity.MovieRating;
 import com.moviestream.interaction_service.repository.MovieRatingRepository;
+import io.swagger.v3.oas.annotations.Hidden;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,6 +18,7 @@ import java.util.Map;
  * Internal API phục vụ đồng bộ dữ liệu ratings cho Recommend Service (không công khai qua Gateway).
  * Bảo vệ bằng InternalSecretFilter (X-Internal-Secret).
  */
+@Hidden
 @RestController
 @RequestMapping("/internal/ratings")
 public class InternalRatingController {

@@ -18,7 +18,9 @@ import com.moviestream.interaction_service.dto.RatingRequestDTO;
 import com.moviestream.interaction_service.dto.RatingResponseDTO;
 import com.moviestream.interaction_service.service.JwtService;
 import com.moviestream.interaction_service.service.MovieRatingService;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
+@Tag(name = "Movie Ratings", description = "Đánh giá phim")
 @RestController
 @RequestMapping("/api/v1/ratings")
 @CrossOrigin(origins = "*")

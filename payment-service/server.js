@@ -15,6 +15,7 @@ const paymentsRouter = require('./routes/payments');
 const internalRouter = require('./routes/internal');
 const { authenticate } = require('./middleware/auth');
 const { reconcilePendingTransactions } = require('./services/paymentService');
+const { setupSwagger } = require('./config/swagger');
 
 const app = express();
 
@@ -73,6 +74,9 @@ app.get('/health', async (req, res) => {
         timestamp: new Date().toISOString(),
     });
 });
+
+// ─── Swagger / OpenAPI Documentation ─────────────────────────────────────────
+setupSwagger(app);
 
 // ─── Routes ──────────────────────────────────────────────────────────────────
 app.use('/payments', paymentsRouter);

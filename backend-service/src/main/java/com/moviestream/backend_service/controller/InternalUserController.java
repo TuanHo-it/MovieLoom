@@ -1,6 +1,7 @@
 package com.moviestream.backend_service.controller;
 
 import com.moviestream.backend_service.repository.UserRepository;
+import io.swagger.v3.oas.annotations.Hidden;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,6 +15,7 @@ import java.util.Map;
  * Internal API phục vụ liên lạc giữa các microservices (không công khai qua Gateway).
  * Được bảo vệ bắt buộc bởi InternalSecretFilter (X-Internal-Secret).
  */
+@Hidden
 @RestController
 @RequestMapping("/internal")
 public class InternalUserController {

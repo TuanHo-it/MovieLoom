@@ -6,6 +6,7 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
@@ -31,8 +32,16 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
     private static final Logger log = LoggerFactory.getLogger(JwtAuthFilter.class);
 
     private final SecretKey signingKey;
+    private final boolean swaggerEnabled;
 
-    public JwtAuthFilter(@Value("${auth.jwt.secret:}") String secret) {
+    public JwtAuthFilter(String secret) {
+        this(secret, false);
+    }
+
+    @Autowired
+    public JwtAuthFilter(
+            @Value("${auth.jwt.secret:}") String secret,
+            @Value("${springdoc.swagger-ui.enabled:${SWAGGER_ENABLED:false}}") boolean swaggerEnabled) {
         if (secret == null || secret.isBlank()) {
             throw new IllegalStateException(
                     "Cấu hình 'auth.jwt.secret' (hoặc biến môi trường JWT_SECRET) chưa được thiết lập. " +
@@ -47,6 +56,7 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
             );
         }
         this.signingKey = Keys.hmacShaKeyFor(keyBytes);
+        this.swaggerEnabled = swaggerEnabled;
     }
 
     @Override
@@ -54,6 +64,12 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
         ServerHttpRequest request = exchange.getRequest();
         String path = normalizePath(request.getURI().getPath());
         HttpMethod method = request.getMethod();
+
+        // 0. Chặn toàn bộ Swagger UI và OpenAPI aggregation routes khi Swagger bị tắt
+        if (!swaggerEnabled && isSwaggerOrOpenApiPath(path)) {
+            log.warn("[GATEWAY AUTH] Swagger/OpenAPI bị vô hiệu hóa trên môi trường hiện tại: {}", path);
+            return errorResponse(exchange.getResponse(), HttpStatus.NOT_FOUND, "Swagger / OpenAPI documentation is disabled");
+        }
 
         // 1. Loại bỏ toàn bộ client-supplied identity headers để chống giả mạo danh tính
         ServerHttpRequest.Builder requestBuilder = request.mutate();
@@ -128,6 +144,15 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
             normalized = normalized.substring(0, normalized.length() - 1);
         }
         return normalized;
+    }
+
+    private boolean isSwaggerOrOpenApiPath(String path) {
+        if (path == null) return false;
+        return path.equals("/swagger-ui.html")
+                || path.startsWith("/swagger-ui")
+                || path.startsWith("/v3/api-docs")
+                || path.equals("/openapi.json")
+                || path.startsWith("/webjars/swagger-ui");
     }
 
     private boolean isVnPayCallback(String path) {
