@@ -214,12 +214,14 @@ export default function PaymentReturnPage() {
                             <p className="text-gray-400 text-sm font-mono">{errorMsg}</p>
                         </div>
 
-                        <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs font-mono text-left flex items-start gap-3">
-                            <AlertTriangle size={18} className="shrink-0 mt-0.5 text-amber-400" />
-                            <span>
-                                Đơn đặt vé đã được tự động hủy và các ghế bạn chọn đã được giải phóng trở lại trạng thái trống để bạn có thể chọn lại.
-                            </span>
-                        </div>
+                        {booking?.status === 'CANCELLED' && (
+                            <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs font-mono text-left flex items-start gap-3">
+                                <AlertTriangle size={18} className="shrink-0 mt-0.5 text-amber-400" />
+                                <span>
+                                    Đơn đặt vé đã được tự động hủy và các ghế bạn chọn đã được giải phóng trở lại trạng thái trống để bạn có thể chọn lại.
+                                </span>
+                            </div>
+                        )}
 
                         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
                             <button

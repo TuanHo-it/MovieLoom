@@ -83,30 +83,38 @@ router.get('/:id/seats', async (req, res) => {
     for (let r = 0; r < rows; r++) {
         const rowLetter = rowLetters[r];
 
-        // Xác định loại hàng
+        // Xác định loại ghế và giá vé khớp tuyệt đối với services/showtimeService.js
         let seatType = 'STANDARD';
         let seatPrice = targetHall.price;
 
         if (targetHall.type === 'IMAX') {
             seatType = 'IMAX';
             seatPrice = 150000;
-        } else if (targetHall.type === 'VIP' || r >= rows - 2) {
-            seatType = 'VIP';
-            seatPrice = 120000;
         } else if (targetHall.type === '4DX') {
             seatType = '4DX';
             seatPrice = 130000;
+        } else if (targetHall.type === 'VIP') {
+            seatType = 'VIP';
+            seatPrice = 120000;
+        } else if (targetHall.type === 'PREMIUM') {
+            seatType = 'PREMIUM';
+            seatPrice = 110000;
+        } else {
+            // Phòng STANDARD
+            if (r === rows - 1) {
+                seatType = 'SWEETBOX';
+                seatPrice = 150000;
+            } else if (r >= rows - 2) {
+                seatType = 'VIP';
+                seatPrice = 120000;
+            } else {
+                seatType = 'STANDARD';
+                seatPrice = targetHall.price;
+            }
         }
 
         for (let c = 1; c <= cols; c++) {
             const seatCode = `${rowLetter}${c}`;
-
-            // Ghế đôi (sweetbox) ở hàng cuối, chia đôi
-            const isSweetbox = r === rows - 1 && targetHall.type === 'STANDARD';
-            if (isSweetbox) {
-                seatType = 'SWEETBOX';
-                seatPrice = 150000;
-            }
 
             // Trạng thái đã đặt: Ghế đã lưu trong DB HOẶC ghế mô phỏng nền (~30%)
             const isDbBooked = dbBookedSeats.has(seatCode);

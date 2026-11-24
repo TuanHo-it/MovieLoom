@@ -23,7 +23,7 @@ if (JWT_SECRET && Buffer.byteLength(JWT_SECRET, 'utf8') < 32 && NODE_ENV !== 'te
 }
 
 // ─── 2. Internal Service Secret & Service URLs ────────────────────────────────
-const INTERNAL_SECRET = process.env.INTERNAL_SECRET;
+const INTERNAL_SECRET = process.env.INTERNAL_SECRET || process.env.CF_INTERNAL_SECRET;
 const TICKET_SERVICE_URL = process.env.TICKET_SERVICE_URL || 'http://localhost:8002';
 
 // ─── 3. Database Configuration & Isolation ───────────────────────────────────

@@ -161,24 +161,25 @@ export const createVNPayUrl = async (bookingId) => {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 /**
- * Lấy 7 ngày từ hôm nay (format YYYY-MM-DD)
+ * Lấy 7 ngày từ hôm nay theo múi giờ Việt Nam GMT+7 (format YYYY-MM-DD)
  */
 export const getNext7Days = () => {
     const days = [];
-    const today = new Date();
+    const nowMs = Date.now();
     for (let i = 0; i < 7; i++) {
-        const d = new Date(today);
-        d.setDate(today.getDate() + i);
-        days.push(d.toISOString().split('T')[0]);
+        const vnMs = nowMs + i * 86400000 + 7 * 60 * 60 * 1000;
+        days.push(new Date(vnMs).toISOString().slice(0, 10));
     }
     return days;
 };
 
 /**
- * Format ngày VN: "2026-09-15" → "Thứ 3, 15/09"
+ * Format ngày VN: "2026-09-15" → "T3, 15/09"
  */
 export const formatDateVN = (dateStr) => {
-    const d = new Date(dateStr);
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ''))
+        ? new Date(`${dateStr}T00:00:00+07:00`)
+        : new Date(dateStr);
     const days = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
     const dayName = days[d.getDay()];
     const dd = String(d.getDate()).padStart(2, '0');

@@ -1143,6 +1143,13 @@ async function syncBoundAttemptManualDuplicate(manualDuplicate, { bookingId, vnp
     };
 }
 
+function normalizeVnpTransactionNo(rawTxnNo) {
+    if (rawTxnNo === undefined || rawTxnNo === null) return null;
+    const trimmed = String(rawTxnNo).trim();
+    if (!trimmed || trimmed === '0') return null;
+    return trimmed;
+}
+
 async function recordPaymentTransaction({
     attemptId = null,
     bookingId,
@@ -1154,7 +1161,7 @@ async function recordPaymentTransaction({
     syncRetryCount = null,
     lastSyncError = null,
 }) {
-    const vnpTxnNo = queryParams.vnp_TransactionNo || null;
+    const vnpTxnNo = normalizeVnpTransactionNo(queryParams.vnp_TransactionNo);
 
     // 1. Kiểm tra xem transaction đã tồn tại với payment_transaction_no này chưa (Idempotency & Duplicate handling)
     if (vnpTxnNo) {
@@ -1544,7 +1551,7 @@ async function recordPaymentTransaction({
  * Ghi nhận giao dịch SUCCESS cho đơn vé đã PAID (Bảo toàn số cái tài chính & Đối soát hoàn tiền)
  */
 async function persistSuccessForPaidBooking(booking, queryParams, attemptId = null) {
-    const txnNo = String(queryParams.vnp_TransactionNo || '').trim();
+    const txnNo = normalizeVnpTransactionNo(queryParams.vnp_TransactionNo) || '';
 
     if (!txnNo) {
         const err = new Error('Thiếu vnp_TransactionNo của giao dịch SUCCESS');
@@ -1713,15 +1720,16 @@ async function reconcilePendingTransactions() {
                     continue;
                 }
 
+                const normalizedRowTxnNo = normalizeVnpTransactionNo(row.payment_transaction_no);
                 const confirmRes = await ticketClient.confirmPayment(row.booking_id, {
                     bookingId: row.booking_id,
-                    paymentTransactionNo: row.payment_transaction_no,
+                    paymentTransactionNo: normalizedRowTxnNo,
                     paymentBankCode: row.payment_bank_code,
                     totalAmount: Number(row.amount),
                     paymentTime: row.pay_date || new Date().toISOString(),
                     paymentStatus: 'PAID',
                     bookingStatus: 'CONFIRMED',
-                    idempotencyKey: `RECON_${row.id}_${row.payment_transaction_no}`,
+                    idempotencyKey: `RECON_${row.id}_${normalizedRowTxnNo || 'NO_TXN'}`,
                 });
 
                 if (confirmRes.success) {

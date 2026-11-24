@@ -12,6 +12,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.net.URI;
 import java.util.Map;
 
 @Service
@@ -84,8 +85,9 @@ public class TicketServiceClient {
             builder.queryParam("city", city);
         }
 
+        URI uri = builder.build().encode().toUri();
         ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
-                builder.toUriString(),
+                uri,
                 HttpMethod.GET,
                 null,
                 new ParameterizedTypeReference<Map<String, Object>>() {
@@ -122,8 +124,9 @@ public class TicketServiceClient {
             builder.queryParam("date", date);
         }
 
+        URI uri = builder.build().encode().toUri();
         ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
-                builder.toUriString(),
+                uri,
                 HttpMethod.GET,
                 null,
                 new ParameterizedTypeReference<Map<String, Object>>() {
@@ -231,8 +234,9 @@ public class TicketServiceClient {
             builder.queryParam(entry.getKey(), entry.getValue());
         }
 
+        URI uri = builder.build().encode().toUri();
         ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
-                builder.toUriString(),
+                uri,
                 HttpMethod.GET,
                 null,
                 new ParameterizedTypeReference<Map<String, Object>>() {
@@ -259,8 +263,9 @@ public class TicketServiceClient {
         HttpHeaders headers = buildAuthHeaders();
         HttpEntity<Void> entity = new HttpEntity<>(headers);
 
+        URI uri = builder.build().encode().toUri();
         ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
-                builder.toUriString(),
+                uri,
                 HttpMethod.GET,
                 entity,
                 new ParameterizedTypeReference<Map<String, Object>>() {

@@ -1,11 +1,11 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     X, MapPin, Clock, ChevronRight, ChevronLeft,
     Ticket, CheckCircle, Loader2, AlertCircle, Building2,
-    Calendar, Monitor, Star, CreditCard
+    Calendar, Monitor, Star, CreditCard, RefreshCw
 } from 'lucide-react';
 import {
-    getCinemas, getShowtimes, getSeats, bookTicket,
+    getCinemas, getShowtimes, getSeats, bookTicket, createVNPayUrl,
     getNext7Days, formatDateVN, formatPrice, SEAT_TYPE_CONFIG
 } from '../services/bookingService';
 import { getPosterUrl } from '../utils/movieHelper';
@@ -51,6 +51,8 @@ export default function BookingModal({ movie, onClose }) {
     // Step 4
     const [booking, setBooking] = useState(false);
     const [bookingResult, setBookingResult] = useState(null);
+    const [pendingPaymentInfo, setPendingPaymentInfo] = useState(null);
+    const [retryingPayment, setRetryingPayment] = useState(false);
     const [bookingError, setBookingError] = useState(null);
 
     const days = getNext7Days();
@@ -80,15 +82,22 @@ export default function BookingModal({ movie, onClose }) {
             setSelectedShowtime(null);
             try {
                 const data = await getShowtimes(selectedCinema.id, movie.id, selectedDate);
-                setShowtimes(data.showtimes || []);
-            } catch (e) {
+                const vnIso = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString();
+                const todayVN = vnIso.slice(0, 10);
+                const nowTimeVN = vnIso.slice(11, 16);
+                const rawList = data.showtimes || [];
+                const filteredList = selectedDate === todayVN
+                    ? rawList.filter(st => st.startTime > nowTimeVN)
+                    : rawList;
+                setShowtimes(filteredList);
+            } catch {
                 setShowtimes([]);
             } finally {
                 setShowtimesLoading(false);
             }
         };
         load();
-    }, [selectedCinema, selectedDate]);
+    }, [selectedCinema, selectedDate, step, movie.id]);
 
     // ── Load seats when showtime selected ─────────────────────────────────────
     useEffect(() => {
@@ -155,11 +164,39 @@ export default function BookingModal({ movie, onClose }) {
                 window.location.href = result.paymentUrl;
                 return;
             }
+            if (payload.paymentMethod === 'VNPAY') {
+                setPendingPaymentInfo({
+                    booking: result.booking,
+                    message: result.paymentStatusMessage || 'Đơn giữ ghế đã được tạo nhưng chưa lấy được liên kết thanh toán VNPay.',
+                });
+                return;
+            }
             setBookingResult(result.booking);
         } catch (e) {
             setBookingError(e.message);
         } finally {
             setBooking(false);
+        }
+    };
+
+    const handleRetryPaymentUrl = async () => {
+        if (!pendingPaymentInfo?.booking?.id) return;
+        setRetryingPayment(true);
+        setBookingError(null);
+        try {
+            if (movie?.id) {
+                sessionStorage.setItem('lastBookingMovieId', String(movie.id));
+            }
+            const res = await createVNPayUrl(pendingPaymentInfo.booking.id);
+            if (res?.paymentUrl) {
+                window.location.href = res.paymentUrl;
+                return;
+            }
+            throw new Error('Chưa nhận được liên kết thanh toán VNPay. Vui lòng thử lại sau.');
+        } catch (e) {
+            setBookingError(e.message);
+        } finally {
+            setRetryingPayment(false);
         }
     };
 
@@ -213,7 +250,7 @@ export default function BookingModal({ movie, onClose }) {
                 </div>
 
                 {/* ── Step Indicator ── */}
-                {!bookingResult && (
+                {!bookingResult && !pendingPaymentInfo && (
                     <div className="flex items-center gap-0 px-6 py-3 border-b border-white/10 shrink-0 overflow-x-auto">
                         {STEPS.map((s, idx) => (
                             <React.Fragment key={s.id}>
@@ -472,7 +509,7 @@ export default function BookingModal({ movie, onClose }) {
 
                                     {/* Legend */}
                                     <div className="flex flex-wrap justify-center gap-4 mt-6 pt-4 border-t border-white/10">
-                                        {Object.entries(SEAT_TYPE_CONFIG).slice(0, 4).map(([type, conf]) => (
+                                        {Object.entries(SEAT_TYPE_CONFIG).map(([type, conf]) => (
                                             <div key={type} className="flex items-center gap-1.5">
                                                 <div className="w-4 h-4 rounded-sm border" style={{ background: `${conf.color}20`, borderColor: `${conf.color}60` }} />
                                                 <span className="text-[11px] text-gray-400 font-mono">{conf.label}</span>
@@ -510,7 +547,7 @@ export default function BookingModal({ movie, onClose }) {
                     )}
 
                     {/* ═══ STEP 4: Xác nhận ═══ */}
-                    {step === 4 && !bookingResult && (
+                    {step === 4 && !bookingResult && !pendingPaymentInfo && (
                         <div className="space-y-5 max-w-lg mx-auto">
                             <h3 className="text-white font-bold text-sm flex items-center gap-2">
                                 <Ticket size={16} className="text-[#ffb800]" /> Xác nhận đặt vé
@@ -610,6 +647,57 @@ export default function BookingModal({ movie, onClose }) {
                         </div>
                     )}
 
+                    {/* ═══ PENDING PAYMENT (PAYMENT SERVICE TIMEOUT / FALLBACK) ═══ */}
+                    {pendingPaymentInfo && (
+                        <div className="flex flex-col items-center justify-center py-8 text-center space-y-5">
+                            <div className="w-16 h-16 rounded-full bg-amber-500/15 border border-amber-500/40 flex items-center justify-center">
+                                <Clock size={36} className="text-amber-400" />
+                            </div>
+                            <div className="max-w-md">
+                                <h3 className="text-white font-black text-xl">Đơn giữ ghế đang chờ thanh toán</h3>
+                                <p className="text-amber-300 text-sm mt-1.5">{pendingPaymentInfo.message}</p>
+                            </div>
+                            {pendingPaymentInfo.booking && (
+                                <div className="p-4 rounded-2xl border border-amber-500/30 bg-amber-500/5 space-y-2 text-sm font-mono w-full max-w-xs">
+                                    <p className="text-[#ffb800] font-black text-lg">{pendingPaymentInfo.booking.qrCode}</p>
+                                    <p className="text-gray-400 text-xs">Mã đơn giữ ghế (Chưa thanh toán)</p>
+                                    <div className="border-t border-white/10 pt-2 text-xs text-gray-300 space-y-1 text-left">
+                                        <p>📍 {pendingPaymentInfo.booking.cinemaName}</p>
+                                        <p>🕐 {pendingPaymentInfo.booking.startTime} — {pendingPaymentInfo.booking.date}</p>
+                                        <p>💺 {pendingPaymentInfo.booking.seats?.map(s => s.code).join(', ')}</p>
+                                        <p className="text-[#ffb800] font-bold">💰 {formatPrice(pendingPaymentInfo.booking.totalAmount)}</p>
+                                    </div>
+                                </div>
+                            )}
+                            {bookingError && (
+                                <div className="flex items-center gap-2 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs max-w-md">
+                                    <AlertCircle size={15} className="shrink-0" /> {bookingError}
+                                </div>
+                            )}
+                            <div className="flex flex-wrap items-center justify-center gap-3">
+                                <button
+                                    onClick={handleRetryPaymentUrl}
+                                    disabled={retryingPayment}
+                                    className="px-5 py-2.5 rounded-xl bg-[#ffb800] text-black font-bold text-sm hover:bg-[#ffd34d] transition disabled:opacity-50 cursor-pointer flex items-center gap-2"
+                                >
+                                    {retryingPayment ? (
+                                        <><Loader2 size={15} className="animate-spin" /> Đang tạo link...</>
+                                    ) : (
+                                        <><RefreshCw size={15} /> Thử tạo lại link VNPay</>
+                                    )}
+                                </button>
+                                <a href="/my-tickets"
+                                    className="px-5 py-2.5 rounded-xl bg-white/10 border border-white/15 text-white font-semibold text-sm hover:bg-white/15 transition">
+                                    Xem vé của tôi →
+                                </a>
+                                <button onClick={onClose}
+                                    className="px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-gray-300 text-sm hover:bg-white/10 transition cursor-pointer">
+                                    Đóng
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
                     {/* ═══ BOOKING SUCCESS ═══ */}
                     {bookingResult && (
                         <div className="flex flex-col items-center justify-center py-8 text-center space-y-5">
@@ -645,7 +733,7 @@ export default function BookingModal({ movie, onClose }) {
                 </div>
 
                 {/* ── Footer Navigation ── */}
-                {!bookingResult && (
+                {!bookingResult && !pendingPaymentInfo && (
                     <div className="flex items-center justify-between px-6 py-4 border-t border-white/10 shrink-0">
                         <button
                             onClick={() => step > 1 ? setStep(step - 1) : onClose()}

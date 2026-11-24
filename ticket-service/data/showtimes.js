@@ -20,22 +20,29 @@ function makeShowtimeId(cinemaId, hallId, movieId, dateStr, slot) {
 }
 
 /**
- * Format date thành YYYY-MM-DD
+ * Format date thành YYYY-MM-DD theo múi giờ Việt Nam (Asia/Ho_Chi_Minh, GMT+7)
  */
-function formatDate(date) {
-    return date.toISOString().split('T')[0];
+function formatDate(date = new Date()) {
+    const vnMs = date.getTime() + 7 * 60 * 60 * 1000;
+    return new Date(vnMs).toISOString().slice(0, 10);
 }
 
 /**
- * Lấy danh sách 7 ngày từ hôm nay
+ * Lấy giờ hiện tại HH:mm theo múi giờ Việt Nam (Asia/Ho_Chi_Minh, GMT+7)
+ */
+function getCurrentTimeVN(date = new Date()) {
+    const vnMs = date.getTime() + 7 * 60 * 60 * 1000;
+    return new Date(vnMs).toISOString().slice(11, 16);
+}
+
+/**
+ * Lấy danh sách 7 ngày từ hôm nay theo giờ Việt Nam (GMT+7)
  */
 function getNext7Days() {
     const days = [];
-    const today = new Date();
+    const nowMs = Date.now();
     for (let i = 0; i < 7; i++) {
-        const d = new Date(today);
-        d.setDate(today.getDate() + i);
-        days.push(formatDate(d));
+        days.push(formatDate(new Date(nowMs + i * 86400000)));
     }
     return days;
 }
@@ -95,16 +102,17 @@ function getShowtimes(cinemas, cinemaId, movieId, dateStr) {
     const cinema = cinemas.find(c => c.id === cinemaId);
     if (!cinema) return [];
 
-    const cacheKey = `${cinemaId}_${movieId}`;
+    const now = new Date();
+    const todayVN = formatDate(now);
+    const currentTimeVN = getCurrentTimeVN(now);
+    const cacheKey = `${cinemaId}_${movieId}_${todayVN}`;
     if (!showtimeCache.has(cacheKey)) {
         showtimeCache.set(cacheKey, generateShowtimes(cinema, movieId));
     }
 
     const all = showtimeCache.get(cacheKey);
-    if (dateStr) {
-        return all.filter(st => st.date === dateStr);
-    }
-    return all;
+    const byDate = dateStr ? all.filter(st => st.date === dateStr) : all;
+    return byDate.filter(st => st.date !== todayVN || st.startTime > currentTimeVN);
 }
 
 /**

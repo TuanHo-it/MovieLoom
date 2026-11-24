@@ -23,7 +23,7 @@ if (JWT_SECRET && Buffer.byteLength(JWT_SECRET, 'utf8') < 32 && NODE_ENV !== 'te
 }
 
 // ─── 2. Internal Service Secret ──────────────────────────────────────────────
-const INTERNAL_SECRET = process.env.INTERNAL_SECRET;
+const INTERNAL_SECRET = process.env.INTERNAL_SECRET || process.env.CF_INTERNAL_SECRET;
 
 // ─── 3. Database Configuration & Isolation ───────────────────────────────────
 const DB_HOST = process.env.DB_HOST || '127.0.0.1';

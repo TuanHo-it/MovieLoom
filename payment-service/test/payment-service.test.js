@@ -3168,4 +3168,75 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(finalManualRows[0].response_code, '00');
         assert.equal(finalManualRows[0].transaction_status, '00');
     });
+
+    test('F-02 Regression - Hai giao dịch hủy liên tiếp trên VNPay Sandbox cùng trả vnp_TransactionNo="0" đều chuyển về CANCELLED/FAILED mà không bị TRANSACTION_OWNERSHIP_MISMATCH', async () => {
+        const buyerToken = createJwt({ userId: 'buyer_f02_cancel', sub: 'buyer_f02@example.com', role: 'USER' });
+
+        // Tạo 2 đơn vé khác nhau (mỗi đơn sinh 1 payment attempt TX... trong payment_transactions)
+        const booking1 = await createTestBooking(buyerToken, 'B7', 85000);
+        const booking2 = await createTestBooking(buyerToken, 'B8', 85000);
+        assert.ok(booking1.paymentUrl, 'Booking 1 phải nhận được paymentUrl');
+        assert.ok(booking2.paymentUrl, 'Booking 2 phải nhận được paymentUrl');
+
+        const attempt1 = new URL(booking1.paymentUrl).searchParams.get('vnp_TxnRef');
+        const attempt2 = new URL(booking2.paymentUrl).searchParams.get('vnp_TxnRef');
+        assert.match(attempt1, /^TX/i);
+        assert.match(attempt2, /^TX/i);
+
+        // Lần hủy 1 từ VNPay Sandbox: vnp_ResponseCode='24', vnp_TransactionStatus='02', vnp_TransactionNo='0'
+        const cancelParams1 = {
+            vnp_TxnRef: attempt1,
+            vnp_Amount: 8500000,
+            vnp_ResponseCode: '24',
+            vnp_TransactionStatus: '02',
+            vnp_TmnCode: VNPAY_TMN_CODE,
+            vnp_TransactionNo: '0',
+            vnp_BankCode: 'NCB',
+            vnp_OrderInfo: `Thanh toan ve - Ma: ${booking1.id}`,
+        };
+        const resCancel1 = await request(paymentBaseUrl, `/payments/vnpay-return?${buildSignedVNPayQuery(cancelParams1)}`);
+        assert.equal(resCancel1.status, 200);
+        assert.equal(resCancel1.data.isSuccess, false);
+        assert.equal(resCancel1.data.booking.status, 'CANCELLED');
+        assert.equal(resCancel1.data.booking.paymentStatus, 'FAILED');
+
+        // Lần hủy 2 từ VNPay Sandbox cho đơn khác: CŨNG trả vnp_TransactionNo='0'
+        const cancelParams2 = {
+            vnp_TxnRef: attempt2,
+            vnp_Amount: 8500000,
+            vnp_ResponseCode: '24',
+            vnp_TransactionStatus: '02',
+            vnp_TmnCode: VNPAY_TMN_CODE,
+            vnp_TransactionNo: '0',
+            vnp_BankCode: 'NCB',
+            vnp_OrderInfo: `Thanh toan ve - Ma: ${booking2.id}`,
+        };
+        const resCancel2 = await request(paymentBaseUrl, `/payments/vnpay-return?${buildSignedVNPayQuery(cancelParams2)}`);
+        assert.equal(resCancel2.status, 200, `Lần hủy thứ 2 với vnp_TransactionNo='0' không được lỗi 400: ${JSON.stringify(resCancel2.data)}`);
+        assert.equal(resCancel2.data.isSuccess, false);
+        assert.equal(resCancel2.data.booking.status, 'CANCELLED');
+        assert.equal(resCancel2.data.booking.paymentStatus, 'FAILED');
+
+        // Kiểm tra DB: Cả 2 booking đều CANCELLED/FAILED, ghế đều được giải phóng, và payment_transaction_no lưu là NULL (không lưu '0')
+        const [bRows] = await ticketPool.query(
+            'SELECT id, status, payment_status FROM bookings WHERE id IN (?, ?)',
+            [booking1.id, booking2.id]
+        );
+        assert.equal(bRows.length, 2);
+        for (const row of bRows) {
+            assert.equal(row.status, 'CANCELLED');
+            assert.equal(row.payment_status, 'FAILED');
+        }
+
+        const [pRows] = await paymentPool.query(
+            'SELECT id, status, payment_transaction_no, ticket_synced FROM payment_transactions WHERE id IN (?, ?)',
+            [attempt1, attempt2]
+        );
+        assert.equal(pRows.length, 2);
+        for (const row of pRows) {
+            assert.equal(row.status, 'FAILED');
+            assert.equal(row.payment_transaction_no, null, 'vnp_TransactionNo="0" phải được chuẩn hóa về NULL');
+            assert.equal(row.ticket_synced, 1);
+        }
+    });
 });

@@ -55,7 +55,7 @@ const cinemas = [
         phone: '1900 2224',
         halls: [
             { id: 'hall-1', name: 'Phòng 1 — Thường', type: 'STANDARD', rows: 10, cols: 14, price: 80000 },
-            { id: 'hall-2', name: 'Phòng 2 — VIP', type: 'VIP', rows: 6, cols: 10, price: 115000 },
+            { id: 'hall-2', name: 'Phòng 2 — VIP', type: 'VIP', rows: 6, cols: 10, price: 120000 },
         ],
     },
     {

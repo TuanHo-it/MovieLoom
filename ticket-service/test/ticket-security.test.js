@@ -958,4 +958,57 @@ describe('6. Safe Test Database Isolation & Cleanup', () => {
         assert.ok(resOk.data.movieIds.includes('155'));
         assert.ok(!resOk.data.movieIds.includes('27205'));
     });
+
+    test('ok 6 - F-03 Regression: Sơ đồ ghế GET /showtimes/:id/seats khớp 100% loại ghế & đơn giá với POST /bookings cho phòng PREMIUM và hàng cuối 4DX', async () => {
+        const buyerToken = createJwt({ userId: 'user_f03_test', sub: 'f03@example.com', role: 'USER' });
+
+        // 1. Phòng PREMIUM: cgv-crescent-mall hall-2 (8x12, toàn bộ ghế PREMIUM 110000 VND kể cả 2 hàng cuối G, H)
+        const premiumShowtimeId = `st_cgv-crescent-mall_hall-2_550_${tomorrowStr}_1400`;
+        const premiumSeatsRes = await request(`/showtimes/${premiumShowtimeId}/seats`);
+        assert.equal(premiumSeatsRes.status, 200);
+        assert.ok(premiumSeatsRes.data.seats.every(s => s.type === 'PREMIUM' && s.price === 110000),
+            'Mọi ghế phòng PREMIUM phải có type=PREMIUM và price=110000');
+
+        const availPremiumSeat = premiumSeatsRes.data.seats.find(s => (s.row === 'G' || s.row === 'H') && s.status === 'AVAILABLE')
+            || premiumSeatsRes.data.seats.find(s => s.status === 'AVAILABLE');
+        assert.ok(availPremiumSeat, 'Phải tìm thấy ít nhất 1 ghế trống trong phòng PREMIUM');
+
+        const bookPremiumRes = await request('/bookings', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${buyerToken}` },
+            body: {
+                showtimeId: premiumShowtimeId,
+                seats: [{ code: availPremiumSeat.code, type: availPremiumSeat.type, price: availPremiumSeat.price }],
+                totalAmount: availPremiumSeat.price,
+                paymentMethod: 'VNPAY',
+            },
+        });
+        assert.equal(bookPremiumRes.status, 201, `Đặt vé phòng PREMIUM phải thành công 201, nhận: ${JSON.stringify(bookPremiumRes.data)}`);
+        createdBookingIds.add(bookPremiumRes.data.booking.id);
+
+        // 2. Phòng 4DX: cgv-vincom-ba-trieu hall-3 (8x12, 2 hàng cuối G, H vẫn phải là 4DX 130000 VND)
+        const fourDxShowtimeId = `st_cgv-vincom-ba-trieu_hall-3_550_${tomorrowStr}_1400`;
+        const fourDxSeatsRes = await request(`/showtimes/${fourDxShowtimeId}/seats`);
+        assert.equal(fourDxSeatsRes.status, 200);
+        const lastTwoRows4Dx = fourDxSeatsRes.data.seats.filter(s => s.row === 'G' || s.row === 'H');
+        assert.ok(lastTwoRows4Dx.length > 0);
+        assert.ok(lastTwoRows4Dx.every(s => s.type === '4DX' && s.price === 130000),
+            'Hai hàng cuối phòng 4DX phải giữ nguyên type=4DX và price=130000');
+
+        const avail4DxLastRowSeat = lastTwoRows4Dx.find(s => s.status === 'AVAILABLE');
+        assert.ok(avail4DxLastRowSeat, 'Phải có ghế trống ở 2 hàng cuối phòng 4DX');
+
+        const book4DxRes = await request('/bookings', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${buyerToken}` },
+            body: {
+                showtimeId: fourDxShowtimeId,
+                seats: [{ code: avail4DxLastRowSeat.code, type: avail4DxLastRowSeat.type, price: avail4DxLastRowSeat.price }],
+                totalAmount: avail4DxLastRowSeat.price,
+                paymentMethod: 'VNPAY',
+            },
+        });
+        assert.equal(book4DxRes.status, 201, `Đặt ghế hàng cuối phòng 4DX phải thành công 201, nhận: ${JSON.stringify(book4DxRes.data)}`);
+        createdBookingIds.add(book4DxRes.data.booking.id);
+    });
 });

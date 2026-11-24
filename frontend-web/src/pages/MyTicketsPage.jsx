@@ -2,10 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     Ticket, ArrowLeft, Clock, MapPin, Calendar,
-    CheckCircle, XCircle, Loader2, AlertCircle, RefreshCw
+    CheckCircle, XCircle, Loader2, AlertCircle, RefreshCw, CreditCard
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
-import { getMyTickets, cancelTicket, formatPrice, formatDateVN } from '../services/bookingService';
+import { getMyTickets, cancelTicket, createVNPayUrl, formatPrice } from '../services/bookingService';
 import { getPosterUrl } from '../utils/movieHelper';
 
 export default function MyTicketsPage() {
@@ -14,7 +14,8 @@ export default function MyTicketsPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [cancellingId, setCancellingId] = useState(null);
-    const [filter, setFilter] = useState('all'); // all | CONFIRMED | CANCELLED
+    const [payingId, setPayingId] = useState(null);
+    const [filter, setFilter] = useState('all'); // all | CONFIRMED | PENDING_PAYMENT | CANCELLED
 
     const loadTickets = async () => {
         setLoading(true);
@@ -40,13 +41,15 @@ export default function MyTicketsPage() {
     }, []);
 
     const handleCancel = async (ticketId) => {
-        if (!window.confirm('Bạn có chắc muốn hủy vé này không?')) return;
+        if (!window.confirm('Bạn có chắc muốn hủy đơn đặt vé này không?')) return;
         setCancellingId(ticketId);
         try {
             await cancelTicket(ticketId);
             // Cập nhật local state thay vì gọi lại API
             setTickets(prev => prev.map(t =>
-                t.id === ticketId ? { ...t, status: 'CANCELLED' } : t
+                t.id === ticketId
+                    ? { ...t, status: 'CANCELLED', paymentStatus: t.paymentStatus === 'PAID' ? 'PAID' : 'FAILED' }
+                    : t
             ));
         } catch (e) {
             alert('Không thể hủy vé: ' + e.message);
@@ -55,12 +58,36 @@ export default function MyTicketsPage() {
         }
     };
 
+    const handlePayNow = async (ticket) => {
+        setPayingId(ticket.id);
+        try {
+            if (ticket.movieId) {
+                sessionStorage.setItem('lastBookingMovieId', String(ticket.movieId));
+            }
+            const res = await createVNPayUrl(ticket.id);
+            if (res?.paymentUrl) {
+                window.location.href = res.paymentUrl;
+                return;
+            }
+            throw new Error('Không nhận được liên kết thanh toán VNPay');
+        } catch (e) {
+            alert('Không thể thanh toán: ' + e.message);
+        } finally {
+            setPayingId(null);
+        }
+    };
+
     const filteredTickets = filter === 'all'
         ? tickets
         : tickets.filter(t => t.status === filter);
 
     const confirmedCount = tickets.filter(t => t.status === 'CONFIRMED').length;
+    const pendingCount = tickets.filter(t => t.status === 'PENDING_PAYMENT').length;
     const cancelledCount = tickets.filter(t => t.status === 'CANCELLED').length;
+
+    const vnNowIso = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString();
+    const todayVN = vnNowIso.slice(0, 10);
+    const currentTimeVN = vnNowIso.slice(11, 16);
 
     return (
         <div className="min-h-screen bg-[#09090A] text-white font-sans">
@@ -94,10 +121,11 @@ export default function MyTicketsPage() {
 
                 {/* Stats */}
                 {!loading && tickets.length > 0 && (
-                    <div className="grid grid-cols-3 gap-3 mb-6">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
                         {[
                             { label: 'Tổng vé', value: tickets.length, color: 'text-white' },
                             { label: 'Đã xác nhận', value: confirmedCount, color: 'text-green-400' },
+                            { label: 'Chờ thanh toán', value: pendingCount, color: 'text-amber-400' },
                             { label: 'Đã hủy', value: cancelledCount, color: 'text-red-400' },
                         ].map(stat => (
                             <div key={stat.label} className="p-3 rounded-xl bg-white/[0.03] border border-white/10 text-center">
@@ -110,10 +138,11 @@ export default function MyTicketsPage() {
 
                 {/* Filter tabs */}
                 {!loading && tickets.length > 0 && (
-                    <div className="flex gap-2 mb-5">
+                    <div className="flex flex-wrap gap-2 mb-5">
                         {[
                             { key: 'all', label: 'Tất cả' },
                             { key: 'CONFIRMED', label: 'Đã xác nhận' },
+                            { key: 'PENDING_PAYMENT', label: 'Chờ thanh toán' },
                             { key: 'CANCELLED', label: 'Đã hủy' },
                         ].map(tab => (
                             <button key={tab.key}
@@ -175,13 +204,18 @@ export default function MyTicketsPage() {
                     <div className="space-y-4">
                         {filteredTickets.map(ticket => {
                             const isConfirmed = ticket.status === 'CONFIRMED';
-                            const isPast = new Date(ticket.date) < new Date(new Date().toDateString());
+                            const isPending = ticket.status === 'PENDING_PAYMENT';
+                            const isShowtimePast = ticket.date
+                                ? (ticket.date < todayVN || (ticket.date === todayVN && (ticket.startTime || '23:59') <= currentTimeVN))
+                                : false;
 
                             return (
                                 <div key={ticket.id}
-                                    className={`rounded-2xl border overflow-hidden transition-all ${isConfirmed && !isPast
+                                    className={`rounded-2xl border overflow-hidden transition-all ${isConfirmed && !isShowtimePast
                                         ? 'border-green-500/20 bg-green-500/[0.03]'
-                                        : 'border-white/8 bg-white/[0.02]'}`}
+                                        : isPending
+                                            ? 'border-amber-500/25 bg-amber-500/[0.03]'
+                                            : 'border-white/8 bg-white/[0.02]'}`}
                                 >
                                     <div className="flex flex-col sm:flex-row gap-4 p-4">
                                         {/* Poster */}
@@ -206,15 +240,25 @@ export default function MyTicketsPage() {
                                                         Mã vé: <span className="text-[#ffb800]">{ticket.qrCode}</span>
                                                         {ticket.paymentMethod && (
                                                             <span className="ml-2 px-1.5 py-0.5 rounded bg-blue-500/15 border border-blue-500/30 text-blue-400 text-[10px] font-mono">
-                                                                💳 {ticket.paymentMethod} {ticket.paymentStatus === 'PAID' ? '• Đã thanh toán' : ''}
+                                                                💳 {ticket.paymentMethod}{' '}
+                                                                {ticket.paymentStatus === 'PAID'
+                                                                    ? '• Đã thanh toán'
+                                                                    : ticket.paymentStatus === 'FAILED'
+                                                                        ? '• Thất bại'
+                                                                        : '• Chưa thanh toán'}
                                                             </span>
                                                         )}
                                                     </p>
                                                 </div>
-                                                <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold font-mono shrink-0
-                                                    ${isConfirmed ? 'bg-green-500/15 text-green-400 border border-green-500/30' : 'bg-red-500/15 text-red-400 border border-red-500/30'}`}>
-                                                    {isConfirmed ? <CheckCircle size={12} /> : <XCircle size={12} />}
-                                                    {isConfirmed ? 'Đã xác nhận' : 'Đã hủy'}
+                                                <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold font-mono shrink-0 ${
+                                                    isConfirmed
+                                                        ? 'bg-green-500/15 text-green-400 border border-green-500/30'
+                                                        : isPending
+                                                            ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+                                                            : 'bg-red-500/15 text-red-400 border border-red-500/30'
+                                                }`}>
+                                                    {isConfirmed ? <CheckCircle size={12} /> : isPending ? <Clock size={12} /> : <XCircle size={12} />}
+                                                    {isConfirmed ? 'Đã xác nhận' : isPending ? 'Chờ thanh toán' : 'Đã hủy'}
                                                 </div>
                                             </div>
 
@@ -237,20 +281,34 @@ export default function MyTicketsPage() {
                                                 </div>
                                             </div>
 
-                                            <div className="flex items-center justify-between mt-3 pt-3 border-t border-white/10">
+                                            <div className="flex items-center justify-between gap-2 flex-wrap mt-3 pt-3 border-t border-white/10">
                                                 <span className="text-[#ffb800] font-black text-base font-mono">
                                                     {formatPrice(ticket.totalAmount)}
                                                 </span>
 
-                                                <div className="flex items-center gap-2">
+                                                <div className="flex items-center gap-2 flex-wrap">
                                                     <span className="text-[10px] text-gray-600 font-mono">
                                                         {new Date(ticket.bookedAt).toLocaleString('vi-VN')}
                                                     </span>
 
-                                                    {isConfirmed && !isPast && (
+                                                    {isPending && !isShowtimePast && (
+                                                        <button
+                                                            onClick={() => handlePayNow(ticket)}
+                                                            disabled={payingId === ticket.id || cancellingId === ticket.id}
+                                                            className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-mono font-bold bg-[#ffb800] text-black hover:bg-[#ffd34d] transition disabled:opacity-50 cursor-pointer"
+                                                        >
+                                                            {payingId === ticket.id ? (
+                                                                <Loader2 size={12} className="animate-spin" />
+                                                            ) : (
+                                                                <><CreditCard size={12} /> Thanh toán ngay</>
+                                                            )}
+                                                        </button>
+                                                    )}
+
+                                                    {isPending && (
                                                         <button
                                                             onClick={() => handleCancel(ticket.id)}
-                                                            disabled={cancellingId === ticket.id}
+                                                            disabled={cancellingId === ticket.id || payingId === ticket.id}
                                                             className="px-3 py-1 rounded-lg text-xs font-mono bg-red-500/10 border border-red-500/30 text-red-400 hover:bg-red-500/20 transition disabled:opacity-50 cursor-pointer"
                                                         >
                                                             {cancellingId === ticket.id ? (
@@ -269,7 +327,7 @@ export default function MyTicketsPage() {
                                             <div className="flex gap-0.5">
                                                 {Array.from({ length: 20 }, (_, i) => (
                                                     <div key={i} className="rounded-full" style={{
-                                                        width: Math.random() > 0.5 ? '3px' : '2px',
+                                                        width: i % 2 === 0 ? '3px' : '2px',
                                                         height: '20px',
                                                         background: i % 3 === 0 ? '#ffb800' : 'rgba(255,255,255,0.15)',
                                                     }} />

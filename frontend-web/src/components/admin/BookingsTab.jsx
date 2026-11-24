@@ -62,7 +62,11 @@ function BookingDetailModal({ booking, onClose, onCancelBooking }) {
               {booking.status}
             </span>
             <span className={`admin-badge ${String(booking.paymentStatus || '').toLowerCase()}`}>
-              {booking.paymentStatus === 'PAID' ? '✓ Đã thanh toán' : 'Chưa thanh toán'}
+              {booking.paymentStatus === 'PAID'
+                ? '✓ Đã thanh toán'
+                : booking.paymentStatus === 'FAILED'
+                  ? '✕ Thất bại'
+                  : 'Chưa thanh toán'}
             </span>
           </div>
           <button className="admin-modal-close" onClick={onClose}>
@@ -135,8 +139,21 @@ function BookingDetailModal({ booking, onClose, onCancelBooking }) {
               </div>
               <div className="admin-booking-detail-row">
                 <span className="admin-booking-detail-label">Trạng thái:</span>
-                <span className="admin-booking-detail-val" style={{ color: booking.paymentStatus === 'PAID' ? '#059669' : '#d97706' }}>
-                  {booking.paymentStatus === 'PAID' ? 'Đã quyết toán' : 'Chưa nhận tiền'}
+                <span
+                  className="admin-booking-detail-val"
+                  style={{
+                    color: booking.paymentStatus === 'PAID'
+                      ? '#059669'
+                      : booking.paymentStatus === 'FAILED'
+                        ? '#dc2626'
+                        : '#d97706'
+                  }}
+                >
+                  {booking.paymentStatus === 'PAID'
+                    ? 'Đã quyết toán (PAID)'
+                    : booking.paymentStatus === 'FAILED'
+                      ? 'Thất bại (FAILED)'
+                      : 'Chưa nhận tiền (UNPAID)'}
                 </span>
               </div>
               <div className="admin-booking-detail-row">
@@ -206,7 +223,7 @@ function BookingDetailModal({ booking, onClose, onCancelBooking }) {
             <button className="admin-btn admin-btn-ghost" onClick={onClose}>
               Đóng
             </button>
-            {booking.status !== 'CANCELLED' && (
+            {booking.status === 'PENDING_PAYMENT' && (
               <button
                 className="admin-btn admin-btn-danger"
                 onClick={() => {
@@ -423,10 +440,13 @@ export default function BookingsTab({ showToast }) {
       const res = await fetch(apiUrl(`/api/v1/admin/bookings/${cancelTarget.id}/status`), {
         method: 'PUT',
         headers: getAuthHeaders(),
-        body: JSON.stringify({ status: 'CANCELLED' })
+        body: JSON.stringify({ status: 'CANCELLED', paymentStatus: 'FAILED' })
       });
 
-      if (!res.ok) throw new Error('Không thể hủy vé');
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Không thể hủy vé');
+      }
 
       showToast?.(`Đã hủy thành công đơn vé #${cancelTarget.id}`, 'success');
       setCancelTarget(null);
@@ -674,6 +694,7 @@ export default function BookingsTab({ showToast }) {
               <option value="ALL">Tất cả thanh toán</option>
               <option value="PAID">Đã thanh toán (PAID)</option>
               <option value="UNPAID">Chưa thanh toán (UNPAID)</option>
+              <option value="FAILED">Thất bại (FAILED)</option>
             </select>
 
             {(search || statusFilter !== 'ALL' || paymentFilter !== 'ALL') && (
@@ -764,7 +785,7 @@ export default function BookingsTab({ showToast }) {
                     </td>
                     <td>
                       <span className={`admin-badge ${String(b.paymentStatus || '').toLowerCase()}`}>
-                        {b.paymentStatus === 'PAID' ? '✓ PAID' : 'UNPAID'}
+                        {b.paymentStatus === 'PAID' ? '✓ PAID' : b.paymentStatus === 'FAILED' ? '✕ FAILED' : 'UNPAID'}
                       </span>
                       {b.paymentBankCode && (
                         <div style={{ fontSize: '0.68rem', color: '#86868b', marginTop: 2 }}>
@@ -784,7 +805,7 @@ export default function BookingsTab({ showToast }) {
                         >
                           <Eye className="w-3.5 h-3.5" /> Chi tiết
                         </button>
-                        {b.status !== 'CANCELLED' && (
+                        {b.status === 'PENDING_PAYMENT' && (
                           <button
                             className="admin-btn admin-btn-danger admin-btn-sm"
                             onClick={() => setCancelTarget(b)}

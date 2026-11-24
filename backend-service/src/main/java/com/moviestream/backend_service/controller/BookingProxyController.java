@@ -6,10 +6,12 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.boot.json.JsonParserFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.ResourceAccessException;
 
 import java.util.Map;
@@ -28,6 +30,25 @@ public class BookingProxyController {
         this.jwtService = jwtService;
     }
 
+    private ResponseEntity<?> forwardDownstreamError(HttpStatusCodeException e) {
+        String rawBody = e.getResponseBodyAsString();
+        if (rawBody != null && !rawBody.isBlank()) {
+            String trimmed = rawBody.trim();
+            if (trimmed.startsWith("{")) {
+                try {
+                    Map<String, Object> parsed = JsonParserFactory.getJsonParser().parseMap(trimmed);
+                    return ResponseEntity.status(e.getStatusCode()).body(parsed);
+                } catch (Exception ignored) {
+                }
+            }
+            return ResponseEntity.status(e.getStatusCode()).body(Map.of("error", trimmed));
+        }
+        String fallback = e.getStatusText() != null && !e.getStatusText().isBlank()
+                ? e.getStatusText()
+                : "Yêu cầu không hợp lệ";
+        return ResponseEntity.status(e.getStatusCode()).body(Map.of("error", fallback));
+    }
+
     // ─── Cinemas ──────────────────────────────────────────────────────────────
 
     /**
@@ -41,6 +62,8 @@ public class BookingProxyController {
         try {
             Map<String, Object> result = ticketServiceClient.getCinemas(movieId, city);
             return ResponseEntity.ok(result);
+        } catch (HttpStatusCodeException e) {
+            return forwardDownstreamError(e);
         } catch (ResourceAccessException e) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(Map.of("error", "Ticket service không khả dụng. Vui lòng thử lại sau."));
@@ -57,6 +80,8 @@ public class BookingProxyController {
         } catch (HttpClientErrorException.NotFound e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(Map.of("error", "Không tìm thấy rạp"));
+        } catch (HttpStatusCodeException e) {
+            return forwardDownstreamError(e);
         } catch (ResourceAccessException e) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(Map.of("error", "Ticket service không khả dụng."));
@@ -76,6 +101,8 @@ public class BookingProxyController {
             @RequestParam(required = false) String date) {
         try {
             return ResponseEntity.ok(ticketServiceClient.getShowtimes(cinemaId, movieId, date));
+        } catch (HttpStatusCodeException e) {
+            return forwardDownstreamError(e);
         } catch (ResourceAccessException e) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(Map.of("error", "Ticket service không khả dụng."));
@@ -90,6 +117,8 @@ public class BookingProxyController {
     public ResponseEntity<?> getSeats(@PathVariable String id) {
         try {
             return ResponseEntity.ok(ticketServiceClient.getSeats(id));
+        } catch (HttpStatusCodeException e) {
+            return forwardDownstreamError(e);
         } catch (ResourceAccessException e) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(Map.of("error", "Ticket service không khả dụng."));
@@ -122,6 +151,8 @@ public class BookingProxyController {
 
             Map<String, Object> result = ticketServiceClient.createBooking(body);
             return ResponseEntity.status(HttpStatus.CREATED).body(result);
+        } catch (HttpStatusCodeException e) {
+            return forwardDownstreamError(e);
         } catch (ResourceAccessException e) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(Map.of("error", "Không thể kết nối đến dịch vụ vé. Vui lòng thử lại."));
@@ -142,9 +173,14 @@ public class BookingProxyController {
             String token = authHeader.replace("Bearer ", "");
             String username = jwtService.extractEmail(token);
             return ResponseEntity.ok(ticketServiceClient.getBookingsByUser(username));
+        } catch (HttpStatusCodeException e) {
+            return forwardDownstreamError(e);
         } catch (ResourceAccessException e) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(Map.of("error", "Ticket service không khả dụng."));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Lỗi khi tải lịch sử vé: " + e.getMessage()));
         }
     }
 
@@ -164,9 +200,14 @@ public class BookingProxyController {
         } catch (HttpClientErrorException.Forbidden e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(Map.of("error", "Bạn không có quyền hủy vé này"));
+        } catch (HttpStatusCodeException e) {
+            return forwardDownstreamError(e);
         } catch (ResourceAccessException e) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(Map.of("error", "Ticket service không khả dụng."));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Lỗi khi hủy vé: " + e.getMessage()));
         }
     }
 
@@ -183,6 +224,8 @@ public class BookingProxyController {
         try {
             Map<String, Object> result = ticketServiceClient.createPaymentUrl(body);
             return ResponseEntity.ok(result);
+        } catch (HttpStatusCodeException e) {
+            return forwardDownstreamError(e);
         } catch (ResourceAccessException e) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(Map.of("error", "Ticket service không khả dụng."));
@@ -202,6 +245,8 @@ public class BookingProxyController {
         try {
             Map<String, Object> result = ticketServiceClient.verifyPaymentReturn(allParams);
             return ResponseEntity.ok(result);
+        } catch (HttpStatusCodeException e) {
+            return forwardDownstreamError(e);
         } catch (ResourceAccessException e) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(Map.of("error", "Ticket service không khả dụng."));

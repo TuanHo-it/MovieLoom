@@ -1,8 +1,10 @@
 package com.moviestream.backend_service;
 
 import com.moviestream.backend_service.config.InternalSecretFilter;
+import com.moviestream.backend_service.controller.AdminBookingController;
 import com.moviestream.backend_service.controller.AdminStatsController;
 import com.moviestream.backend_service.controller.AuthController;
+import com.moviestream.backend_service.controller.BookingProxyController;
 import com.moviestream.backend_service.controller.InternalUserController;
 import com.moviestream.backend_service.controller.UserController;
 import com.moviestream.backend_service.dto.AdminStatsDTO;
@@ -22,6 +24,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.repository.query.FluentQuery;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockFilterChain;
@@ -31,9 +35,14 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RequestCallback;
+import org.springframework.web.client.ResponseExtractor;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -308,6 +317,128 @@ class IdentityServiceTests {
         filter.doFilter(validReq, validRes, validChain);
         assertEquals(200, validRes.getStatus());
         assertNotNull(validChain.getRequest());
+    }
+
+    // ─── Booking & Payment BFF Proxy Regression Tests (F-01 & F-07) ──────────
+
+    @Test
+    @DisplayName("F-01: TicketServiceClient.verifyPaymentReturn & getAdminBookings chỉ encode query params đúng 1 lần (không bị %2520)")
+    void testTicketServiceClientNoDoubleUrlEncoding() {
+        UriCapturingRestTemplate capturingRestTemplate = new UriCapturingRestTemplate();
+        TicketServiceClient client = new TicketServiceClient(
+                capturingRestTemplate,
+                "http://localhost:8002",
+                "http://localhost:8004",
+                "test-internal-secret"
+        );
+
+        Map<String, String> vnpParams = new LinkedHashMap<>();
+        vnpParams.put("vnp_Amount", "9000000");
+        vnpParams.put("vnp_OrderInfo", "Thanh toan ve Lat Mat 7: Mot Dieu Uoc - Ma: BK123");
+        vnpParams.put("vnp_TxnRef", "TX123");
+        vnpParams.put("vnp_SecureHash", "abcdef123456");
+
+        client.verifyPaymentReturn(vnpParams);
+
+        URI paymentUri = capturingRestTemplate.lastUri;
+        assertNotNull(paymentUri);
+        String rawQuery = paymentUri.getRawQuery();
+        assertTrue(rawQuery.contains("vnp_OrderInfo=Thanh%20toan%20ve%20Lat%20Mat%207:%20Mot%20Dieu%20Uoc%20-%20Ma:%20BK123"),
+                "Expected single-encoded %20 in raw query, actual: " + rawQuery);
+        assertFalse(rawQuery.contains("%2520"),
+                "Must NOT double-encode spaces into %2520, actual: " + rawQuery);
+
+        client.getAdminBookings(Map.of("search", "CGV Bà Triệu", "page", "1"));
+        String adminRawQuery = capturingRestTemplate.lastUri.getRawQuery();
+        assertFalse(adminRawQuery.contains("%25"),
+                "Admin search query must NOT be double-encoded: " + adminRawQuery);
+        assertEquals("/admin/bookings", capturingRestTemplate.lastUri.getPath());
+
+        client.getCinemas("550", "TP. Hồ Chí Minh");
+        String cinemaRawQuery = capturingRestTemplate.lastUri.getRawQuery();
+        assertFalse(cinemaRawQuery.contains("%25"),
+                "City query must NOT be double-encoded: " + cinemaRawQuery);
+    }
+
+    @Test
+    @DisplayName("F-07: BookingProxyController & AdminBookingController giữ nguyên mã 4xx và JSON lỗi từ downstream thay vì bọc 500")
+    void testProxyControllersPreserveDownstream4xxErrors() {
+        TicketServiceClient errorClient = new TicketServiceClient(null, "http://localhost:8002") {
+            @Override
+            public Map<String, Object> createBooking(Map<String, Object> bookingPayload) {
+                String json = "{\"error\":\"Ghế [A1] đã có người đặt trước đó.\",\"occupiedSeats\":[\"A1\"]}";
+                throw HttpClientErrorException.create(
+                        HttpStatus.CONFLICT,
+                        "Conflict",
+                        HttpHeaders.EMPTY,
+                        json.getBytes(StandardCharsets.UTF_8),
+                        StandardCharsets.UTF_8
+                );
+            }
+
+            @Override
+            public Map<String, Object> verifyPaymentReturn(Map<String, String> allParams) {
+                String json = "{\"success\":false,\"isVerified\":false,\"error\":\"Chữ ký giao dịch không hợp lệ (Invalid Checksum)\"}";
+                throw HttpClientErrorException.create(
+                        HttpStatus.BAD_REQUEST,
+                        "Bad Request",
+                        HttpHeaders.EMPTY,
+                        json.getBytes(StandardCharsets.UTF_8),
+                        StandardCharsets.UTF_8
+                );
+            }
+
+            @Override
+            public Map<String, Object> updateAdminBookingStatus(String bookingId, Map<String, Object> payload) {
+                String json = "{\"error\":\"Không thể hủy đơn vé đã thanh toán thành công (PAID)\"}";
+                throw HttpClientErrorException.create(
+                        HttpStatus.BAD_REQUEST,
+                        "Bad Request",
+                        HttpHeaders.EMPTY,
+                        json.getBytes(StandardCharsets.UTF_8),
+                        StandardCharsets.UTF_8
+                );
+            }
+        };
+
+        User buyer = new User();
+        buyer.setId(10L);
+        buyer.setEmail("buyer@example.com");
+        buyer.setRole("USER");
+        buyer.setFullName("Buyer");
+        String validToken = jwtService.generateToken(buyer);
+        BookingProxyController bookingController = new BookingProxyController(errorClient, jwtService);
+        AdminBookingController adminController = new AdminBookingController(errorClient);
+
+        ResponseEntity<?> conflictRes = bookingController.createBooking("Bearer " + validToken, new HashMap<>());
+        assertEquals(HttpStatus.CONFLICT, conflictRes.getStatusCode());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> conflictBody = (Map<String, Object>) conflictRes.getBody();
+        assertNotNull(conflictBody);
+        assertEquals("Ghế [A1] đã có người đặt trước đó.", conflictBody.get("error"));
+
+        ResponseEntity<?> checksumRes = bookingController.handlePaymentReturn(Map.of("vnp_TxnRef", "TX1"));
+        assertEquals(HttpStatus.BAD_REQUEST, checksumRes.getStatusCode());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> checksumBody = (Map<String, Object>) checksumRes.getBody();
+        assertNotNull(checksumBody);
+        assertEquals(false, checksumBody.get("isVerified"));
+
+        ResponseEntity<?> adminBadReq = adminController.updateBookingStatus("BK1", Map.of("status", "CANCELLED"));
+        assertEquals(HttpStatus.BAD_REQUEST, adminBadReq.getStatusCode());
+    }
+
+    private static class UriCapturingRestTemplate extends RestTemplate {
+        URI lastUri;
+
+        @Override
+        public <T> T execute(URI url, HttpMethod method, RequestCallback requestCallback,
+                             ResponseExtractor<T> responseExtractor) throws RestClientException {
+            this.lastUri = url;
+            @SuppressWarnings("unchecked")
+            T dummy = (T) ResponseEntity.ok(Map.of("success", true));
+            return dummy;
+        }
     }
 
     // ─── Test Helper Classes (Fast, In-Memory, No ByteBuddy/Attach API) ──────
