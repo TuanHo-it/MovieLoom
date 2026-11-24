@@ -1,14 +1,3 @@
-"""
-ai-service/recommend/collaborative.py
-Thuật toán Item-Based Collaborative Filtering (Adjusted Cosine Similarity) cho MovieLoom.
-
-Bảo toàn 100% công thức toán học, ngưỡng lọc, cách tính user mean,
-adjusted cosine similarity, dự đoán rating và cấu trúc dữ liệu đầu ra.
-Tách biệt trạng thái cache & computation khỏi tầng FastAPI routing để
-cả Collaborative Service và Hybrid Recommendation cùng truy cập nhất quán,
-tránh lỗi stale reference khi làm mới (refresh) cache nguyên tử.
-"""
-
 import json
 import os
 import urllib.error
@@ -30,17 +19,10 @@ load_dotenv(os.path.join(BASE_DIR, "..", ".env"))
 
 INTERACTION_SERVICE_URL = (os.getenv("INTERACTION_SERVICE_URL") or "http://localhost:8083").rstrip("/")
 
-# TASK 5: Không sử dụng fallback hardcode dễ đoán. Nếu chưa cấu hình, để rỗng để fail-closed
 INTERNAL_SECRET = os.getenv("INTERNAL_SECRET") or os.getenv("CF_INTERNAL_SECRET") or ""
 
-# Singleton scheduler duy nhất cho việc làm mới cache định kỳ
 scheduler = BackgroundScheduler()
 _SCHEDULER_JOB_ID = "cf_refresh_job"
-
-
-# ==============================================================================
-# PYDANTIC SCHEMAS (Bảo toàn hợp đồng API)
-# ==============================================================================
 
 class CollaborativeRequest(BaseModel):
     user_id: int
@@ -58,11 +40,7 @@ class CollaborativeResponse(BaseModel):
     user_id: int
     recommendations: List[RecommendationItem]
 
-
-# ==============================================================================
-# CACHE SNAPSHOT & IMMUTABILITY (TASK 2)
-# ==============================================================================
-
+# CACHE
 @dataclass(frozen=True)
 class CacheSnapshot:
     """
@@ -79,7 +57,7 @@ class CacheSnapshot:
 
 _EMPTY_PROXY: MappingProxyType = MappingProxyType({})
 
-# Snapshot hiện hành (Atomic Swap)
+# Atomic Swap
 _current_snapshot: CacheSnapshot = CacheSnapshot(
     ratings_by_user=_EMPTY_PROXY,
     ratings_by_item=_EMPTY_PROXY,
@@ -140,7 +118,7 @@ def _publish_new_snapshot(
     # ATOMIC SWAP trên một đối tượng duy nhất
     _current_snapshot = new_snapshot
 
-    # Đồng bộ các biến legacy (đều ở dạng read-only mappingproxy)
+    # Đồng bộ các biến legacy
     cached_ratings_by_user = new_snapshot.ratings_by_user
     cached_ratings_by_item = new_snapshot.ratings_by_item
     user_mean_ratings = new_snapshot.user_mean_ratings
@@ -361,9 +339,9 @@ def stop_refresh_scheduler() -> None:
         print("[INFO] Đã tắt Background Task và giải phóng bộ nhớ.")
 
 
-# ==============================================================================
+
 # CORE COLLABORATIVE FILTERING ALGORITHM (BẢO TOÀN NGUYÊN BẢN TOÁN HỌC)
-# ==============================================================================
+
 
 def item_similarity_adjusted_cosine(
     first_item_id: int,
