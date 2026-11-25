@@ -22,6 +22,7 @@ import jakarta.persistence.criteria.Root;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -425,12 +426,34 @@ class MovieServiceTests {
         assertTrue(upcomingIds.containsAll(List.of(2L, 3L, 4L)));
         assertFalse(upcomingIds.contains(1L));
 
-        // getUpcomingMovies() cũng loại bỏ phim upcoming đã trôi qua ngày khởi chiếu
+        // getUpcomingMovies() đồng bộ hoàn toàn với MovieSpecification('upcoming') (bao gồm cả status='upcoming' và releaseDate > today)
         List<MovieDTO> homeUpcoming = movieController.getUpcoming().getBody();
         assertNotNull(homeUpcoming);
         List<Long> homeUpcomingIds = homeUpcoming.stream().map(MovieDTO::getId).toList();
-        assertTrue(homeUpcomingIds.contains(2L));
-        assertFalse(homeUpcomingIds.contains(3L));
+        assertTrue(homeUpcomingIds.containsAll(List.of(2L, 3L, 4L)));
+        assertFalse(homeUpcomingIds.contains(1L));
+    }
+
+    @Test
+    @DisplayName("Spring IoC khởi tạo thành công toàn bộ Controllers có overloaded constructors (@Autowired)")
+    void testSpringContextInstantiatesAllControllers() {
+        try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
+            ctx.registerBean(MovieRepository.class, () -> movieRepository);
+            ctx.registerBean(MovieService.class, () -> movieService);
+            ctx.registerBean(JwtService.class, () -> jwtService);
+            ctx.register(
+                    MovieController.class,
+                    RecommendationController.class,
+                    AdminMovieController.class,
+                    CollaborativeFilteringController.class
+            );
+            ctx.refresh();
+
+            assertNotNull(ctx.getBean(MovieController.class));
+            assertNotNull(ctx.getBean(RecommendationController.class));
+            assertNotNull(ctx.getBean(AdminMovieController.class));
+            assertNotNull(ctx.getBean(CollaborativeFilteringController.class));
+        }
     }
 
     // ─── Helper Functions & Dynamic Proxy ───────────────────────────────────
@@ -454,6 +477,15 @@ class MovieServiceTests {
                 new Class<?>[]{MovieRepository.class},
                 (proxy, method, args) -> {
                     String name = method.getName();
+                    if ("hashCode".equals(name)) {
+                        return System.identityHashCode(proxy);
+                    }
+                    if ("equals".equals(name)) {
+                        return proxy == args[0];
+                    }
+                    if ("toString".equals(name)) {
+                        return "ProxyMovieRepository";
+                    }
                     if ("save".equals(name)) {
                         Movie m = (Movie) args[0];
                         store.put(m.getId(), m);
@@ -515,6 +547,12 @@ class MovieServiceTests {
                                     .filter(m -> evaluateSpecification(spec, m))
                                     .toList();
                             return new PageImpl<>(filtered, p, filtered.size());
+                        }
+                        if (args != null && args.length == 2 && args[0] instanceof Specification<?> rawSpec && args[1] instanceof org.springframework.data.domain.Sort) {
+                            Specification<Movie> spec = (Specification<Movie>) rawSpec;
+                            return store.values().stream()
+                                    .filter(m -> evaluateSpecification(spec, m))
+                                    .toList();
                         }
                         if (args != null && args.length > 0 && args[0] instanceof Pageable p) {
                             List<Movie> list = new ArrayList<>(store.values());

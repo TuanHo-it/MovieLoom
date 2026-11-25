@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -65,6 +66,7 @@ public class RecommendationController {
     @Value("${ai.cf.secret:}")
     private String aiCfSecret;
 
+    @Autowired
     public RecommendationController(
             MovieRepository movieRepository,
             JwtService jwtService

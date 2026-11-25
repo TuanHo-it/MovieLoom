@@ -7,8 +7,6 @@ import Top10Row from '../components/Top10Row';
 import { HeroBannerSkeleton, Top10RowSkeleton, MovieRowSkeleton } from '../components/skeleton/MovieSkeletons';
 import { useNavigate } from 'react-router-dom';
 import { apiUrl } from '../config/api';
-import { getValidToken } from '../utils/authHelper';
-import CollaborativeRecommendationRow from '../components/CollaborativeRecommendationRow';
 import HybridRecommendationRow from '../components/HybridRecommendationRow';
 export default function HomePage() {
   const [top10Movies, setTop10Movies] = useState([]);
@@ -86,8 +84,6 @@ export default function HomePage() {
     return !isUpcoming && !isFuture;
   });
 
-  const isLoggedIn = !!getValidToken();
-
   return (
     <div className="min-h-screen relative bg-[#09090A] text-white font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
       <Navbar />
@@ -112,12 +108,8 @@ export default function HomePage() {
 
         <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
 
-        {/* HÀNG GỢI Ý LAI & LỌC CỘNG TÁC: Hybrid (hỗ trợ cả Cold-Start khách & thành viên) + Collaborative Filtering */}
+        {/* HÀNG GỢI Ý LAI TRỌNG SỐ THÍCH ỨNG ĐỘNG: Adaptive Weighted Hybrid Recommendation */}
         <HybridRecommendationRow />
-
-        {isLoggedIn && (
-          <CollaborativeRecommendationRow />
-        )}
 
         <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
 
