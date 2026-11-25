@@ -4,13 +4,15 @@ import io
 import pickle
 import faiss
 import json
+import re
+import threading
 import warnings
 from datetime import datetime
 from enum import Enum
 from typing import List, Optional
 import numpy as np
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field, ConfigDict
 from pydantic.alias_generators import to_camel
 from sentence_transformers import SentenceTransformer
@@ -58,6 +60,73 @@ app = FastAPI(
     ],
 )
 
+def normalize_release_date(val) -> str:
+    if val is None:
+        return ""
+    if isinstance(val, float) and np.isnan(val):
+        return ""
+    s = str(val).strip()
+    if not s or s.lower() in ("nan", "nat", "none", "null"):
+        return ""
+    return s
+
+
+def extract_release_year(release_date: str, existing_year=None) -> int:
+    rd = normalize_release_date(release_date)
+    if len(rd) >= 4 and rd[:4].isdigit():
+        return int(rd[:4])
+    if existing_year is not None:
+        try:
+            if not (isinstance(existing_year, float) and np.isnan(existing_year)):
+                yr = int(existing_year)
+                if yr > 0:
+                    return yr
+        except (ValueError, TypeError):
+            pass
+    return 0
+
+
+GENRE_SYNONYMS = {
+    "sci-fi": "science fiction",
+    "scifi": "science fiction",
+    "sci fi": "science fiction",
+    "anime": "animation",
+    "animated": "animation",
+    "cartoon": "animation",
+    "superhero": "action",
+    "rom-com": "romance",
+    "romcom": "romance",
+    "suspense": "thriller",
+    "biopic": "history",
+    "biography": "history",
+    "musical": "music",
+    "kids": "family",
+}
+
+
+def normalize_genre_term(genre: str) -> str:
+    g = (genre or "").strip().lower()
+    return GENRE_SYNONYMS.get(g, g)
+
+
+def matches_target_genres(m_genres_str: str, raw_genres: List[str]) -> bool:
+    if not raw_genres:
+        return True
+    m_low = (m_genres_str or "").lower()
+    m_expanded = m_low
+    for alias, canonical in GENRE_SYNONYMS.items():
+        if alias in m_expanded and canonical not in m_expanded:
+            m_expanded = f"{m_expanded} {canonical}"
+    for g in raw_genres:
+        if not g:
+            continue
+        g_low = g.strip().lower()
+        g_canon = normalize_genre_term(g_low)
+        if g_low in m_expanded or g_canon in m_expanded:
+            return True
+    return False
+
+
 #  NẠP DỮ LIỆU & KIỂM TRA BẢO TOÀN INDEX
 
 print("Đang nạp Model, FAISS Index, Metadata và Vector Matrix...")
@@ -70,10 +139,17 @@ with open(METADATA_PATH, "rb") as f:
     movies_metadata = list(payload["movies"])
     GLOBAL_MAX_POP = payload.get("global_max_popularity", 100.0)
 
+for _m in movies_metadata:
+    _rd = normalize_release_date(_m.get("release_date"))
+    _m["release_date"] = _rd
+    _m["release_year"] = extract_release_year(_rd, _m.get("release_year"))
+
 # Khẳng định tính toàn vẹn ban đầu
 assert faiss_index.ntotal == movie_vectors.shape[0] == len(movies_metadata), \
     "LỖI NGHIÊM TRỌNG: Lệch Index giữa FAISS, movie_vectors.npy và movies_metadata.pkl!"
 
+artifacts_lock = threading.RLock()
+GEMINI_TIMEOUT_MS = int(os.getenv("GEMINI_TIMEOUT_MS", "10000"))
 ai_client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 print(f"Hệ thống đã sẵn sàng với {len(movies_metadata)} phim!")
 
@@ -86,10 +162,11 @@ movie_title_list = [m['title'] for m in movies_metadata]
 
 
 def infer_release_status(release_date: str) -> str:
-    if not release_date:
+    rd = normalize_release_date(release_date)
+    if not rd:
         return "released"
     try:
-        return "upcoming" if release_date > datetime.now().strftime("%Y-%m-%d") else "released"
+        return "upcoming" if rd > datetime.now().strftime("%Y-%m-%d") else "released"
     except Exception:
         return "released"
 
@@ -121,56 +198,80 @@ def notify_recommend_service_reload() -> None:
 def persist_artifacts() -> None:
     """Ghi nguyên tử (atomic write) ma trận vector, FAISS index và metadata xuống đĩa."""
     global GLOBAL_MAX_POP
-    GLOBAL_MAX_POP = max(
-        [float(m.get("popularity", 0.0) or 0.0) for m in movies_metadata] or [100.0]
-    )
+    with artifacts_lock:
+        GLOBAL_MAX_POP = max(
+            [float(m.get("popularity", 0.0) or 0.0) for m in movies_metadata] or [100.0]
+        )
 
-    # 1. Ghi FAISS index nguyên tử qua file tạm
-    tmp_faiss = f"{FAISS_PATH}.tmp"
-    faiss.write_index(faiss_index, tmp_faiss)
-    if os.path.exists(tmp_faiss):
-        os.replace(tmp_faiss, FAISS_PATH)
+        # Ghi FAISS index nguyên tử qua file tạm
+        tmp_faiss = f"{FAISS_PATH}.tmp"
+        faiss.write_index(faiss_index, tmp_faiss)
+        if os.path.exists(tmp_faiss):
+            os.replace(tmp_faiss, FAISS_PATH)
 
-    # 2. Ghi movie vectors nguyên tử qua file tạm
-    tmp_vectors = f"{VECTORS_PATH}.tmp.npy"
-    np.save(tmp_vectors, movie_vectors)
-    if os.path.exists(tmp_vectors):
-        os.replace(tmp_vectors, VECTORS_PATH)
+        # Ghi movie vectors nguyên tử qua file tạm
+        tmp_vectors = f"{VECTORS_PATH}.tmp.npy"
+        np.save(tmp_vectors, movie_vectors)
+        if os.path.exists(tmp_vectors):
+            os.replace(tmp_vectors, VECTORS_PATH)
 
-    # 3. Ghi metadata nguyên tử qua file tạm
-    payload = {
-        "global_max_popularity": float(GLOBAL_MAX_POP),
-        "movies": movies_metadata,
-    }
-    tmp_meta = f"{METADATA_PATH}.tmp"
-    with open(tmp_meta, "wb") as f:
-        pickle.dump(payload, f)
-    if os.path.exists(tmp_meta):
-        os.replace(tmp_meta, METADATA_PATH)
+        # Ghi metadata nguyên tử qua file tạm
+        payload = {
+            "global_max_popularity": float(GLOBAL_MAX_POP),
+            "movies": movies_metadata,
+        }
+        tmp_meta = f"{METADATA_PATH}.tmp"
+        with open(tmp_meta, "wb") as f:
+            pickle.dump(payload, f)
+        if os.path.exists(tmp_meta):
+            os.replace(tmp_meta, METADATA_PATH)
 
-    # 4. Bắn tín hiệu cho recommend-service cập nhật bộ nhớ
+    # Bắn tín hiệu cho recommend-service cập nhật bộ nhớ
     notify_recommend_service_reload()
 
 
+GREETING_ONLY_PHRASES = {
+    "hi", "hello", "hey", "alo",
+    "xin chào", "xin chao", "chào", "chao",
+    "chào bạn", "chao ban", "chào ad", "chao ad", "chào ai", "chao ai",
+    "cảm ơn", "cam on", "cám ơn", "thanks", "thank you",
+    "tạm biệt", "tam biet", "bye", "ok", "oke",
+}
+
+
 def build_fallback_intent(req: "RecommendRequest") -> dict:
-    query = (req.user_query or "").lower()
-    is_recommend = any(k in query for k in ["phim", "movie", "xem", "gợi ý", "recommend", "đề xuất"])
-    if not is_recommend:
+    raw_query = (req.user_query or "").strip()
+    query = raw_query.lower()
+    cleaned = re.sub(r"[^\w\s]", " ", query, flags=re.UNICODE)
+    cleaned = " ".join(cleaned.split())
+
+    is_pure_greeting = (not cleaned) or (
+        len(cleaned.split()) <= 4 and cleaned in GREETING_ONLY_PHRASES
+    )
+    if is_pure_greeting:
         return {
             "is_recommendation_needed": False,
             "is_similarity_search": False,
             "extracted_movie_title": None,
-            "search_keywords": req.user_query,
-            "chat_reply": "Mình luôn sẵn sàng. Bạn có thể mô tả thể loại hoặc tâm trạng để mình gợi ý phim phù hợp.",
+            "search_keywords": raw_query,
+            "chat_reply": "Mình luôn sẵn sàng. Bạn có thể mô tả thể loại, nội dung hoặc tâm trạng để mình gợi ý phim phù hợp.",
             "filter": {"status": "released", "genres": [], "release_year_min": None, "release_year_max": None},
         }
+
+    is_upcoming = any(k in query for k in ["sắp chiếu", "sap chieu", "upcoming", "chưa chiếu", "sắp ra mắt"])
+    mood_hint = f" {req.user_mood}" if req.user_mood and req.user_mood != "Bình thường" else ""
     return {
         "is_recommendation_needed": True,
-        "is_similarity_search": any(k in query for k in ["giống", "similar", "like"]),
+        "is_similarity_search": any(k in query for k in ["giống", "giong", "tương tự", "tuong tu", "similar", "like"]),
         "extracted_movie_title": None,
-        "search_keywords": req.user_query,
+        "search_keywords": f"{raw_query}{mood_hint}".strip(),
         "chat_reply": "Mình đã phân tích yêu cầu của bạn và chọn các phim phù hợp nhất.",
-        "filter": {"status": "released", "genres": [], "release_year_min": None, "release_year_max": None},
+        "filter": {
+            "status": "upcoming" if is_upcoming else "released",
+            "genres": [],
+            "release_year_min": None,
+            "release_year_max": None,
+        },
     }
 
 
@@ -219,6 +320,7 @@ class MovieSyncItem(BaseModel):
     title: str
     overview: str = ""
     genres_text: str = ""
+    keywords_text: Optional[str] = None
     release_date: str = ""
     popularity: float = 0.0
     vote_average: float = 0.0
@@ -226,16 +328,19 @@ class MovieSyncItem(BaseModel):
     top_cast: str = ""
     poster_path: str = ""
     trailer_youtube_key: str = ""
-    status: str = "upcoming"
-    backdrop_path: Optional[str] = ""
-    runtime: Optional[int] = 0
+    status: str = ""
+    backdrop_path: Optional[str] = None
+    runtime: Optional[int] = None
 
 @app.get("/api/v1/health", tags=["Health"], summary="Kiểm tra trạng thái AI Core & FAISS Index", description="Kiểm tra trạng thái hoạt động của AI Core Service, số lượng phim và FAISS Index.")
 def health_check():
+    with artifacts_lock:
+        loaded = len(movies_metadata)
+        idx_total = int(faiss_index.ntotal)
     return {
         "status": "ok",
-        "movies_loaded": len(movies_metadata),
-        "index_total": int(faiss_index.ntotal),
+        "movies_loaded": loaded,
+        "index_total": idx_total,
         "gemini_enabled": bool(GEMINI_API_KEY),
     }
 
@@ -313,71 +418,200 @@ def apply_mmr_diversification(candidates: list, top_k: int, lambda_param: float 
 
 #  ENDPOINT SYNC DỮ LIỆU ĐỊNH KỲ TỪ SPRING BOOT
 
+SOUP_FIELDS = ("title", "overview", "genres_text", "keywords_text", "top_cast", "director")
+
+
+def build_movie_soup(meta: dict) -> str:
+    parts = [
+        str(meta.get("title", "") or ""),
+        f"Genres: {meta.get('genres_text', '') or ''}",
+    ]
+    kw = str(meta.get("keywords_text", "") or "").strip()
+    if kw:
+        parts.append(f"Keywords: {kw}")
+    parts.append(f"Director: {meta.get('director', '') or ''}")
+    parts.append(f"Cast: {meta.get('top_cast', '') or ''}")
+    parts.append(f"Overview: {meta.get('overview', '') or ''}")
+    return " ".join(parts)
+
+
 @app.post("/api/v1/movies/sync", tags=["Sync"], summary="Đồng bộ phim mới vào FAISS index và vector embeddings", include_in_schema=False)
-def sync_movies_batch(movies: List[MovieSyncItem]):
-    global movie_vectors, movies_metadata, id_to_idx, title_to_idx, movie_title_list
-    
-    new_movies_to_add = []
-    new_soups = []
-    updated_count = 0
+def sync_movies_batch(
+    movies: List[MovieSyncItem],
+    x_internal_secret: Optional[str] = Header(default=None),
+):
+    global faiss_index, movie_vectors, movies_metadata, id_to_idx, title_to_idx, movie_title_list
 
-    for m in movies:
-        # Xử lý Duplicate Idempotent: Nếu movie_id đã tồn tại -> chỉ update metadata
-        if m.id in id_to_idx:
-            idx = id_to_idx[m.id]
-            incoming = m.model_dump()
-            if not incoming.get("status"):
-                incoming["status"] = infer_release_status(incoming.get("release_date", ""))
-            movies_metadata[idx].update(incoming)
-            updated_count += 1
-            continue
+    configured_secret = (os.getenv("CF_INTERNAL_SECRET") or os.getenv("INTERNAL_SECRET") or "").strip()
+    if configured_secret:
+        provided_secret = x_internal_secret if isinstance(x_internal_secret, str) else ""
+        if provided_secret != configured_secret:
+            raise HTTPException(
+                status_code=403,
+                detail="Forbidden: X-Internal-Secret không hợp lệ hoặc bị thiếu",
+            )
 
-        # Nếu là phim mới -> chuẩn bị chuỗi soup để encode
-        soup = f"{m.title} Genres: {m.genres_text} Director: {m.director} Cast: {m.top_cast} Overview: {m.overview}"
-        new_soups.append(soup)
-        
-        m_dict = m.model_dump()
-        if not m_dict.get("status"):
-            m_dict["status"] = infer_release_status(m_dict.get("release_date", ""))
-        m_dict["bayesian_rating"] = 0.5  # Phim sắp chiếu gán rating trung tính mặc định
-        new_movies_to_add.append(m_dict)
+    with artifacts_lock:
+        new_movies_to_add = []
+        new_soups = []
+        reencode_indices = []
+        reencode_soups = []
+        updated_count = 0
 
-    if not new_movies_to_add:
-        if updated_count > 0:
-            persist_artifacts()
+        for m in movies:
+            # Xử lý Duplicate Idempotent: Nếu movie_id đã tồn tại -> cập nhật an toàn & re-encode nếu soup đổi
+            if m.id in id_to_idx:
+                idx = id_to_idx[m.id]
+                existing = movies_metadata[idx]
+                incoming = m.model_dump(exclude_unset=True)
+
+                # Không ghi đè rỗng lên backdrop_path / runtime / keywords_text sẵn có
+                if "backdrop_path" in incoming and not incoming["backdrop_path"] and existing.get("backdrop_path"):
+                    del incoming["backdrop_path"]
+                elif "backdrop_path" in incoming and incoming["backdrop_path"] is None:
+                    incoming["backdrop_path"] = existing.get("backdrop_path", "")
+
+                if "runtime" in incoming and not incoming["runtime"] and existing.get("runtime"):
+                    del incoming["runtime"]
+                elif "runtime" in incoming and incoming["runtime"] is None:
+                    incoming["runtime"] = existing.get("runtime", 0)
+
+                if "keywords_text" in incoming and incoming["keywords_text"] is None:
+                    del incoming["keywords_text"]
+
+                if "release_date" in incoming:
+                    incoming["release_date"] = normalize_release_date(incoming["release_date"])
+
+                eff_rd = normalize_release_date(incoming.get("release_date", existing.get("release_date", "")))
+                incoming["release_year"] = extract_release_year(eff_rd, existing.get("release_year"))
+
+                if not incoming.get("status"):
+                    incoming["status"] = existing.get("status") or infer_release_status(eff_rd)
+
+                old_title = str(existing.get("title", "") or "")
+                soup_changed = any(
+                    field in incoming and str(incoming.get(field) or "") != str(existing.get(field) or "")
+                    for field in SOUP_FIELDS
+                )
+
+                existing.update(incoming)
+
+                new_title = str(existing.get("title", "") or "")
+                if new_title != old_title:
+                    if old_title.lower() in title_to_idx and title_to_idx[old_title.lower()] == idx:
+                        del title_to_idx[old_title.lower()]
+                    if new_title:
+                        title_to_idx[new_title.lower()] = idx
+                    if idx < len(movie_title_list):
+                        movie_title_list[idx] = new_title
+
+                if soup_changed:
+                    reencode_indices.append(idx)
+                    reencode_soups.append(build_movie_soup(existing))
+
+                updated_count += 1
+                continue
+
+            # Nếu là phim mới -> chuẩn bị dữ liệu metadata chuẩn hóa và soup để encode
+            m_dict = m.model_dump()
+            rd_norm = normalize_release_date(m_dict.get("release_date", ""))
+            m_dict["release_date"] = rd_norm
+            m_dict["release_year"] = extract_release_year(rd_norm)
+            m_dict["backdrop_path"] = m_dict.get("backdrop_path") or ""
+            m_dict["runtime"] = int(m_dict.get("runtime") or 0)
+            m_dict["keywords_text"] = m_dict.get("keywords_text") or ""
+            if not m_dict.get("status"):
+                m_dict["status"] = infer_release_status(rd_norm)
+            m_dict["bayesian_rating"] = 0.5  # Phim mới gán rating trung tính mặc định
+
+            new_soups.append(build_movie_soup(m_dict))
+            new_movies_to_add.append(m_dict)
+
+        if reencode_indices:
+            updated_vecs = embed_model.encode(reencode_soups, convert_to_numpy=True)
+            updated_vecs = np.ascontiguousarray(updated_vecs, dtype=np.float32)
+            faiss.normalize_L2(updated_vecs)
+            for pos, mat_idx in enumerate(reencode_indices):
+                movie_vectors[mat_idx] = updated_vecs[pos]
+
+        if not new_movies_to_add:
+            if reencode_indices:
+                rebuilt_index = faiss.IndexFlatIP(int(movie_vectors.shape[1]))
+                rebuilt_index.add(movie_vectors)
+                faiss_index = rebuilt_index
+            if updated_count > 0:
+                persist_artifacts()
+            return {
+                "status": "success",
+                "message": "Không có phim mới cần nhúng vector.",
+                "updated_count": updated_count,
+                "reencoded_count": len(reencode_indices),
+                "total_movies": len(movies_metadata),
+            }
+
+        #  Encode vector mới
+        new_embeddings = embed_model.encode(new_soups, convert_to_numpy=True)
+        new_embeddings = np.ascontiguousarray(new_embeddings, dtype=np.float32)
+        faiss.normalize_L2(new_embeddings)
+
+        #  Append vào FAISS Index & Movie Vectors Matrix
+        start_idx = len(movies_metadata)
+        movie_vectors = np.vstack([movie_vectors, new_embeddings])
+        if reencode_indices:
+            rebuilt_index = faiss.IndexFlatIP(int(movie_vectors.shape[1]))
+            rebuilt_index.add(movie_vectors)
+            faiss_index = rebuilt_index
+        else:
+            faiss_index.add(new_embeddings)
+
+        #  Cập nhật Metadata và O(1) Lookup
+        for i, m_dict in enumerate(new_movies_to_add):
+            curr_idx = start_idx + i
+            m_dict["matrix_idx"] = curr_idx
+            movies_metadata.append(m_dict)
+            id_to_idx[m_dict["id"]] = curr_idx
+            title_to_idx[m_dict["title"].lower()] = curr_idx
+            movie_title_list.append(m_dict["title"])
+
+        persist_artifacts()
+
         return {
             "status": "success",
-            "message": "Không có phim mới cần nhúng vector.",
+            "added_count": len(new_movies_to_add),
             "updated_count": updated_count,
+            "reencoded_count": len(reencode_indices),
             "total_movies": len(movies_metadata),
         }
 
-    #  Encode vector mới
-    new_embeddings = embed_model.encode(new_soups, convert_to_numpy=True)
-    new_embeddings = np.ascontiguousarray(new_embeddings, dtype=np.float32)
-    faiss.normalize_L2(new_embeddings)
 
-    #  Append vào FAISS Index & Movie Vectors Matrix
-    start_idx = len(movies_metadata)
-    faiss_index.add(new_embeddings)
-    movie_vectors = np.vstack([movie_vectors, new_embeddings])
+def passes_status_filter(m_status: str, m_release_date: str, target_status: str, today_str: str) -> bool:
+    if target_status == "upcoming":
+        if m_status != "upcoming" and (not m_release_date or m_release_date <= today_str):
+            return False
+    elif target_status == "released":
+        if m_status == "upcoming" or (m_release_date and m_release_date > today_str):
+            return False
+    return True
 
-    #  Cập nhật Metadata và O(1) Lookup
-    for i, m_dict in enumerate(new_movies_to_add):
-        curr_idx = start_idx + i
-        m_dict["matrix_idx"] = curr_idx
-        movies_metadata.append(m_dict)
-        id_to_idx[m_dict["id"]] = curr_idx
-        title_to_idx[m_dict["title"].lower()] = curr_idx
-        movie_title_list.append(m_dict["title"])
 
-    persist_artifacts()
-
+def build_movie_response_item(idx: int, m: dict, m_release_date: str, m_status: str, final_score: float) -> dict:
     return {
-        "status": "success",
-        "added_count": len(new_movies_to_add),
-        "updated_count": updated_count,
-        "total_movies": len(movies_metadata)
+        "idx": int(idx),
+        "id": int(m["id"]),
+        "title": str(m.get("title", "")),
+        "genres": str(m.get("genres_text", "")),
+        "director": str(m.get("director", "")),
+        "top_cast": str(m.get("top_cast", "")),
+        "overview": str(m.get("overview", "")),
+        "vote_average": float(m.get("vote_average", 0.0)),
+        "popularity": float(m.get("popularity", 0.0)),
+        "release_date": str(m_release_date),
+        "status": str(m_status),
+        "poster_path": str(m.get("poster_path", "") or ""),
+        "trailer_youtube_key": str(m.get("trailer_youtube_key", "") or ""),
+        "backdrop_path": str(m.get("backdrop_path", "") or ""),
+        "runtime": int(m.get("runtime", 0) or 0),
+        "final_ranking_score": round(float(final_score), 4),
     }
 
 
@@ -386,7 +620,7 @@ def sync_movies_batch(movies: List[MovieSyncItem]):
 @app.post("/api/v1/recommend", tags=["AI Recommendation"], summary="Đề xuất phim ngữ nghĩa thông minh (Gemini + FAISS)", description="Đề xuất danh sách phim dựa trên ngữ nghĩa câu hỏi, cảm xúc, lịch sử xem phim kết hợp Gemini và FAISS.")
 def recommend_pipeline(req: RecommendRequest):
     try:
-        # Bước 1: Phân tích Ý định & Dịch tên phim qua Gemini
+        # Bước 1: Phân tích Ý định & Dịch tên phim qua Gemini (bọc try/except riêng để tự động fallback)
         prompt = f"""
 Bạn là Trợ lý AI của MovieStream.
 User Query: "{req.user_query}"
@@ -400,16 +634,24 @@ Nhiệm vụ:
 5. chat_reply: Phản hồi tự nhiên bằng tiếng Việt (2-3 câu).
 """
         if ai_client is not None:
-            gemini_res = ai_client.models.generate_content(
-                model='gemini-2.5-flash',
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=IntentDecomposition,
-                    temperature=0.1
+            try:
+                gemini_res = ai_client.models.generate_content(
+                    model='gemini-2.5-flash',
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        response_schema=IntentDecomposition,
+                        temperature=0.1,
+                        http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS),
+                    )
                 )
-            )
-            intent = json.loads(gemini_res.text)
+                raw_text = (gemini_res.text or "").strip() if gemini_res else ""
+                if not raw_text:
+                    raise ValueError("Gemini trả về nội dung rỗng")
+                intent = json.loads(raw_text)
+            except Exception as gemini_err:
+                print(f"[AI-SERVICE] Gemini gặp lỗi/timeout, chuyển sang chế độ fallback cục bộ: {gemini_err}")
+                intent = build_fallback_intent(req)
         else:
             intent = build_fallback_intent(req)
 
@@ -420,154 +662,162 @@ Nhiệm vụ:
                 "recommended_movies": []
             }
 
-        # Bước 2: Khớp tên tiếng Anh đã được Gemini chuẩn hóa với Dataset
-        extracted_en = intent.get("extracted_movie_title")
-        matched_title = None
-
-        if extracted_en:
-            en_clean = extracted_en.lower().strip()
-            # Tra cứu nhanh O(1)
-            if en_clean in title_to_idx:
-                matched_title = movies_metadata[title_to_idx[en_clean]]['title']
-            else:
-                # Fuzzy Match chuẩn xác vì cả 2 đều là tiếng Anh
-                fuzzy = process.extractOne(extracted_en, movie_title_list, scorer=fuzz.token_sort_ratio)
-                if fuzzy and fuzzy[1] >= 80:
-                    matched_title = fuzzy[0]
-
-        target_title = matched_title or extracted_en
-        is_sim = intent.get("is_similarity_search", False)
-
-        # Bước 3: Vector Fusion (70% Query + 30% Rocchio Profile)
         search_kw = intent.get("search_keywords") or req.user_query
         query_vec = embed_model.encode([search_kw], convert_to_numpy=True)
         query_vec = np.ascontiguousarray(query_vec, dtype=np.float32)
         faiss.normalize_L2(query_vec)
 
-        profile_vec = build_rocchio_profile_vector(req.user_history)
-        if profile_vec is not None:
-            fused_vec = 0.70 * query_vec + 0.30 * profile_vec
-            fused_vec = np.ascontiguousarray(fused_vec, dtype=np.float32)
-            faiss.normalize_L2(fused_vec)
-        else:
-            fused_vec = query_vec
+        with artifacts_lock:
+            # Bước 2: Khớp tên tiếng Anh đã được Gemini chuẩn hóa với Dataset
+            extracted_en = intent.get("extracted_movie_title")
+            matched_title = None
+            matched_idx = None
 
-        # Bước 4: FAISS Candidate Retrieval (Pool rộng k=100)
-        search_k = min(100, faiss_index.ntotal)
-        distances, indices = faiss_index.search(fused_vec, search_k)
+            if extracted_en:
+                en_clean = extracted_en.lower().strip()
+                if en_clean in title_to_idx:
+                    matched_idx = title_to_idx[en_clean]
+                    matched_title = movies_metadata[matched_idx]['title']
+                else:
+                    fuzzy = process.extractOne(extracted_en, movie_title_list, scorer=fuzz.token_sort_ratio)
+                    if fuzzy and fuzzy[1] >= 80:
+                        matched_title = fuzzy[0]
+                        matched_idx = title_to_idx.get(matched_title.lower())
 
-        # Danh sách loại trừ
-        excluded_ids = set()
-        user_hist = req.user_history or []
-        for h in req.user_history:
-            if h.movie_id:
-                excluded_ids.add(h.movie_id)
-            elif h.title and h.title.lower() in title_to_idx:
-                excluded_ids.add(movies_metadata[title_to_idx[h.title.lower()]]['id'])
+            target_title = matched_title or extracted_en
+            is_sim = intent.get("is_similarity_search", False)
 
-        if is_sim and target_title and target_title.lower() in title_to_idx:
-            excluded_ids.add(movies_metadata[title_to_idx[target_title.lower()]]['id'])
+            # Bước 3: Vector Fusion (Pha trộn vector phim gốc nếu tìm phim tương tự + Rocchio Profile)
+            effective_query_vec = query_vec
+            if is_sim and matched_idx is not None and 0 <= matched_idx < len(movie_vectors):
+                anchor_vec = np.ascontiguousarray(np.expand_dims(movie_vectors[matched_idx], axis=0), dtype=np.float32)
+                faiss.normalize_L2(anchor_vec)
+                effective_query_vec = 0.60 * anchor_vec + 0.40 * effective_query_vec
+                effective_query_vec = np.ascontiguousarray(effective_query_vec, dtype=np.float32)
+                faiss.normalize_L2(effective_query_vec)
 
-        # Bước 5: Structured Filter & Adaptive Reranking
-        filter_spec = intent.get("filter", {})
-        target_status = filter_spec.get("status", "released")
-        raw_genres = filter_spec.get("genres") if filter_spec else []
-        target_genres = [g.lower() for g in raw_genres] if raw_genres else []
-        today_str = datetime.now().strftime("%Y-%m-%d")
+            user_hist = req.user_history or []
+            profile_vec = build_rocchio_profile_vector(user_hist) if user_hist else None
+            if profile_vec is not None:
+                fused_vec = 0.70 * effective_query_vec + 0.30 * profile_vec
+                fused_vec = np.ascontiguousarray(fused_vec, dtype=np.float32)
+                faiss.normalize_L2(fused_vec)
+            else:
+                fused_vec = effective_query_vec
 
-        candidate_pool = []
-        direct_match_item = None
+            # Bước 4: FAISS Candidate Retrieval (Pool rộng k=100)
+            search_k = min(100, faiss_index.ntotal)
+            distances, indices = faiss_index.search(fused_vec, search_k)
 
-        for rank, idx in enumerate(indices[0]):
-            if idx == -1 or idx >= len(movies_metadata):
-                continue
+            # Danh sách loại trừ
+            excluded_ids = set()
+            for h in user_hist:
+                if h.movie_id:
+                    excluded_ids.add(h.movie_id)
+                elif h.title and h.title.lower() in title_to_idx:
+                    excluded_ids.add(movies_metadata[title_to_idx[h.title.lower()]]['id'])
 
-            m = movies_metadata[idx]
-            m_id = m['id']
-            m_status = m.get('status', 'released')
-            m_release_date = str(m.get('release_date', ''))
+            if is_sim and matched_idx is not None and 0 <= matched_idx < len(movies_metadata):
+                excluded_ids.add(movies_metadata[matched_idx]['id'])
+            elif is_sim and target_title and target_title.lower() in title_to_idx:
+                excluded_ids.add(movies_metadata[title_to_idx[target_title.lower()]]['id'])
 
-            # Bỏ qua phim đã xem / dislike (trừ khi user tìm đích danh)
-            is_direct_target = (target_title and m['title'].lower() == target_title.lower() and not is_sim)
-            if m_id in excluded_ids and not is_direct_target:
-                continue
-
-            # --- STRUCTURED FILTERING ---
-            if target_status == "upcoming":
-                if m_status != "upcoming" and (not m_release_date or m_release_date <= today_str):
-                    continue
-            elif target_status == "released":
-                if m_status == "upcoming" or (m_release_date and m_release_date > today_str):
-                    continue
-
-            # Lọc theo năm và ngôn ngữ (nếu có từ request hoặc Gemini filter)
+            # Bước 5: Structured Filter & Adaptive Reranking
+            filter_spec = intent.get("filter") or {}
+            target_status = filter_spec.get("status", "released")
+            raw_genres = [g for g in (filter_spec.get("genres") or []) if g]
             min_year = req.release_year_min or filter_spec.get("release_year_min")
-            if min_year and m.get('release_year', 0) < min_year:
-                continue
-            if req.original_language and m.get('original_language') != req.original_language:
-                continue
+            max_year = filter_spec.get("release_year_max")
+            today_str = datetime.now().strftime("%Y-%m-%d")
 
-            # Lọc theo thể loại nếu Gemini chỉ định
-            if target_genres:
-                m_genres_str = m.get('genres_text', '').lower()
-                if not any(g in m_genres_str for g in target_genres):
-                    continue
+            def collect_candidates(apply_genre_filter: bool):
+                pool = []
+                direct_item = None
 
-            # --- ADAPTIVE RERANKING FORMULA ---
-            sim_score = max(0.0, min(float(distances[0][rank]), 1.0))
-            bayesian_rate = float(m.get('bayesian_rating', 0.5))
-            pop_score = np.log1p(float(m.get('popularity', 1.0))) / np.log1p(GLOBAL_MAX_POP)
+                for rank, idx in enumerate(indices[0]):
+                    if idx == -1 or idx >= len(movies_metadata):
+                        continue
 
-            if target_status == "upcoming":
-                # Phim sắp chiếu: Trọng số ưu tiên độ tương đồng (0.70) + Độ hot dự kiến (0.30)
-                final_score = 0.70 * sim_score + 0.30 * pop_score
+                    m = movies_metadata[idx]
+                    m_id = m['id']
+                    m_status = m.get('status', 'released')
+                    m_release_date = normalize_release_date(m.get('release_date', ''))
+
+                    # Bỏ qua phim đã xem / dislike (trừ khi user tìm đích danh)
+                    is_direct_target = bool(target_title and m['title'].lower() == target_title.lower() and not is_sim)
+                    if m_id in excluded_ids and not is_direct_target:
+                        continue
+
+                    # --- STRUCTURED FILTERING ---
+                    if not passes_status_filter(m_status, m_release_date, target_status, today_str):
+                        continue
+
+                    # Lọc theo năm (min & max) và ngôn ngữ
+                    m_year = extract_release_year(m_release_date, m.get('release_year', 0))
+                    if min_year and m_year < min_year:
+                        continue
+                    if max_year and (m_year == 0 or m_year > max_year):
+                        continue
+                    if req.original_language and m.get('original_language') != req.original_language:
+                        continue
+
+                    # Lọc theo thể loại (hỗ trợ từ đồng nghĩa) nếu Gemini chỉ định
+                    if apply_genre_filter and raw_genres:
+                        if not matches_target_genres(str(m.get('genres_text', '') or ''), raw_genres):
+                            continue
+
+                    # --- ADAPTIVE RERANKING FORMULA ---
+                    sim_score = max(0.0, min(float(distances[0][rank]), 1.0))
+                    bayesian_rate = float(m.get('bayesian_rating', 0.5))
+                    pop_score = np.log1p(float(m.get('popularity', 1.0))) / np.log1p(GLOBAL_MAX_POP)
+
+                    if target_status == "upcoming":
+                        final_score = 0.70 * sim_score + 0.30 * pop_score
+                    else:
+                        fav_genres = req.user_favorite_genres or []
+                        m_genres_str = str(m.get('genres_text', '') or '').lower()
+                        has_fav_genre = any(normalize_genre_term(g) in m_genres_str or g.lower() in m_genres_str for g in fav_genres if g)
+
+                        final_score = (
+                            0.50 * sim_score +
+                            0.25 * bayesian_rate +
+                            0.15 * pop_score +
+                            0.10 * (1.0 if has_fav_genre else 0.0)
+                        )
+
+                    movie_item = build_movie_response_item(idx, m, m_release_date, m_status, final_score)
+
+                    if is_direct_target:
+                        movie_item["final_ranking_score"] = 1.0
+                        direct_item = movie_item
+                    else:
+                        pool.append(movie_item)
+
+                return pool, direct_item
+
+            candidate_pool, direct_match_item = collect_candidates(apply_genre_filter=True)
+
+            # Fallback nới lỏng điều kiện thể loại nếu lọc cứng làm rỗng danh sách ứng viên
+            if not candidate_pool and direct_match_item is None and raw_genres:
+                candidate_pool, direct_match_item = collect_candidates(apply_genre_filter=False)
+
+            # Nếu user tìm đích danh phim đã khớp trong title_to_idx nhưng nằm ngoài Top-100 của từ khóa chung
+            if not is_sim and direct_match_item is None and matched_idx is not None and 0 <= matched_idx < len(movies_metadata):
+                m_direct = movies_metadata[matched_idx]
+                rd_direct = normalize_release_date(m_direct.get('release_date', ''))
+                st_direct = m_direct.get('status', 'released')
+                if passes_status_filter(st_direct, rd_direct, target_status, today_str):
+                    direct_match_item = build_movie_response_item(matched_idx, m_direct, rd_direct, st_direct, 1.0)
+
+            candidate_pool.sort(key=lambda x: x["final_ranking_score"], reverse=True)
+
+            # Bước 6: MMR Diversity & Top-K Slicing
+            diverse_list = apply_mmr_diversification(candidate_pool, req.top_k)
+
+            if direct_match_item:
+                final_movies = [direct_match_item] + [m for m in diverse_list if m['id'] != direct_match_item['id']][:req.top_k - 1]
             else:
-                # Phim đã chiếu: Đầy đủ Semantic + Bayesian Rating + Popularity + Sở thích (Xử lý an toàn tránh NoneType)
-                fav_genres = req.user_favorite_genres or []
-                m_genres_str = str(m.get('genres_text', '') or '').lower()
-                has_fav_genre = any(g.lower() in m_genres_str for g in fav_genres if g)
-
-                final_score = (
-                    0.50 * sim_score +
-                    0.25 * bayesian_rate +
-                    0.15 * pop_score +
-                    0.10 * (1.0 if has_fav_genre else 0.0)
-                )
-
-            movie_item = {
-                "idx": int(idx),
-                "id": int(m_id),
-                "title": str(m.get("title", "")),
-                "genres": str(m.get("genres_text", "")),
-                "director": str(m.get("director", "")),
-                "top_cast": str(m.get("top_cast", "")),
-                "overview": str(m.get("overview", "")),
-                "vote_average": float(m.get("vote_average", 0.0)),
-                "popularity": float(m.get("popularity", 0.0)),
-                "release_date": str(m_release_date),
-                "status": str(m_status),
-                "poster_path": str(m.get("poster_path", "") or ""),
-                "trailer_youtube_key": str(m.get("trailer_youtube_key", "") or ""),
-                "backdrop_path": str(m.get("backdrop_path", "") or ""),
-                "runtime": int(m.get("runtime", 0) or 0),
-                "final_ranking_score": round(float(final_score), 4)
-            }
-
-            if is_direct_target:
-                movie_item["final_ranking_score"] = 1.0
-                direct_match_item = movie_item
-            else:
-                candidate_pool.append(movie_item)
-
-        candidate_pool.sort(key=lambda x: x["final_ranking_score"], reverse=True)
-
-        # Bước 6: MMR Diversity & Top-K Slicing
-        diverse_list = apply_mmr_diversification(candidate_pool, req.top_k)
-
-        if direct_match_item:
-            final_movies = [direct_match_item] + [m for m in diverse_list if m['id'] != direct_match_item['id']][:req.top_k - 1]
-        else:
-            final_movies = diverse_list[:req.top_k]
+                final_movies = diverse_list[:req.top_k]
 
         return {
             "status": "success",

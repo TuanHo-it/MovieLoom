@@ -1,14 +1,28 @@
 import os
+from urllib.parse import quote_plus
 import requests
 from datetime import datetime
 from sqlalchemy import create_engine
-from dotenv import load_dotenv
+from dotenv import load_dotenv, dotenv_values
 
-load_dotenv()
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(dotenv_path=os.path.join(BASE_DIR, ".env"), override=True)
 
-TMDB_KEY = os.getenv("TMDB_API_KEY", "")
-DB_URL = os.getenv("DB_URL", "mysql+pymysql://root:01238780545@localhost:3306/movieloom_db?charset=utf8mb4")
+TMDB_KEY = os.getenv("TMDB_API_KEY", "").strip()
+DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
+DB_PORT = os.getenv("DB_PORT", "3307")
+DB_USER = os.getenv("DB_USER", "ml_movie")
+DB_PASS = os.getenv("DB_PASS", "")
+DB_NAME = os.getenv("DB_NAME", "movieloom_movie_db")
+_encoded_pass = f":{quote_plus(DB_PASS)}" if DB_PASS else ""
+DEFAULT_DB_URL = f"mysql+pymysql://{DB_USER}{_encoded_pass}@{DB_HOST}:{DB_PORT}/{DB_NAME}?charset=utf8mb4"
+DB_URL = os.getenv("DB_URL") or DEFAULT_DB_URL
 AI_SYNC_URL = os.getenv("AI_SYNC_URL", "http://localhost:8000/api/v1/movies/sync")
+
+_root_env_path = os.path.join(BASE_DIR, "..", ".env")
+_root_secret = dotenv_values(_root_env_path).get("CF_INTERNAL_SECRET", "") if os.path.exists(_root_env_path) else ""
+CF_INTERNAL_SECRET = (os.getenv("CF_INTERNAL_SECRET") or _root_secret or "movieloom-secret-key-2026").strip()
+
 session = requests.Session()
 
 def get_upcoming_movies(page=1):
@@ -118,7 +132,8 @@ def main():
     print("\n[3/3] Dang dong bo du lieu sang AI Engine (FastAPI) de tao Vector...")
     try:
         # Gửi mảng `processed` dưới dạng JSON tới endpoint /api/v1/movies/sync
-        ai_res = requests.post(AI_SYNC_URL, json=processed, timeout=60)
+        sync_headers = {"X-Internal-Secret": CF_INTERNAL_SECRET} if CF_INTERNAL_SECRET else {}
+        ai_res = requests.post(AI_SYNC_URL, json=processed, headers=sync_headers, timeout=60)
         
         if ai_res.status_code == 200:
             print(f" Dong bo AI thanh cong: {ai_res.json()}")

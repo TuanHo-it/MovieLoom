@@ -5,6 +5,9 @@ import com.moviestream.movie_service.entity.Movie;
 import com.moviestream.movie_service.repository.MovieRepository;
 import com.moviestream.movie_service.repository.MovieSpecification;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -14,16 +17,26 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
+import java.util.Objects;
 
 @Tag(name = "Admin Movie Management", description = "Quản trị danh mục phim")
 @RestController
 @RequestMapping("/api/v1/admin/movies")
 public class AdminMovieController {
 
+    private static final Logger log = LoggerFactory.getLogger(AdminMovieController.class);
+
     private final MovieRepository movieRepository;
+    private final RecommendationController recommendationController;
 
     public AdminMovieController(MovieRepository movieRepository) {
+        this(movieRepository, null);
+    }
+
+    @Autowired
+    public AdminMovieController(MovieRepository movieRepository, RecommendationController recommendationController) {
         this.movieRepository = movieRepository;
+        this.recommendationController = recommendationController;
     }
 
     // GET /api/v1/admin/movies?keyword=&genre=&page=0&size=20
@@ -45,7 +58,11 @@ public class AdminMovieController {
     public ResponseEntity<MovieDTO> createMovie(@RequestBody MovieDTO request) {
         Movie movie = new Movie();
         applyDtoToEntity(request, movie);
+        if (movie.getId() == null || movie.getId() <= 0) {
+            movie.setId(generateNextMovieId());
+        }
         Movie saved = movieRepository.save(movie);
+        syncSavedMovieSafely(saved);
         return ResponseEntity.status(HttpStatus.CREATED).body(MovieDTO.fromEntity(saved));
     }
 
@@ -54,9 +71,42 @@ public class AdminMovieController {
     public ResponseEntity<MovieDTO> updateMovie(@PathVariable Long id, @RequestBody MovieDTO request) {
         Movie movie = movieRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Movie not found: " + id));
+        request.setId(id);
         applyDtoToEntity(request, movie);
         Movie saved = movieRepository.save(movie);
+        syncSavedMovieSafely(saved);
         return ResponseEntity.ok(MovieDTO.fromEntity(saved));
+    }
+
+    private synchronized Long generateNextMovieId() {
+        Long maxId = null;
+        Page<Movie> topPage = movieRepository.findAll(
+                PageRequest.of(0, 1, Sort.by(Sort.Direction.DESC, "id"))
+        );
+        if (topPage != null && !topPage.isEmpty()) {
+            maxId = topPage.getContent().stream()
+                    .map(Movie::getId)
+                    .filter(Objects::nonNull)
+                    .max(Long::compareTo)
+                    .orElse(null);
+        }
+        long candidate = (maxId != null && maxId > 0) ? (maxId + 1L) : Math.max(System.currentTimeMillis() / 1000L, 1L);
+        while (movieRepository.existsById(candidate)) {
+            candidate++;
+        }
+        return candidate;
+    }
+
+    private void syncSavedMovieSafely(Movie saved) {
+        if (recommendationController == null || saved == null) {
+            return;
+        }
+        try {
+            recommendationController.syncSingleMovieToAi(saved);
+        } catch (Exception ex) {
+            log.warn("Không thể đồng bộ phim id={} sang AI Service (MySQL đã lưu thành công): {}",
+                    saved.getId(), ex.getMessage());
+        }
     }
 
     // DELETE /api/v1/admin/movies/{id}

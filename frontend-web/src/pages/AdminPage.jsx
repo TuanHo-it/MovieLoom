@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Film, Users, ArrowLeft, Search,
   Plus, Pencil, Trash2, X, Star, Ticket, ChevronLeft,
-  ChevronRight, Shield, Check, DollarSign
+  ChevronRight, Shield, Check, DollarSign, RefreshCw
 } from 'lucide-react';
 import BookingsTab from '../components/admin/BookingsTab';
 import { apiUrl } from '../config/api';
@@ -130,8 +130,15 @@ function MovieFormModal({ movie, onClose, onSave }) {
           <div className="admin-modal-body">
             <div className="admin-form-grid">
               <div className="admin-form-group">
-                <label>TMDB ID</label>
-                <input value={form.id} onChange={e => handleChange('id', e.target.value)} placeholder="VD: 550" disabled={!!movie?.id} />
+                <label>TMDB ID <span style={{ fontWeight: 400, color: '#86868b', fontSize: '0.75rem' }}>(Tùy chọn, tự sinh nếu trống)</span></label>
+                <input
+                  type="number"
+                  min="1"
+                  value={form.id}
+                  onChange={e => handleChange('id', e.target.value)}
+                  placeholder="Để trống sẽ tự sinh ID"
+                  disabled={!!movie?.id}
+                />
               </div>
               <div className="admin-form-group">
                 <label>Trạng thái</label>
@@ -338,6 +345,7 @@ function MoviesTab({ showToast }) {
   const [keyword, setKeyword] = useState('');
   const [genre, setGenre] = useState('');
   const [loading, setLoading] = useState(true);
+  const [syncingAi, setSyncingAi] = useState(false);
   const [modalMovie, setModalMovie] = useState(null);   // null = closed, {} = new, {...} = edit
   const [deleteTarget, setDeleteTarget] = useState(null);
 
@@ -381,6 +389,31 @@ function MoviesTab({ showToast }) {
     }
   };
 
+  const handleSyncAi = async () => {
+    if (syncingAi) return;
+    setSyncingAi(true);
+    try {
+      const res = await fetch(apiUrl('/api/v1/recommendation/sync-ai'), {
+        method: 'POST',
+        headers: authHeaders()
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || data.message || 'Lỗi đồng bộ dữ liệu sang AI Service');
+      }
+      const syncedCount = data.synced_movies ?? data.ai_response?.total_movies;
+      const addedCount = data.ai_response?.added_count;
+      const suffix = addedCount != null
+        ? ` (${syncedCount} phim, thêm mới ${addedCount} vector)`
+        : syncedCount != null ? ` (${syncedCount} phim)` : '';
+      showToast(`Đồng bộ AI thành công${suffix}`, 'success');
+    } catch (err) {
+      showToast(err.message || 'Không thể kết nối AI Service để đồng bộ', 'error');
+    } finally {
+      setSyncingAi(false);
+    }
+  };
+
   // Debounce search
   const [searchInput, setSearchInput] = useState('');
   useEffect(() => {
@@ -392,9 +425,21 @@ function MoviesTab({ showToast }) {
     <>
       <div className="admin-header">
         <h2>Quản lý Phim</h2>
-        <button className="admin-btn admin-btn-primary" onClick={() => setModalMovie({...EMPTY_MOVIE})}>
-          <Plus className="w-4 h-4" /> Thêm phim
-        </button>
+        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+          <button
+            type="button"
+            className="admin-btn admin-btn-ghost"
+            onClick={handleSyncAi}
+            disabled={syncingAi}
+            title="Đồng bộ danh mục phim MySQL sang AI Vector Index"
+          >
+            <RefreshCw className={`w-4 h-4 ${syncingAi ? 'animate-spin' : ''}`} />
+            {syncingAi ? 'Đang đồng bộ AI...' : 'Đồng bộ AI'}
+          </button>
+          <button className="admin-btn admin-btn-primary" onClick={() => setModalMovie({...EMPTY_MOVIE})}>
+            <Plus className="w-4 h-4" /> Thêm phim
+          </button>
+        </div>
       </div>
 
       <div className="admin-table-wrapper">

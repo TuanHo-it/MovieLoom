@@ -2,6 +2,7 @@ package com.moviestream.movie_service;
 
 import com.moviestream.movie_service.controller.AdminMovieController;
 import com.moviestream.movie_service.controller.MovieController;
+import com.moviestream.movie_service.controller.RecommendationController;
 import com.moviestream.movie_service.dto.MovieDTO;
 import com.moviestream.movie_service.entity.Movie;
 import com.moviestream.movie_service.repository.MovieRepository;
@@ -13,13 +14,17 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestTemplate;
 
 import java.lang.reflect.Proxy;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -29,19 +34,43 @@ class MovieServiceTests {
     private MovieRepository movieRepository;
     private MovieService movieService;
     private MovieController movieController;
+    private RecommendationController recommendationController;
     private AdminMovieController adminMovieController;
     private JwtService jwtService;
+    private List<Object> syncedPayloads;
+    private AtomicBoolean failAiSync;
 
     private static final String TEST_SECRET = "01234567890123456789012345678901";
 
     @BeforeEach
     void setUp() {
         movieStore = new ConcurrentHashMap<>();
+        syncedPayloads = new ArrayList<>();
+        failAiSync = new AtomicBoolean(false);
         movieRepository = createProxyMovieRepository(movieStore);
         movieService = new MovieServiceImpl(movieRepository);
         movieController = new MovieController(movieService, movieRepository);
-        adminMovieController = new AdminMovieController(movieRepository);
         jwtService = new JwtService(TEST_SECRET);
+
+        RestTemplate stubRestTemplate = new RestTemplate() {
+            @Override
+            public <T> ResponseEntity<T> postForEntity(String url, Object request, Class<T> responseType, Object... uriVariables) {
+                if (failAiSync.get()) {
+                    throw new RestClientException("Simulated AI Core offline");
+                }
+                if (request instanceof HttpEntity<?> httpEntity) {
+                    syncedPayloads.add(httpEntity.getBody());
+                } else {
+                    syncedPayloads.add(request);
+                }
+                @SuppressWarnings("unchecked")
+                T body = (T) Map.of("status", "success", "added_count", 1);
+                return ResponseEntity.ok(body);
+            }
+        };
+
+        recommendationController = new RecommendationController(movieRepository, jwtService, stubRestTemplate);
+        adminMovieController = new AdminMovieController(movieRepository, recommendationController);
     }
 
     @Test
@@ -173,6 +202,66 @@ class MovieServiceTests {
 
         ResponseEntity<?> notFoundResponse = adminMovieController.deleteMovie(400L);
         assertEquals(HttpStatus.NOT_FOUND, notFoundResponse.getStatusCode());
+    }
+
+    @Test
+    @DisplayName("[BUG-03] toAiSyncPayload bao gồm đầy đủ backdrop_path và runtime")
+    void testToAiSyncPayloadIncludesBackdropAndRuntime() {
+        Movie movie = createMovie(550L, "Fight Club", "Drama Thriller", 8.4, 92.5, "released");
+        movie.setBackdropPath("/fight_club_backdrop.jpg");
+        movie.setPosterPath("/fight_club_poster.jpg");
+        movie.setRuntime(139);
+
+        Map<String, Object> payload = recommendationController.toAiSyncPayload(movie);
+        assertEquals(550L, payload.get("id"));
+        assertEquals("Fight Club", payload.get("title"));
+        assertEquals("/fight_club_backdrop.jpg", payload.get("backdrop_path"));
+        assertEquals(139, payload.get("runtime"));
+
+        Movie movieWithNulls = createMovie(551L, "Untitled", "Drama", 7.0, 10.0, "upcoming");
+        movieWithNulls.setBackdropPath(null);
+        movieWithNulls.setRuntime(null);
+        Map<String, Object> fallbackPayload = recommendationController.toAiSyncPayload(movieWithNulls);
+        assertEquals("", fallbackPayload.get("backdrop_path"));
+        assertEquals(0, fallbackPayload.get("runtime"));
+    }
+
+    @Test
+    @DisplayName("[BUG-02] Admin tạo phim trống TMDB ID tự sinh ID hợp lệ và tự động sync sang AI an toàn")
+    @SuppressWarnings("unchecked")
+    void testAdminCreateMovieAutoGeneratesIdAndSyncsSafely() {
+        movieStore.put(500L, createMovie(500L, "Existing Movie", "Action", 7.5, 45.0, "released"));
+        syncedPayloads.clear();
+
+        MovieDTO requestWithoutId = new MovieDTO();
+        requestWithoutId.setId(null);
+        requestWithoutId.setTitle("Admin Custom Movie");
+        requestWithoutId.setGenresText("Sci-Fi Action");
+        requestWithoutId.setBackdropPath("/custom_bg.jpg");
+        requestWithoutId.setRuntime(128);
+        requestWithoutId.setStatus("upcoming");
+
+        ResponseEntity<MovieDTO> response = adminMovieController.createMovie(requestWithoutId);
+        assertEquals(HttpStatus.CREATED, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertNotNull(response.getBody().getId());
+        assertEquals(501L, response.getBody().getId());
+        assertTrue(movieStore.containsKey(501L));
+
+        assertEquals(1, syncedPayloads.size());
+        List<Map<String, Object>> batch = (List<Map<String, Object>>) syncedPayloads.get(0);
+        assertEquals(1, batch.size());
+        assertEquals(501L, batch.get(0).get("id"));
+        assertEquals("/custom_bg.jpg", batch.get(0).get("backdrop_path"));
+        assertEquals(128, batch.get(0).get("runtime"));
+
+        // Ngay cả khi AI Service tạm tắt, thao tác tạo/cập nhật MySQL của Admin vẫn thành công 201/200
+        failAiSync.set(true);
+        MovieDTO secondRequest = new MovieDTO();
+        secondRequest.setTitle("Offline AI Resilient Movie");
+        ResponseEntity<MovieDTO> resilientRes = adminMovieController.createMovie(secondRequest);
+        assertEquals(HttpStatus.CREATED, resilientRes.getStatusCode());
+        assertEquals(502L, resilientRes.getBody().getId());
     }
 
     // ─── Helper Functions & Dynamic Proxy ───────────────────────────────────

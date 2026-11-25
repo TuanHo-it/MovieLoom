@@ -58,16 +58,34 @@ public class RecommendationController {
     @Value("${ai.hybrid.url:http://localhost:8000/api/v1/recommend/hybrid}")
     private String aiHybridUrl;
 
+    @Value("${CF_INTERNAL_SECRET:}")
+    private String cfInternalSecret;
+
+    @Value("${ai.cf.secret:}")
+    private String aiCfSecret;
+
     public RecommendationController(
             MovieRepository movieRepository,
             JwtService jwtService
     ) {
+        this(movieRepository, jwtService, createDefaultRestTemplate());
+    }
+
+    public RecommendationController(
+            MovieRepository movieRepository,
+            JwtService jwtService,
+            RestTemplate restTemplate
+    ) {
         this.movieRepository = movieRepository;
         this.jwtService = jwtService;
+        this.restTemplate = restTemplate;
+    }
+
+    private static RestTemplate createDefaultRestTemplate() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(5000); // 5 giây
-        factory.setReadTimeout(15000);   // 15 giây
-        this.restTemplate = new RestTemplate(factory);
+        factory.setReadTimeout(60000);   // 60 giây (đảm bảo đủ thời gian sync batch lớn sang AI Service)
+        return new RestTemplate(factory);
     }
 
     @GetMapping("/hybrid")
@@ -222,9 +240,7 @@ public class RecommendationController {
                     .map(this::toAiSyncPayload)
                     .collect(Collectors.toList());
 
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            HttpEntity<List<Map<String, Object>>> entity = new HttpEntity<>(payload, headers);
+            HttpEntity<List<Map<String, Object>>> entity = new HttpEntity<>(payload, buildAiInternalHeaders());
 
             ResponseEntity<Object> response = restTemplate.postForEntity(aiSyncUrl, entity, Object.class);
 
@@ -240,6 +256,35 @@ public class RecommendationController {
             error.put("error", "Lỗi khi đồng bộ dữ liệu sang AI Engine: " + e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(error);
         }
+    }
+
+    public void syncSingleMovieToAi(Movie movie) {
+        if (movie == null || movie.getId() == null) {
+            return;
+        }
+        List<Map<String, Object>> payload = List.of(toAiSyncPayload(movie));
+        HttpEntity<List<Map<String, Object>>> entity = new HttpEntity<>(payload, buildAiInternalHeaders());
+        restTemplate.postForEntity(aiSyncUrl, entity, Object.class);
+    }
+
+    private HttpHeaders buildAiInternalHeaders() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        String secret = resolveInternalSecret();
+        if (!secret.isEmpty()) {
+            headers.set("X-Internal-Secret", secret);
+        }
+        return headers;
+    }
+
+    private String resolveInternalSecret() {
+        if (cfInternalSecret != null && !cfInternalSecret.isBlank()) {
+            return cfInternalSecret.trim();
+        }
+        if (aiCfSecret != null && !aiCfSecret.isBlank()) {
+            return aiCfSecret.trim();
+        }
+        return "";
     }
 
     private Long resolveUserId(HttpServletRequest request, Authentication authentication) {
@@ -259,7 +304,7 @@ public class RecommendationController {
         return 0L;
     }
 
-    private Map<String, Object> toAiSyncPayload(Movie movie) {
+    public Map<String, Object> toAiSyncPayload(Movie movie) {
         Map<String, Object> m = new HashMap<>();
         m.put("id", movie.getId());
         m.put("title", valueOrEmpty(movie.getTitle()));
@@ -271,6 +316,8 @@ public class RecommendationController {
         m.put("director", valueOrEmpty(movie.getDirector()));
         m.put("top_cast", valueOrEmpty(movie.getTopCast()));
         m.put("poster_path", valueOrEmpty(movie.getPosterPath()));
+        m.put("backdrop_path", valueOrEmpty(movie.getBackdropPath()));
+        m.put("runtime", movie.getRuntime() != null ? movie.getRuntime() : 0);
         m.put("trailer_youtube_key", valueOrEmpty(movie.getTrailerYoutubeKey()));
         m.put("status", inferStatus(movie));
         return m;

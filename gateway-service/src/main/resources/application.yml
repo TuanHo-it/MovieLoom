@@ -128,6 +128,7 @@ spring:
           predicates:
             - Path=/api/v1/movies/sync, /api/v1/movies/sync/**
             - Method=POST
+            - Header=X-Internal-Secret, .+
 
         - id: ai-service-core-legacy
           uri: ${services.ai-core.url:http://localhost:8000}

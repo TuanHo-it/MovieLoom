@@ -12,18 +12,19 @@ from tqdm import tqdm
 
 # Setup utf-8 stdout
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
-load_dotenv()
 
-TMDB_KEY = os.getenv("TMDB_API_KEY", "")
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(dotenv_path=os.path.join(BASE_DIR, ".env"), override=True)
+
+TMDB_KEY = os.getenv("TMDB_API_KEY", "").strip()
 METADATA_PATH = os.path.join(BASE_DIR, "embeddings", "movies_metadata.pkl")
 
-# MySQL Configuration
-DB_HOST = os.getenv("DB_HOST", "localhost")
-DB_PORT = int(os.getenv("DB_PORT", "3306"))
-DB_USER = os.getenv("DB_USER", "root")
+# MySQL Configuration (Target Movie Service Database - Port 3307)
+DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
+DB_PORT = int(os.getenv("DB_PORT", "3307"))
+DB_USER = os.getenv("DB_USER", "ml_movie")
 DB_PASS = os.getenv("DB_PASS", "")
-DB_NAME = os.getenv("DB_NAME", "movieloom_db")
+DB_NAME = os.getenv("DB_NAME", "movieloom_movie_db")
 
 print("[1/4] Loading metadata from movies_metadata.pkl...")
 if not os.path.exists(METADATA_PATH):
@@ -60,14 +61,30 @@ def get_tmdb_media(movie_id):
         pass
     return "", "", ""
 
-print(f"[2/4] Fetching Poster, Backdrop, Trailer from TMDb...")
+def clean_media_value(val) -> str:
+    if val is None or (isinstance(val, float) and np.isnan(val)):
+        return ""
+    s = str(val).strip()
+    return "" if s.lower() in ("nan", "none", "null") else s
+
+
+print("[2/4] Checking existing media & fetching missing Poster/Backdrop/Trailer from TMDb...")
 posters, backdrops, trailers = [], [], []
 
-for m_id in tqdm(df['id'], desc="Fetching TMDb"):
-    p, b, t = get_tmdb_media(m_id)
-    posters.append(p)
-    backdrops.append(b)
-    trailers.append(t)
+for _, row in tqdm(df.iterrows(), total=len(df), desc="Checking TMDb Media"):
+    existing_p = clean_media_value(row.get("poster_path"))
+    existing_b = clean_media_value(row.get("backdrop_path"))
+    existing_t = clean_media_value(row.get("trailer_youtube_key"))
+
+    if existing_p or not TMDB_KEY:
+        posters.append(existing_p)
+        backdrops.append(existing_b)
+        trailers.append(existing_t)
+    else:
+        p, b, t = get_tmdb_media(row["id"])
+        posters.append(p or existing_p)
+        backdrops.append(b or existing_b)
+        trailers.append(t or existing_t)
 
 df['poster_path'] = posters
 df['backdrop_path'] = backdrops
@@ -80,7 +97,7 @@ for _, row in df.iterrows():
     # Parse release date
     raw_date = row.get('release_date')
     parsed_date = None
-    if pd.notna(raw_date) and str(raw_date).strip() != "":
+    if pd.notna(raw_date) and str(raw_date).strip().lower() not in ("", "nan", "nat", "none"):
         try:
             parsed_date = pd.to_datetime(raw_date).strftime('%Y-%m-%d')
         except Exception:
@@ -95,6 +112,14 @@ for _, row in df.iterrows():
             status = 'released'
 
     # Parse numeric fields safely
+    runtime_raw = row.get('runtime')
+    runtime_val = None
+    if pd.notna(runtime_raw) and str(runtime_raw).strip() != "":
+        try:
+            runtime_val = int(float(runtime_raw))
+        except (ValueError, TypeError):
+            runtime_val = None
+
     vote_avg = row.get('vote_average')
     vote_avg_val = float(vote_avg) if pd.notna(vote_avg) else 0.0
 
@@ -111,12 +136,13 @@ for _, row in df.iterrows():
         'original_title': str(row.get('original_title') or '').strip(),
         'overview': str(row.get('overview') or '').strip(),
         'release_date': parsed_date,
+        'runtime': runtime_val,
         'vote_average': vote_avg_val,
         'vote_count': vote_cnt_val,
         'popularity': pop_val,
-        'poster_path': str(row.get('poster_path') or '').strip(),
-        'backdrop_path': str(row.get('backdrop_path') or '').strip(),
-        'trailer_youtube_key': str(row.get('trailer_youtube_key') or '').strip(),
+        'poster_path': clean_media_value(row.get('poster_path')),
+        'backdrop_path': clean_media_value(row.get('backdrop_path')),
+        'trailer_youtube_key': clean_media_value(row.get('trailer_youtube_key')),
         'director': str(row.get('director') or '').strip(),
         'top_cast': str(row.get('top_cast') or '').strip(),
         'genres_text': str(row.get('genres_text') or '').strip(),
@@ -124,7 +150,7 @@ for _, row in df.iterrows():
     }
     safe_records.append(record)
 
-print(f"[4/4] Inserting {len(safe_records)} movies into MySQL database...")
+print(f"[4/4] Inserting {len(safe_records)} movies into MySQL database ({DB_HOST}:{DB_PORT}/{DB_NAME})...")
 conn = pymysql.connect(
     host=DB_HOST,
     port=DB_PORT,
@@ -137,21 +163,22 @@ conn = pymysql.connect(
 
 insert_query = """
     INSERT INTO movies (
-        id, title, original_title, overview, release_date,
+        id, title, original_title, overview, release_date, runtime,
         vote_average, vote_count, popularity, poster_path,
         backdrop_path, trailer_youtube_key, director, top_cast,
         genres_text, status
     ) VALUES (
-        %(id)s, %(title)s, %(original_title)s, %(overview)s, %(release_date)s,
+        %(id)s, %(title)s, %(original_title)s, %(overview)s, %(release_date)s, %(runtime)s,
         %(vote_average)s, %(vote_count)s, %(popularity)s, %(poster_path)s,
         %(backdrop_path)s, %(trailer_youtube_key)s, %(director)s, %(top_cast)s,
         %(genres_text)s, %(status)s
     ) ON DUPLICATE KEY UPDATE
         title = VALUES(title),
         overview = VALUES(overview),
-        poster_path = VALUES(poster_path),
-        backdrop_path = VALUES(backdrop_path),
-        trailer_youtube_key = VALUES(trailer_youtube_key),
+        runtime = COALESCE(VALUES(runtime), runtime),
+        poster_path = COALESCE(NULLIF(VALUES(poster_path), ''), poster_path),
+        backdrop_path = COALESCE(NULLIF(VALUES(backdrop_path), ''), backdrop_path),
+        trailer_youtube_key = COALESCE(NULLIF(VALUES(trailer_youtube_key), ''), trailer_youtube_key),
         popularity = VALUES(popularity),
         vote_average = VALUES(vote_average);
 """

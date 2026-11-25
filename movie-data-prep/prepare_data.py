@@ -18,9 +18,10 @@ os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
 warnings.filterwarnings("ignore", category=UserWarning, module="huggingface_hub")
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
-load_dotenv()
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(dotenv_path=os.path.join(BASE_DIR, ".env"), override=True)
+
 EMB_DIR = os.path.join(BASE_DIR, "embeddings")
 os.makedirs(EMB_DIR, exist_ok=True)
 
@@ -39,6 +40,7 @@ df = m_df.merge(c_df[['id', 'cast', 'crew']], on='id', how='inner')
 
 # Xóa các dòng thiếu thông tin cốt lõi và reset index liên tục
 df = df.dropna(subset=['overview', 'title']).reset_index(drop=True)
+df['release_date'] = df['release_date'].fillna("")
 df['popularity'] = df['popularity'].fillna(0.0)
 df['vote_average'] = df['vote_average'].fillna(0.0)
 df['vote_count'] = df['vote_count'].fillna(0)

@@ -32,6 +32,7 @@ public class SecurityConfig {
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/movies/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/movies/batch").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/recommendation/sync-ai").hasRole("ADMIN")
                         .requestMatchers("/api/v1/recommendation/**").permitAll()
                         .requestMatchers("/api/v1/collaborative/**").authenticated()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
