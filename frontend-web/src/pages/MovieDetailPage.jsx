@@ -10,7 +10,7 @@ import Top10Row from '../components/Top10Row';
 import ActorAvatarRow from '../components/ActorAvatarRow';
 import BookingModal from '../components/BookingModal';
 import { MovieDetailSkeleton } from '../components/skeleton/MovieSkeletons';
-import { getPosterUrl, getBackdropOrYoutubeThumbnail } from '../utils/movieHelper';
+import { getPosterUrl, getBackdropOrYoutubeThumbnail, parseGenres } from '../utils/movieHelper';
 import { generateBookingLinks } from '../utils/ticketLinks';
 import { apiUrl } from '../config/api';
 import { getValidToken, handleAuthError } from '../utils/authHelper';
@@ -43,8 +43,8 @@ export default function MovieDetailPage() {
         }
     }, [location.state, movie]);
 
-    // Phim "đang chiếu" = status Released
-    const isNowPlaying = movie?.status === 'Released';
+    // Phim "đang chiếu" = status released (không phân biệt hoa/thường)
+    const isNowPlaying = (movie?.status || '').toLowerCase() === 'released';
 
     const loadRating = async (movieId) => {
         try {
@@ -371,8 +371,8 @@ export default function MovieDetailPage() {
         );
     }
 
-    // Tách genres từ chuỗi text lưu trong MySQL (ví dụ: "Action Adventure Sci-Fi")
-    const genresList = movie.genresText ? movie.genresText.split(' ').filter(Boolean) : [];
+    // Tách genres sạch (bảo toàn cụm "Science Fiction", loại bỏ dấu phẩy thừa)
+    const genresList = parseGenres(movie.genresText || movie.genres);
     const bookingLinks = generateBookingLinks(movie.title);
 
     return (

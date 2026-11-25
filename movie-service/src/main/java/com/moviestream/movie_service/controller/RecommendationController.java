@@ -12,6 +12,7 @@ import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -49,13 +50,13 @@ public class RecommendationController {
     @Value("${ai.service.url:http://localhost:8000/api/v1/recommend}")
     private String fastApiUrl;
 
-    @Value("${ai.similar.url:http://localhost:8000/api/v1/recommend/similar}")
+    @Value("${ai.similar.url:http://localhost:8001/api/v1/recommend/similar}")
     private String aiSimilarUrl;
 
     @Value("${ai.sync.url:http://localhost:8000/api/v1/movies/sync}")
     private String aiSyncUrl;
 
-    @Value("${ai.hybrid.url:http://localhost:8000/api/v1/recommend/hybrid}")
+    @Value("${ai.hybrid.url:http://localhost:8001/api/v1/recommend/hybrid}")
     private String aiHybridUrl;
 
     @Value("${CF_INTERNAL_SECRET:}")
@@ -144,19 +145,21 @@ public class RecommendationController {
             }
 
             Movie currentMovie = currentMovieOpt.get();
-            String genres = currentMovie.getGenresText();
-            String firstGenre = "";
-            if (genres != null && !genres.isBlank()) {
-                String[] parts = genres.trim().split("\\s+");
-                if (parts.length > 0) {
-                    firstGenre = parts[0];
+            String firstGenre = extractPrimaryGenre(currentMovie.getGenresText());
+
+            List<Movie> candidates = Collections.emptyList();
+            if (!firstGenre.isBlank()) {
+                PageRequest sortedPage = PageRequest.of(
+                        0,
+                        topK + 5,
+                        Sort.by(Sort.Direction.DESC, "popularity")
+                );
+                var genrePage = movieRepository.findByGenre(firstGenre, sortedPage);
+                if (genrePage != null && genrePage.getContent() != null) {
+                    candidates = genrePage.getContent();
                 }
             }
-
-            List<Movie> candidates;
-            if (!firstGenre.isBlank()) {
-                candidates = movieRepository.findByGenre(firstGenre, PageRequest.of(0, topK + 5)).getContent();
-            } else {
+            if (candidates.isEmpty()) {
                 candidates = movieRepository.findTop10ByOrderByPopularityDesc();
             }
 
@@ -332,6 +335,28 @@ public class RecommendationController {
             return "released";
         }
         return releaseDate.isAfter(LocalDate.now()) ? "upcoming" : "released";
+    }
+
+    private String extractPrimaryGenre(String rawGenres) {
+        if (rawGenres == null || rawGenres.isBlank()) {
+            return "";
+        }
+        String cleaned = rawGenres.replace(",", " ").replaceAll("\\s+", " ").trim();
+        if (cleaned.isEmpty()) {
+            return "";
+        }
+        String lower = cleaned.toLowerCase();
+        if (lower.startsWith("science fiction")) {
+            return "Science Fiction";
+        }
+        if (lower.startsWith("tv movie")) {
+            return "TV Movie";
+        }
+        String firstToken = cleaned.split(" ")[0];
+        if ("sci-fi".equalsIgnoreCase(firstToken) || "scifi".equalsIgnoreCase(firstToken)) {
+            return "Science Fiction";
+        }
+        return firstToken;
     }
 
     private String valueOrEmpty(String input) {

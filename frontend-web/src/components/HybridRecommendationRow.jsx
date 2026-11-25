@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiUrl } from '../config/api';
+import { getValidToken } from '../utils/authHelper';
 import MovieRow from './MovieRow';
 
 export default function HybridRecommendationRow() {
@@ -9,26 +10,23 @@ export default function HybridRecommendationRow() {
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {
-        const token = localStorage.getItem('authToken');
-
-        // Bắt buộc phải có user đăng nhập để gợi ý cá nhân hóa tương tự Collaborative
-        if (!token) return;
+        let cancelled = false;
 
         const loadRecommendations = async () => {
+            const token = getValidToken();
+            const headers = token ? { Authorization: `Bearer ${token}` } : {};
+
             setLoading(true);
             try {
                 const response = await fetch(
                     apiUrl('/api/v1/recommendation/hybrid?topK=10'),
-                    {
-                        headers: {
-                            Authorization: `Bearer ${token}`
-                        }
-                    }
+                    { headers }
                 );
 
                 if (!response.ok) throw new Error('Network response was not ok');
 
                 const data = await response.json();
+                if (cancelled) return;
 
                 // Chuẩn hóa dữ liệu tương thích 100% với MovieRow, MovieRowCard, MovieCard & MovieModal
                 const recommendedMovies = (data.recommendations || [])
@@ -69,11 +67,16 @@ export default function HybridRecommendationRow() {
             } catch (error) {
                 console.error('Không thể tải Hybrid Recommendation:', error);
             } finally {
-                setLoading(false);
+                if (!cancelled) setLoading(false);
             }
         };
 
         loadRecommendations();
+        window.addEventListener('auth-change', loadRecommendations);
+        return () => {
+            cancelled = true;
+            window.removeEventListener('auth-change', loadRecommendations);
+        };
     }, []);
 
     // Nếu đang tải hoặc không có phim nào được gợi ý thì ẩn component

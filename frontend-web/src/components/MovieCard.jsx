@@ -1,7 +1,7 @@
 import React from 'react';
 import { Star, Film, User, Clapperboard, ChevronRight, Calendar } from 'lucide-react';
 import GenreChip from './ui/GenreChip';
-import { getPosterUrl } from '../utils/movieHelper';
+import { getPosterUrl, parseGenres } from '../utils/movieHelper';
 
 export default function MovieCard({ movie, onSelectMovie }) {
   if (!movie) return null;
@@ -10,11 +10,9 @@ export default function MovieCard({ movie, onSelectMovie }) {
   const matchScore = movie.final_ranking_score ?? movie.finalRankingScore ?? movie.score;
   const matchPercentage = matchScore ? (matchScore * 100).toFixed(0) : null;
 
-  //  Parse mảng thể loại (hỗ trợ cả Array lẫn String)
+  //  Parse mảng thể loại (hỗ trợ cả Array lẫn String, bảo toàn cụm từ ghép "Science Fiction")
   const rawGenres = movie.genres || movie.genres_text || movie.genresText || '';
-  const genres = Array.isArray(rawGenres)
-    ? rawGenres
-    : rawGenres.split(' ').filter(Boolean);
+  const genres = parseGenres(rawGenres);
 
   //  Lấy poster qua Helper (hỗ trợ cả movie object hoặc path)
   const poster = getPosterUrl(movie.posterPath || movie.poster_path || movie.poster || movie.img, 'w185');

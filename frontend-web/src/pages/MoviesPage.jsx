@@ -10,7 +10,7 @@ import { gsap } from "gsap";
 import Navbar from "../components/Navbar";
 import ChatBot from "../components/ChatBot";
 import { MovieCardSkeleton, WidescreenCardSkeleton } from "../components/skeleton/MovieSkeletons";
-import { getPosterUrl, getBackdropOrYoutubeThumbnail } from "../utils/movieHelper";
+import { getPosterUrl, getBackdropOrYoutubeThumbnail, parseGenres } from "../utils/movieHelper";
 import { apiUrl } from "../config/api";
 
 
@@ -496,12 +496,12 @@ export default function MoviesPage() {
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
                 {movies.map((movie, index) => {
                   const poster = getPosterUrl(movie.posterPath || movie.poster_path, "w342");
-                  const isUpcoming = (movie.status || "").toLowerCase() === "upcoming" || (movie.releaseDate && new Date(movie.releaseDate) > new Date());
+                  const rawDate = movie.releaseDate || movie.release_date;
+                  const isUpcoming = (movie.status || "").toLowerCase() === "upcoming" || Boolean(rawDate && new Date(rawDate) > new Date());
                   const voteAvg = movie.voteAverage ?? movie.vote_average;
                   const rating = voteAvg && Number(voteAvg) > 0 ? Number(voteAvg).toFixed(1) : null;
-                  const rawDate = movie.releaseDate || movie.release_date;
                   const year = rawDate ? String(rawDate).substring(0, 4) : "";
-                  const genres = String(movie.genresText || movie.genres || "").split(" ").slice(0, 2).join(" • ");
+                  const genres = parseGenres(movie.genresText || movie.genres).slice(0, 2).join(" • ");
                   return (
                     <div key={movie.id} onClick={() => handleSelectMovie(movie)}
                       className="movie-card group relative flex flex-col overflow-hidden rounded-xl cursor-pointer"
@@ -558,11 +558,12 @@ export default function MoviesPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {movies.map((movie, index) => {
                   const backdrop = getBackdropOrYoutubeThumbnail(movie);
-                  const isUpcoming = (movie.status || "").toLowerCase() === "upcoming";
+                  const rawDate = movie.releaseDate || movie.release_date;
+                  const isUpcoming = (movie.status || "").toLowerCase() === "upcoming" || Boolean(rawDate && new Date(rawDate) > new Date());
                   const voteAvg = movie.voteAverage ?? movie.vote_average;
                   const rating = voteAvg && Number(voteAvg) > 0 ? Number(voteAvg).toFixed(1) : null;
-                  const rawDate = movie.releaseDate || movie.release_date;
                   const year = rawDate ? String(rawDate).substring(0, 4) : "";
+                  const wideGenres = parseGenres(movie.genresText || movie.genres).join(" • ") || "Điện ảnh";
                   return (
                     <div key={movie.id} onClick={() => handleSelectMovie(movie)}
                       className="movie-card group relative flex flex-col overflow-hidden rounded-xl cursor-pointer"
@@ -605,7 +606,7 @@ export default function MoviesPage() {
                       <div className="p-4 flex flex-col gap-2 flex-1">
                         <div>
                           <h3 className="text-sm font-bold text-white group-hover:text-[#ffd34d] line-clamp-1" style={{ transition: "color 0.3s ease-out" }}>{movie.title}</h3>
-                          <p className="text-xs text-[#ffb800]/80 mt-0.5">{movie.genresText || movie.genres || "Điện ảnh"}</p>
+                          <p className="text-xs text-[#ffb800]/80 mt-0.5">{wideGenres}</p>
                           {movie.overview && <p className="text-xs text-slate-500 line-clamp-2 mt-1.5 leading-relaxed">{movie.overview}</p>}
                         </div>
                         <div className="pt-2.5 flex items-center justify-between text-xs text-slate-500" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>

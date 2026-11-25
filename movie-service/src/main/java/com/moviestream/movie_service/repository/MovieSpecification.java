@@ -40,10 +40,14 @@ public class MovieSpecification {
                     Predicate dateInFuture = cb.greaterThan(root.get("releaseDate"), today);
                     predicates.add(cb.or(statusIsUpcoming, dateInFuture));
                 } else if ("released".equals(normalizedStatus)) {
-                    Predicate statusIsReleased = cb.equal(cb.lower(root.get("status")), "released");
-                    Predicate datePastOrEqual = cb.lessThanOrEqualTo(root.get("releaseDate"), today);
+                    Predicate statusNull = cb.isNull(root.get("status"));
+                    Predicate statusNotUpcoming = cb.notEqual(cb.lower(root.get("status")), "upcoming");
                     Predicate dateNull = cb.isNull(root.get("releaseDate"));
-                    predicates.add(cb.or(statusIsReleased, datePastOrEqual, dateNull));
+                    Predicate datePastOrEqual = cb.lessThanOrEqualTo(root.get("releaseDate"), today);
+                    predicates.add(cb.and(
+                            cb.or(statusNull, statusNotUpcoming),
+                            cb.or(dateNull, datePastOrEqual)
+                    ));
                 }
             }
 

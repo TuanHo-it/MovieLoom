@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { apiUrl } from '../config/api'; // Đảm bảo đường dẫn này khớp với project của bạn
-import MovieRow from './MovieRow';     // Tái sử dụng component MovieRow có sẵn
+import { apiUrl } from '../config/api';
+import { getValidToken } from '../utils/authHelper';
+import MovieRow from './MovieRow';
 
 export default function CollaborativeRecommendationRow() {
     const navigate = useNavigate();
@@ -9,12 +10,15 @@ export default function CollaborativeRecommendationRow() {
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {
-        const token = localStorage.getItem('authToken');
-
-        // CF bắt buộc phải có user đăng nhập để tính toán
-        if (!token) return;
+        let cancelled = false;
 
         const loadRecommendations = async () => {
+            const token = getValidToken();
+            if (!token) {
+                setMovies([]);
+                return;
+            }
+
             setLoading(true);
             try {
                 const response = await fetch(
@@ -29,6 +33,7 @@ export default function CollaborativeRecommendationRow() {
                 if (!response.ok) throw new Error('Network response was not ok');
 
                 const data = await response.json();
+                if (cancelled) return;
 
                 // Bóc tách dữ liệu từ API trả về
                 const recommendedMovies = (data.recommendations || [])
@@ -37,17 +42,22 @@ export default function CollaborativeRecommendationRow() {
                         predictedScore: item.predictedScore,
                         similaritySupport: item.similaritySupport
                     }))
-                    .filter(movie => movie?.id); // Lọc các kết quả lỗi null
+                    .filter(movie => movie?.id);
 
                 setMovies(recommendedMovies);
             } catch (error) {
                 console.error('Không thể tải Collaborative Filtering:', error);
             } finally {
-                setLoading(false);
+                if (!cancelled) setLoading(false);
             }
         };
 
         loadRecommendations();
+        window.addEventListener('auth-change', loadRecommendations);
+        return () => {
+            cancelled = true;
+            window.removeEventListener('auth-change', loadRecommendations);
+        };
     }, []);
 
     // Nếu đang tải hoặc không có phim nào được gợi ý (user mới chưa có rating) thì ẩn component
@@ -57,8 +67,8 @@ export default function CollaborativeRecommendationRow() {
 
     return (
         <MovieRow
-            title="Phim dành cho bạn"
-            subtitle="Gợi ý dựa trên sở thích của những người dùng tương tự"
+            title="Gợi ý từ cộng đồng cùng thị hiếu"
+            subtitle="Gợi ý dựa trên đánh giá của những người xem có cùng gu điện ảnh với bạn"
             movies={movies}
             onSelectMovie={(movie) => navigate(`/movie/${movie.id}`)}
         />

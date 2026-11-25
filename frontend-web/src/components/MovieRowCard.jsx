@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Play, Star, Calendar, Clock, Bookmark, Check, Sparkles } from 'lucide-react';
-import { getPosterUrl } from '../utils/movieHelper';
+import { getPosterUrl, parseGenres } from '../utils/movieHelper';
 import { useNavigate } from 'react-router-dom';
 import { apiUrl } from '../config/api';
 import { getValidToken, handleAuthError } from '../utils/authHelper';
@@ -119,9 +119,8 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
 
   // 4. The loai
   const rawGenres = movie.genres || movie.genres_text || movie.genresText || movie.gen;
-  const genres = Array.isArray(rawGenres)
-    ? rawGenres.slice(0, 2).join(', ')
-    : String(rawGenres || 'Điện ảnh').split(' ').slice(0, 2).join(', ');
+  const parsedGenres = parseGenres(rawGenres);
+  const genres = parsedGenres.length > 0 ? parsedGenres.slice(0, 2).join(', ') : 'Điện ảnh';
 
   const movieId = movie.id || movie.movie_id;
 

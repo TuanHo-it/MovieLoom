@@ -734,6 +734,38 @@ class TestRecommendServiceFastAPIApp(unittest.TestCase):
         self.assertEqual(res_fb.user_bookings_count, 0)
         self.assertGreater(len(res_fb.recommendations), 0)
 
+    def test_load_artifacts_normalizes_nan_release_date(self):
+        """Xác nhận load_artifacts chuẩn hóa release_date = float('nan') hoặc None thành chuỗi rỗng ''."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            v_path = os.path.join(tmpdir, "movie_vectors.npy")
+            m_path = os.path.join(tmpdir, "movies_metadata.pkl")
+            f_path = os.path.join(tmpdir, "faiss_index.bin")
+
+            raw_meta = [dict(m) for m in self.ctx.movies_metadata]
+            raw_meta[1]["release_date"] = float("nan")
+            raw_meta[2]["release_date"] = None
+
+            np.save(v_path, self.ctx.movie_vectors)
+            with open(m_path, "wb") as f:
+                pickle.dump({"global_max_popularity": 100.0, "movies": raw_meta}, f)
+
+            with patch.object(recommend_main, "EMBEDDINGS_DIR", tmpdir), patch.object(
+                recommend_main, "VECTORS_PATH", v_path
+            ), patch.object(recommend_main, "METADATA_PATH", m_path), patch.object(
+                recommend_main, "FAISS_PATH", f_path
+            ):
+                ok = recommend_main.load_artifacts(allow_missing=False)
+                self.assertTrue(ok)
+
+                loaded_ctx = content_based.get_context()
+                self.assertEqual(loaded_ctx.movies_metadata[1]["release_date"], "")
+                self.assertEqual(loaded_ctx.movies_metadata[2]["release_date"], "")
+
+                sim_res = recommend_main.get_similar_movies(movie_id=101, top_k=4)
+                sim_102 = next(m for m in sim_res["similar_movies"] if m["id"] == 102)
+                self.assertEqual(sim_102["release_date"], "")
+                self.assertNotEqual(sim_102["release_date"].lower(), "nan")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

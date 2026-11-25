@@ -22,6 +22,7 @@ import com.moviestream.interaction_service.service.UserMovieService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockFilterChain;
@@ -29,6 +30,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestTemplate;
 
 import java.lang.reflect.Proxy;
 import java.util.*;
@@ -282,6 +286,48 @@ class InteractionServiceTests {
         MockHttpServletResponse badRes = new MockHttpServletResponse();
         filter.doFilter(badReq, badRes, new MockFilterChain());
         assertEquals(403, badRes.getStatus());
+    }
+
+    @Test
+    @DisplayName("[BUG-06] MovieServiceClient.movieExists trả false khi gặp 404 Not Found và trả true khi movie-service mất kết nối")
+    void testMovieServiceClientMovieExistsHandles404AndNetworkFailure() {
+        RestTemplate stubRestTemplate = new RestTemplate() {
+            @Override
+            public <T> T getForObject(String url, Class<T> responseType, Object... uriVariables) {
+                if (url.endsWith("/999999")) {
+                    throw HttpClientErrorException.create(
+                            HttpStatus.NOT_FOUND,
+                            "Not Found",
+                            HttpHeaders.EMPTY,
+                            new byte[0],
+                            null
+                    );
+                }
+                if (url.endsWith("/888888")) {
+                    throw new ResourceAccessException("Connection refused: movie-service:8082");
+                }
+                MovieDTO dto = new MovieDTO();
+                dto.setId(100L);
+                dto.setTitle("Valid Movie");
+                return responseType.cast(dto);
+            }
+        };
+
+        MovieServiceClient realClient = new MovieServiceClient(stubRestTemplate, "http://localhost:8082");
+
+        // 1. Phim không tồn tại (404) -> movieExists trả false và MovieRatingService từ chối lưu điểm
+        assertFalse(realClient.movieExists(999999L));
+        MovieRatingService strictRatingService = new MovieRatingService(ratingRepository, realClient);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> strictRatingService.rateMovie(10L, 999999L, 8)
+        );
+
+        // 2. Mất kết nối mạng tạm thời -> movieExists fallback trả true để không chặn người dùng
+        assertTrue(realClient.movieExists(888888L));
+
+        // 3. Phim tồn tại hợp lệ -> trả true
+        assertTrue(realClient.movieExists(100L));
     }
 
     // ─── Helpers & Stubs ────────────────────────────────────────────────────

@@ -35,3 +35,48 @@ export function getBackdropOrYoutubeThumbnail(movie) {
 
   return 'https://via.placeholder.com/1280x720?text=No+Backdrop';
 }
+
+const MULTI_WORD_GENRES = [
+  { pattern: /science\s+fiction/gi, label: 'Science Fiction' },
+  { pattern: /tv\s+movie/gi, label: 'TV Movie' },
+];
+
+export function parseGenres(genresInput) {
+  if (!genresInput) return [];
+  if (Array.isArray(genresInput)) {
+    return genresInput
+      .flatMap((item) => parseGenres(String(item || '')))
+      .filter(Boolean);
+  }
+
+  let text = String(genresInput).trim();
+  if (!text) return [];
+
+  const foundMulti = [];
+  MULTI_WORD_GENRES.forEach(({ pattern, label }, idx) => {
+    if (pattern.test(text)) {
+      const token = `__MW_GENRE_${idx}__`;
+      text = text.replace(pattern, ` ${token} `);
+      foundMulti[idx] = { token, label };
+    }
+  });
+
+  const rawTokens = text
+    .replace(/[,;|•]+/g, ' ')
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+
+  const seen = new Set();
+  const result = [];
+  for (const raw of rawTokens) {
+    const mw = foundMulti.find((entry) => entry && entry.token === raw);
+    const label = mw ? mw.label : raw;
+    const key = label.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(label);
+    }
+  }
+  return result;
+}

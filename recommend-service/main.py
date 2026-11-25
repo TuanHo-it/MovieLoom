@@ -71,6 +71,17 @@ FAISS_PATH = os.path.join(EMBEDDINGS_DIR, "faiss_index.bin")
 _last_loaded_mtime: float = 0.0
 
 
+def normalize_release_date(val: Any) -> str:
+    if val is None:
+        return ""
+    if isinstance(val, float) and np.isnan(val):
+        return ""
+    s = str(val).strip()
+    if not s or s.lower() in ("nan", "nat", "none", "null"):
+        return ""
+    return s
+
+
 def load_artifacts(allow_missing: bool = True) -> bool:
     """
     Nạp dữ liệu ma trận vector và metadata từ artifacts được chuẩn bị sẵn.
@@ -87,7 +98,10 @@ def load_artifacts(allow_missing: bool = True) -> bool:
         movie_vectors = np.load(VECTORS_PATH).astype(np.float32)
         with open(METADATA_PATH, "rb") as f:
             payload = pickle.load(f)
-            movies_metadata = list(payload["movies"])
+            movies_metadata = [
+                {**dict(m), "release_date": normalize_release_date(m.get("release_date"))}
+                for m in payload["movies"]
+            ]
             global_max_pop = payload.get("global_max_popularity", 100.0)
 
         faiss_index = None
@@ -245,7 +259,7 @@ def get_similar_movies(movie_id: int, top_k: int = Query(default=10, ge=1, le=10
             "overview": str(item.get("overview", "")),
             "vote_average": float(item.get("vote_average", 0.0)),
             "popularity": float(item.get("popularity", 0.0)),
-            "release_date": str(item.get("release_date", "")),
+            "release_date": normalize_release_date(item.get("release_date", "")),
             "status": str(item.get("status", "released")),
             "poster_path": str(item.get("poster_path", "") or ""),
             "trailer_youtube_key": str(item.get("trailer_youtube_key", "") or ""),

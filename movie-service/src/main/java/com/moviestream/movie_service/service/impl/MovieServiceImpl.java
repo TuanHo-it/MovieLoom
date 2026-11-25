@@ -7,8 +7,11 @@
     import org.springframework.data.domain.Page;
     import org.springframework.data.domain.PageRequest;
     import org.springframework.data.domain.Pageable;
+    import org.springframework.http.HttpStatus;
     import org.springframework.stereotype.Service;
+    import org.springframework.web.server.ResponseStatusException;
 
+    import java.time.LocalDate;
     import java.util.List;
     import java.util.stream.Collectors;
 
@@ -24,7 +27,7 @@
         @Override
         public MovieDTO getMovieById(Long id) {
             Movie movie = movieRepository.findById(id)
-                    .orElseThrow(() -> new RuntimeException("Movie not found with id: " + id));
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Movie not found with id: " + id));
             return MovieDTO.fromEntity(movie);
         }
 
@@ -38,8 +41,10 @@
 
         @Override
         public List<MovieDTO> getUpcomingMovies() {
+            LocalDate today = LocalDate.now();
             return movieRepository.findByStatusOrderByReleaseDateDesc("upcoming")
                     .stream()
+                    .filter(m -> m.getReleaseDate() == null || !m.getReleaseDate().isBefore(today))
                     .map(MovieDTO::fromEntity)
                     .collect(Collectors.toList());
         }

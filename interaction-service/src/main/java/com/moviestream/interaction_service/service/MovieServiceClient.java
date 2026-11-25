@@ -9,6 +9,8 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.Collections;
@@ -66,12 +68,19 @@ public class MovieServiceClient {
     }
 
     public boolean movieExists(Long movieId) {
+        if (movieId == null || movieId <= 0) {
+            return false;
+        }
         try {
             String url = movieServiceUrl + "/api/v1/movies/" + movieId;
             MovieDTO movie = restTemplate.getForObject(url, MovieDTO.class);
             return movie != null && movie.getId() != null;
-        } catch (Exception e) {
+        } catch (HttpClientErrorException.NotFound e) {
+            return false;
+        } catch (ResourceAccessException e) {
             return true; // Fallback: allow rating if movie service is unreachable
+        } catch (Exception e) {
+            return false;
         }
     }
 }

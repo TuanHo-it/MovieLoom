@@ -4,7 +4,7 @@ import { ArrowLeft, Star, Film } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import Skeleton from '../components/ui/Skeleton';
 import { MovieCardSkeleton } from '../components/skeleton/MovieSkeletons';
-import { getPosterUrl } from '../utils/movieHelper';
+import { getPosterUrl, parseGenres } from '../utils/movieHelper';
 import { apiUrl } from '../config/api';
 
 const TMDB_KEY = import.meta.env.VITE_TMDB_API_KEY;
@@ -205,7 +205,7 @@ export default function ActorPage() {
                       </h3>
                       <div className="flex items-center justify-between text-[10px] text-slate-500">
                         <span className="truncate max-w-[70%]">
-                          {String(movie.genresText || '').split(' ').slice(0, 2).join(' • ') || 'Điện ảnh'}
+                          {parseGenres(movie.genresText || movie.genres).slice(0, 2).join(' • ') || 'Điện ảnh'}
                         </span>
                         {year && <span className="text-slate-400">{year}</span>}
                       </div>

@@ -112,12 +112,12 @@ export default function HomePage() {
 
         <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
 
-        {/* HÀNG GỢI Ý LAI: Hybrid Recommendation System */}
-        <div className="home-page">
-          {isLoggedIn && (
-            <HybridRecommendationRow />
-          )}
-        </div>
+        {/* HÀNG GỢI Ý LAI & LỌC CỘNG TÁC: Hybrid (hỗ trợ cả Cold-Start khách & thành viên) + Collaborative Filtering */}
+        <HybridRecommendationRow />
+
+        {isLoggedIn && (
+          <CollaborativeRecommendationRow />
+        )}
 
         <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
 
