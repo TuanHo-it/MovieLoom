@@ -41,10 +41,12 @@
 
         @Override
         public List<MovieDTO> getUpcomingMovies() {
-            LocalDate today = LocalDate.now();
-            return movieRepository.findByStatusOrderByReleaseDateDesc("upcoming")
+            org.springframework.data.jpa.domain.Specification<Movie> upcomingSpec =
+                    com.moviestream.movie_service.repository.MovieSpecification.filterMovies(null, null, "upcoming");
+            org.springframework.data.domain.Sort sort =
+                    org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "releaseDate");
+            return movieRepository.findAll(upcomingSpec, sort)
                     .stream()
-                    .filter(m -> m.getReleaseDate() == null || !m.getReleaseDate().isBefore(today))
                     .map(MovieDTO::fromEntity)
                     .collect(Collectors.toList());
         }
