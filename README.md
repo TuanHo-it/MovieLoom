@@ -44,6 +44,13 @@ docker compose down
 - **Tài liệu API tập trung (Swagger UI):** [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html)
 - **Gateway Health Check:** [http://localhost:8080/actuator/health](http://localhost:8080/actuator/health)
 
+### Triển Khai Môi Trường Production / Microsoft Azure:
+```bash
+cp .env.azure.example .env && chmod 600 .env
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+Xem chi tiết cấu hình máy ảo, Swap, Firewall NSG và HTTPS tại `docs/AZURE_DEPLOYMENT_GUIDE.md`.
+
 ---
 
 ## 3. Khởi Chạy Thủ Công Từng Dịch Vụ (Development Mode)

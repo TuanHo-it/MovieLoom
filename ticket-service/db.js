@@ -6,7 +6,7 @@
  */
 
 const mysql = require('mysql2/promise');
-const { DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, NODE_ENV } = require('./config/env');
+const { DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, DB_SSL, DB_SSL_REJECT_UNAUTHORIZED, NODE_ENV } = require('./config/env');
 
 // Kiểm tra phòng ngừa lỗi ghi nhầm vào production/development database khi chạy test
 if (NODE_ENV === 'test' && (DB_NAME === 'movieloom_db' || DB_NAME === 'movieloom_ticket_db')) {
@@ -19,6 +19,7 @@ const pool = mysql.createPool({
     user: DB_USER,
     password: DB_PASSWORD,
     database: DB_NAME,
+    ...(DB_SSL ? { ssl: { rejectUnauthorized: DB_SSL_REJECT_UNAUTHORIZED } } : {}),
     waitForConnections: true,
     connectionLimit: 10,
     queueLimit: 0,

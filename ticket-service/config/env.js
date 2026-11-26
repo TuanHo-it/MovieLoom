@@ -67,13 +67,40 @@ if ((!VNPAY_TMN_CODE || !VNPAY_HASH_SECRET) && NODE_ENV !== 'test') {
 const VNPAY_API_URL = process.env.VNPAY_API_URL || 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
 const VNPAY_RETURN_URL = process.env.VNPAY_RETURN_URL || 'http://localhost:5173/payment-return';
 
-// Danh sách Return URL hợp lệ (Allowlist)
-const ALLOWED_RETURN_URLS = [
+// Danh sách Return URL hợp lệ (Allowlist — hỗ trợ VNPAY_RETURN_URL, PUBLIC_ORIGIN và ALLOWED_RETURN_URLS trên Azure/Cloud)
+const PUBLIC_ORIGIN = (process.env.PUBLIC_ORIGIN || '').trim().replace(/\/$/, '');
+const EXTRA_RETURN_URLS = (process.env.ALLOWED_RETURN_URLS || '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+
+const ALLOWED_RETURN_URLS = Array.from(new Set([
     'http://localhost:5173/payment-return',
     'http://127.0.0.1:5173/payment-return',
     'http://localhost:3000/payment-return',
     VNPAY_RETURN_URL,
-];
+    ...(PUBLIC_ORIGIN ? [`${PUBLIC_ORIGIN}/payment-return`] : []),
+    ...EXTRA_RETURN_URLS,
+]));
+
+const EXTRA_CORS_ORIGINS = (process.env.CORS_ALLOWED_ORIGINS || '')
+    .split(',')
+    .map(s => s.trim().replace(/\/$/, ''))
+    .filter(Boolean);
+
+const CORS_ORIGINS = Array.from(new Set([
+    'http://localhost:5173',
+    'http://localhost:8080',
+    'http://localhost:8081',
+    'http://localhost:3000',
+    'http://127.0.0.1:5173',
+    'http://127.0.0.1:8080',
+    ...(PUBLIC_ORIGIN ? [PUBLIC_ORIGIN] : []),
+    ...EXTRA_CORS_ORIGINS,
+]));
+
+const DB_SSL = String(process.env.DB_SSL || 'false').trim().toLowerCase() === 'true';
+const DB_SSL_REJECT_UNAUTHORIZED = String(process.env.DB_SSL_REJECT_UNAUTHORIZED || 'true').trim().toLowerCase() !== 'false';
 
 /**
  * Kiểm tra tính hợp lệ của Return URL bằng URL parser chính xác (origin + pathname)
@@ -105,10 +132,13 @@ module.exports = {
     DB_USER,
     DB_PASSWORD: DB_PASSWORD !== undefined ? DB_PASSWORD : (NODE_ENV === 'test' ? '123456' : ''),
     DB_NAME,
+    DB_SSL,
+    DB_SSL_REJECT_UNAUTHORIZED,
     VNPAY_TMN_CODE: VNPAY_TMN_CODE || (NODE_ENV === 'test' ? 'DT0K99TT' : ''),
     VNPAY_HASH_SECRET: VNPAY_HASH_SECRET || (NODE_ENV === 'test' ? 'test_vnpay_hash_secret_key_1234567890' : ''),
     VNPAY_API_URL,
     VNPAY_RETURN_URL,
     ALLOWED_RETURN_URLS,
+    CORS_ORIGINS,
     isValidReturnUrl,
 };

@@ -1,9 +1,17 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   # ─── 1. DATABASE: MySQL 8.4 ────────────────────────────────────────────────
   mysql:
     image: mysql:8.4
     container_name: datn-movieloom-mysql
     restart: unless-stopped
+    mem_limit: 1024m
+    logging: *default-logging
     ports:
       - "${DB_PORT_HOST:-3307}:3306"
     environment:
@@ -20,20 +28,63 @@ services:
     networks:
       - movieloom-network
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
       interval: 10s
       timeout: 5s
-      retries: 5
-      start_period: 15s
+      retries: 10
+      start_period: 30s
+
+  # ─── 1.1. DATABASE BOOTSTRAP & MIGRATOR (One-shot Idempotent Provisioner) ──
+  db-init:
+    build:
+      context: ./migrations
+      dockerfile: Dockerfile
+    image: ${REGISTRY_PREFIX:-}movieloom-db-init:${IMAGE_TAG:-latest}
+    container_name: movieloom-db-init
+    restart: "no"
+    mem_limit: 256m
+    logging: *default-logging
+    environment:
+      - DB_HOST=${DB_HOST:-mysql}
+      - DB_PORT=${DB_PORT:-3306}
+      - DB_ADMIN_USER=${DB_ADMIN_USER:-root}
+      - DB_ADMIN_PASS=${DB_PASS}
+      - DB_SSL=${DB_SSL:-false}
+      - DB_SSL_REJECT_UNAUTHORIZED=${DB_SSL_REJECT_UNAUTHORIZED:-false}
+      - SOURCE_DB_NAME=${DB_NAME:-movieloom_db}
+      - PROVISION_TEST_DBS=${PROVISION_TEST_DBS:-false}
+      - SKIP_USER_PROVISIONING=${SKIP_USER_PROVISIONING:-false}
+      - IDENTITY_DB_NAME=${IDENTITY_DB_NAME:-movieloom_identity_db}
+      - IDENTITY_DB_USER=${IDENTITY_DB_USER:-ml_identity}
+      - IDENTITY_DB_PASS=${IDENTITY_DB_PASS}
+      - MOVIE_DB_NAME=${MOVIE_DB_NAME:-movieloom_movie_db}
+      - MOVIE_DB_USER=${MOVIE_DB_USER:-ml_movie}
+      - MOVIE_DB_PASS=${MOVIE_DB_PASS}
+      - INTERACTION_DB_NAME=${INTERACTION_DB_NAME:-movieloom_interaction_db}
+      - INTERACTION_DB_USER=${INTERACTION_DB_USER:-ml_interaction}
+      - INTERACTION_DB_PASS=${INTERACTION_DB_PASS}
+      - TICKET_DB_NAME=${TICKET_DB_NAME:-movieloom_ticket_db}
+      - TICKET_DB_USER=${TICKET_DB_USER:-ml_ticket}
+      - TICKET_DB_PASS=${TICKET_DB_PASS}
+      - PAYMENT_DB_NAME=${PAYMENT_DB_NAME:-movieloom_payment_db}
+      - PAYMENT_DB_USER=${PAYMENT_DB_USER:-ml_payment}
+      - PAYMENT_DB_PASS=${PAYMENT_DB_PASS}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - movieloom-network
 
   # ─── 2. AI CORE ENGINE (FastAPI - Port 8000: FAISS, Gemini Chatbot) ───────
   ai-core-service:
     build:
       context: ./ai-service
       dockerfile: Dockerfile
-    image: movieloom-ai-service:latest
+    image: ${REGISTRY_PREFIX:-}movieloom-ai-service:${IMAGE_TAG:-latest}
     container_name: movieloom-ai-core
     restart: unless-stopped
+    mem_limit: 1536m
+    logging: *default-logging
     command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
     ports:
       - "8000:8000"
@@ -53,16 +104,18 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 20s
+      start_period: 45s
 
   # ─── 3. RECOMMENDATION SERVICE (FastAPI - Port 8001: CB, CF, Hybrid) ───────
   recommend-service:
     build:
       context: ./recommend-service
       dockerfile: Dockerfile
-    image: movieloom-recommend-service:latest
+    image: ${REGISTRY_PREFIX:-}movieloom-recommend-service:${IMAGE_TAG:-latest}
     container_name: movieloom-recommend-service
     restart: unless-stopped
+    mem_limit: 512m
+    logging: *default-logging
     command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8001"]
     ports:
       - "8001:8001"
@@ -91,78 +144,112 @@ services:
     build:
       context: ./ticket-service
       dockerfile: Dockerfile
+    image: ${REGISTRY_PREFIX:-}movieloom-ticket-service:${IMAGE_TAG:-latest}
     container_name: movieloom-ticket-service
     restart: unless-stopped
+    mem_limit: 256m
+    logging: *default-logging
     ports:
       - "8002:8002"
     environment:
       - NODE_ENV=production
       - PORT=8002
-      - DB_HOST=mysql
-      - DB_PORT=3306
+      - DB_HOST=${DB_HOST:-mysql}
+      - DB_PORT=${DB_PORT:-3306}
       - DB_USER=${TICKET_DB_USER:-ml_ticket}
       - DB_PASSWORD=${TICKET_DB_PASS}
       - DB_NAME=${TICKET_DB_NAME:-movieloom_ticket_db}
+      - DB_SSL=${DB_SSL:-false}
+      - DB_SSL_REJECT_UNAUTHORIZED=${DB_SSL_REJECT_UNAUTHORIZED:-true}
       - JWT_SECRET=${JWT_SECRET:-9a2fa593bf921cfc33fa217b4792167a26093b0171cf007bae1b57b4d72e1ef4}
       - INTERNAL_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
       - PAYMENT_SERVICE_URL=http://payment-service:8004
       - VNPAY_TMN_CODE=${VNPAY_TMN_CODE:-DT0K99TT}
       - VNPAY_HASH_SECRET=${VNPAY_HASH_SECRET:-test_vnpay_hash_secret_key_1234567890}
-      - VNPAY_API_URL=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html
+      - VNPAY_API_URL=${VNPAY_API_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
       - VNPAY_RETURN_URL=${VNPAY_RETURN_URL:-http://localhost:5173/payment-return}
+      - PUBLIC_ORIGIN=${PUBLIC_ORIGIN:-}
+      - ALLOWED_RETURN_URLS=${ALLOWED_RETURN_URLS:-}
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-}
       - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
     depends_on:
       mysql:
         condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
     networks:
       - movieloom-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8002/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   # ─── 4.1. PAYMENT SERVICE (Express.js - Port 8004: VNPay Sandbox) ──────────
   payment-service:
     build:
       context: ./payment-service
       dockerfile: Dockerfile
-    image: movieloom-payment-service:latest
+    image: ${REGISTRY_PREFIX:-}movieloom-payment-service:${IMAGE_TAG:-latest}
     container_name: movieloom-payment-service
     restart: unless-stopped
+    mem_limit: 256m
+    logging: *default-logging
     ports:
       - "8004:8004"
     environment:
       - NODE_ENV=production
       - PORT=8004
-      - DB_HOST=mysql
-      - DB_PORT=3306
+      - DB_HOST=${DB_HOST:-mysql}
+      - DB_PORT=${DB_PORT:-3306}
       - DB_USER=${PAYMENT_DB_USER:-ml_payment}
       - DB_PASSWORD=${PAYMENT_DB_PASS}
       - DB_NAME=${PAYMENT_DB_NAME:-movieloom_payment_db}
+      - DB_SSL=${DB_SSL:-false}
+      - DB_SSL_REJECT_UNAUTHORIZED=${DB_SSL_REJECT_UNAUTHORIZED:-true}
       - JWT_SECRET=${JWT_SECRET:-9a2fa593bf921cfc33fa217b4792167a26093b0171cf007bae1b57b4d72e1ef4}
       - INTERNAL_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
       - TICKET_SERVICE_URL=http://ticket-service:8002
       - VNPAY_TMN_CODE=${VNPAY_TMN_CODE:-DT0K99TT}
       - VNPAY_HASH_SECRET=${VNPAY_HASH_SECRET:-test_vnpay_hash_secret_key_1234567890}
-      - VNPAY_API_URL=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html
+      - VNPAY_API_URL=${VNPAY_API_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
       - VNPAY_RETURN_URL=${VNPAY_RETURN_URL:-http://localhost:5173/payment-return}
+      - PUBLIC_ORIGIN=${PUBLIC_ORIGIN:-}
+      - ALLOWED_RETURN_URLS=${ALLOWED_RETURN_URLS:-}
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-}
       - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
     depends_on:
       mysql:
         condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
       ticket-service:
-        condition: service_started
+        condition: service_healthy
     networks:
       - movieloom-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8004/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   # ─── 5. IDENTITY SERVICE (Spring Boot - Port 8081) ─────────────────────────
   backend-service:
     build:
       context: ./backend-service
       dockerfile: Dockerfile
+    image: ${REGISTRY_PREFIX:-}movieloom-identity-service:${IMAGE_TAG:-latest}
     container_name: movieloom-identity-service
     restart: unless-stopped
+    mem_limit: 640m
+    logging: *default-logging
     ports:
       - "8081:8081"
     environment:
       - SERVER_PORT=8081
-      - DB_URL=jdbc:mysql://mysql:3306/${IDENTITY_DB_NAME:-movieloom_identity_db}?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
+      - DB_URL=jdbc:mysql://${DB_HOST:-mysql}:${DB_PORT:-3306}/${IDENTITY_DB_NAME:-movieloom_identity_db}?useSSL=${DB_USE_SSL:-false}&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
       - DB_USER=${IDENTITY_DB_USER:-ml_identity}
       - DB_PASS=${IDENTITY_DB_PASS}
       - JPA_DDL_AUTO=${JPA_DDL_AUTO:-validate}
@@ -176,21 +263,32 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
     networks:
       - movieloom-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8081/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   # ─── 6. MOVIE CATALOG & REC SERVICE (Spring Boot - Port 8082) ──────────────
   movie-service:
     build:
       context: ./movie-service
       dockerfile: Dockerfile
+    image: ${REGISTRY_PREFIX:-}movieloom-movie-service:${IMAGE_TAG:-latest}
     container_name: movieloom-movie-service
     restart: unless-stopped
+    mem_limit: 640m
+    logging: *default-logging
     ports:
       - "8082:8082"
     environment:
       - SERVER_PORT=8082
-      - DB_URL=jdbc:mysql://mysql:3306/${MOVIE_DB_NAME:-movieloom_movie_db}?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
+      - DB_URL=jdbc:mysql://${DB_HOST:-mysql}:${DB_PORT:-3306}/${MOVIE_DB_NAME:-movieloom_movie_db}?useSSL=${DB_USE_SSL:-false}&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
       - DB_USER=${MOVIE_DB_USER:-ml_movie}
       - DB_PASS=${MOVIE_DB_PASS}
       - JPA_DDL_AUTO=${JPA_DDL_AUTO:-validate}
@@ -206,25 +304,36 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
       ai-core-service:
-        condition: service_started
+        condition: service_healthy
       recommend-service:
-        condition: service_started
+        condition: service_healthy
     networks:
       - movieloom-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8082/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   # ─── 7. INTERACTION SERVICE (Spring Boot - Port 8083) ──────────────────────
   interaction-service:
     build:
       context: ./interaction-service
       dockerfile: Dockerfile
+    image: ${REGISTRY_PREFIX:-}movieloom-interaction-service:${IMAGE_TAG:-latest}
     container_name: movieloom-interaction-service
     restart: unless-stopped
+    mem_limit: 640m
+    logging: *default-logging
     ports:
       - "8083:8083"
     environment:
       - SERVER_PORT=8083
-      - DB_URL=jdbc:mysql://mysql:3306/${INTERACTION_DB_NAME:-movieloom_interaction_db}?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
+      - DB_URL=jdbc:mysql://${DB_HOST:-mysql}:${DB_PORT:-3306}/${INTERACTION_DB_NAME:-movieloom_interaction_db}?useSSL=${DB_USE_SSL:-false}&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
       - DB_USER=${INTERACTION_DB_USER:-ml_interaction}
       - DB_PASS=${INTERACTION_DB_PASS}
       - JPA_DDL_AUTO=${JPA_DDL_AUTO:-validate}
@@ -237,20 +346,31 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
       movie-service:
-        condition: service_started
+        condition: service_healthy
       recommend-service:
-        condition: service_started
+        condition: service_healthy
     networks:
       - movieloom-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8083/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   # ─── 8. SPRING CLOUD API GATEWAY (Port 8080 - Single Entry Point) ──────────
   gateway-service:
     build:
       context: ./gateway-service
       dockerfile: Dockerfile
+    image: ${REGISTRY_PREFIX:-}movieloom-gateway-service:${IMAGE_TAG:-latest}
     container_name: movieloom-gateway-service
     restart: unless-stopped
+    mem_limit: 512m
+    logging: *default-logging
     ports:
       - "8080:8080"
     environment:
@@ -268,19 +388,19 @@ services:
       - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
     depends_on:
       backend-service:
-        condition: service_started
+        condition: service_healthy
       movie-service:
-        condition: service_started
+        condition: service_healthy
       interaction-service:
-        condition: service_started
+        condition: service_healthy
       ticket-service:
-        condition: service_started
+        condition: service_healthy
       payment-service:
-        condition: service_started
+        condition: service_healthy
       ai-core-service:
-        condition: service_started
+        condition: service_healthy
       recommend-service:
-        condition: service_started
+        condition: service_healthy
     networks:
       - movieloom-network
     healthcheck:
@@ -290,22 +410,32 @@ services:
       retries: 3
       start_period: 30s
 
-  # ─── 9. FRONTEND WEB SPA (React 19 / Nginx - Port 5173 / 80) ───────────────
+  # ─── 9. FRONTEND WEB SPA (React 19 / Nginx - Port 5173 local / 80 prod) ────
   frontend-web:
     build:
       context: ./frontend-web
       dockerfile: Dockerfile
       args:
-        - VITE_API_BASE_URL=
+        - VITE_API_BASE_URL=${VITE_API_BASE_URL:-}
         - VITE_TMDB_API_KEY=${VITE_TMDB_API_KEY:-0702790e0f073d17b492c2c38ce60e58}
+    image: ${REGISTRY_PREFIX:-}movieloom-frontend-web:${IMAGE_TAG:-latest}
     container_name: movieloom-frontend-web
     restart: unless-stopped
+    mem_limit: 128m
+    logging: *default-logging
     ports:
-      - "5173:80"
+      - "${FRONTEND_PORT:-5173}:80"
     depends_on:
-      - gateway-service
+      gateway-service:
+        condition: service_healthy
     networks:
       - movieloom-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
 
 networks:
   movieloom-network:
@@ -313,4 +443,3 @@ networks:
 
 volumes:
   mysql_data:
-

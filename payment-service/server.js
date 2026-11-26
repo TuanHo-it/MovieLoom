@@ -10,7 +10,7 @@
 const express = require('express');
 const cors = require('cors');
 const { initDatabase, pool } = require('./db');
-const { PORT, NODE_ENV, VNPAY_TMN_CODE, DB_NAME } = require('./config/env');
+const { PORT, NODE_ENV, VNPAY_TMN_CODE, DB_NAME, CORS_ORIGINS } = require('./config/env');
 const paymentsRouter = require('./routes/payments');
 const internalRouter = require('./routes/internal');
 const { authenticate } = require('./middleware/auth');
@@ -18,18 +18,11 @@ const { reconcilePendingTransactions } = require('./services/paymentService');
 const { setupSwagger } = require('./config/swagger');
 
 const app = express();
+app.set('trust proxy', 1);
 
 // ─── Middleware ───────────────────────────────────────────────────────────────
 app.use(cors({
-    origin: [
-        'http://localhost:5173',
-        'http://localhost:8080',
-        'http://localhost:8081',
-        'http://localhost:8002',
-        'http://localhost:3000',
-        'http://127.0.0.1:5173',
-        'http://127.0.0.1:8080',
-    ],
+    origin: CORS_ORIGINS,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Internal-Secret', 'X-User-Email', 'X-User-Id', 'X-User-Role'],
 }));

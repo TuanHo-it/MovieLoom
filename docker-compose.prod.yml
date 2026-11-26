@@ -1,0 +1,96 @@
+# ==============================================================================
+# MovieLoom — Production / Microsoft Azure Docker Compose Override
+#
+# Khởi chạy trên Azure VM:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Đặc điểm bảo mật Production:
+# 1. Đóng toàn bộ cổng nội bộ (MySQL 3307, Microservices 8000-8083) khỏi host
+#    iptables (0.0.0.0), chỉ publish duy nhất cổng HTTP của frontend-web (mặc định 80).
+# 2. Bắt buộc fail-fast nếu thiếu biến bí mật (JWT_SECRET, CF_INTERNAL_SECRET, DB_PASS...).
+# 3. Tắt việc tạo test databases trên môi trường Production (PROVISION_TEST_DBS=false)
+#    và tắt Swagger UI mặc định (SWAGGER_ENABLED=false).
+# ==============================================================================
+
+services:
+  mysql:
+    ports: !reset []
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASS:?Thieu DB_PASS trong file .env}
+
+  db-init:
+    environment:
+      - PROVISION_TEST_DBS=false
+      - DB_ADMIN_PASS=${DB_PASS:?Thieu DB_PASS trong file .env}
+      - IDENTITY_DB_PASS=${IDENTITY_DB_PASS:?Thieu IDENTITY_DB_PASS trong file .env}
+      - MOVIE_DB_PASS=${MOVIE_DB_PASS:?Thieu MOVIE_DB_PASS trong file .env}
+      - INTERACTION_DB_PASS=${INTERACTION_DB_PASS:?Thieu INTERACTION_DB_PASS trong file .env}
+      - TICKET_DB_PASS=${TICKET_DB_PASS:?Thieu TICKET_DB_PASS trong file .env}
+      - PAYMENT_DB_PASS=${PAYMENT_DB_PASS:?Thieu PAYMENT_DB_PASS trong file .env}
+
+  ai-core-service:
+    ports: !reset []
+    environment:
+      - CF_INTERNAL_SECRET=${CF_INTERNAL_SECRET:?Thieu CF_INTERNAL_SECRET trong file .env}
+      - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
+
+  recommend-service:
+    ports: !reset []
+    environment:
+      - INTERNAL_SECRET=${CF_INTERNAL_SECRET:?Thieu CF_INTERNAL_SECRET trong file .env}
+      - CF_INTERNAL_SECRET=${CF_INTERNAL_SECRET:?Thieu CF_INTERNAL_SECRET trong file .env}
+      - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
+
+  ticket-service:
+    ports: !reset []
+    environment:
+      - DB_PASSWORD=${TICKET_DB_PASS:?Thieu TICKET_DB_PASS trong file .env}
+      - JWT_SECRET=${JWT_SECRET:?Thieu JWT_SECRET (toi thieu 32 ky tu) trong file .env}
+      - INTERNAL_SECRET=${CF_INTERNAL_SECRET:?Thieu CF_INTERNAL_SECRET trong file .env}
+      - VNPAY_RETURN_URL=${VNPAY_RETURN_URL:?Thieu VNPAY_RETURN_URL (domain/IP Azure) trong file .env}
+      - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
+
+  payment-service:
+    ports: !reset []
+    environment:
+      - DB_PASSWORD=${PAYMENT_DB_PASS:?Thieu PAYMENT_DB_PASS trong file .env}
+      - JWT_SECRET=${JWT_SECRET:?Thieu JWT_SECRET (toi thieu 32 ky tu) trong file .env}
+      - INTERNAL_SECRET=${CF_INTERNAL_SECRET:?Thieu CF_INTERNAL_SECRET trong file .env}
+      - VNPAY_RETURN_URL=${VNPAY_RETURN_URL:?Thieu VNPAY_RETURN_URL (domain/IP Azure) trong file .env}
+      - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
+
+  backend-service:
+    ports: !reset []
+    environment:
+      - DB_PASS=${IDENTITY_DB_PASS:?Thieu IDENTITY_DB_PASS trong file .env}
+      - JWT_SECRET=${JWT_SECRET:?Thieu JWT_SECRET (toi thieu 32 ky tu) trong file .env}
+      - INTERNAL_SECRET=${CF_INTERNAL_SECRET:?Thieu CF_INTERNAL_SECRET trong file .env}
+      - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
+
+  movie-service:
+    ports: !reset []
+    environment:
+      - DB_PASS=${MOVIE_DB_PASS:?Thieu MOVIE_DB_PASS trong file .env}
+      - JWT_SECRET=${JWT_SECRET:?Thieu JWT_SECRET (toi thieu 32 ky tu) trong file .env}
+      - AI_CF_SECRET=${CF_INTERNAL_SECRET:?Thieu CF_INTERNAL_SECRET trong file .env}
+      - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
+
+  interaction-service:
+    ports: !reset []
+    environment:
+      - DB_PASS=${INTERACTION_DB_PASS:?Thieu INTERACTION_DB_PASS trong file .env}
+      - JWT_SECRET=${JWT_SECRET:?Thieu JWT_SECRET (toi thieu 32 ky tu) trong file .env}
+      - AI_CF_SECRET=${CF_INTERNAL_SECRET:?Thieu CF_INTERNAL_SECRET trong file .env}
+      - INTERNAL_SECRET=${CF_INTERNAL_SECRET:?Thieu CF_INTERNAL_SECRET trong file .env}
+      - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
+
+  gateway-service:
+    ports: !reset []
+    environment:
+      - JWT_SECRET=${JWT_SECRET:?Thieu JWT_SECRET (toi thieu 32 ky tu) trong file .env}
+      - INTERNAL_SECRET=${CF_INTERNAL_SECRET:?Thieu CF_INTERNAL_SECRET trong file .env}
+      - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
+
+  frontend-web:
+    ports: !override
+      - "${FRONTEND_PORT:-80}:80"

@@ -1,17 +1,3 @@
-"""
-recommend-service/main.py
-Microservice Độc lập cho Hệ thống Gợi ý Phim MovieLoom (Port 8001).
-
-Trách nhiệm:
-1. Content-Based Filtering (Item-to-Item Cosine Similarity & User Profile Scoring).
-2. Item-Based Collaborative Filtering (Adjusted Cosine Similarity & Atomic Cache Snapshot).
-3. Adaptive Weighted Hybrid Recommendation (Dynamic Alpha & Booking Affinity Boosting).
-4. Đồng bộ / nạp lại dữ liệu embeddings & metadata sau khi Movie Sync hoàn tất.
-
-KHÔNG chứa Gemini Chatbot hay Semantic Search (thuộc về ai-service).
-KHÔNG nạp lại SentenceTransformer để tối ưu tài nguyên và RAM.
-"""
-
 import io
 import os
 import pickle
@@ -131,23 +117,19 @@ def load_artifacts(allow_missing: bool = True) -> bool:
             raise
         return False
 
-
-# ==============================================================================
 # LIFECYCLE MANAGEMENT
-# ==============================================================================
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # 1. Khởi động nạp artifacts
+    # Khởi động nạp artifacts
     load_artifacts(allow_missing=True)
 
-    # 2. Khởi tạo và nạp CF rating cache qua Interaction Service Internal API
+    # Khởi tạo và nạp CF rating cache qua Interaction Service Internal API
     try:
         collaborative.load_data_from_db()
     except Exception as exc:
         print(f"[WARN] Khởi tạo CF cache thất bại: {exc}")
 
-    # 3. Khởi động Background Scheduler làm mới CF cache định kỳ 5 phút
+    # Khởi động Background Scheduler làm mới CF cache định kỳ 5 phút
     collaborative.start_refresh_scheduler(interval_minutes=5)
     print("[INFO] Recommendation Service đã khởi động Background Task cập nhật cache.")
 
@@ -186,10 +168,7 @@ app.add_middleware(
 )
 
 
-# ==============================================================================
-# 1. HEALTH CHECKS
-# ==============================================================================
-
+# HEALTH CHECKS
 @app.get("/api/v1/recommend/health", tags=["Health"], summary="Kiểm tra trạng thái Recommendation Service", description="Kiểm tra sức khỏe dịch vụ đề xuất phim và trạng thái nạp dữ liệu vector.")
 @app.get("/health", tags=["Health"], summary="Kiểm tra trạng thái Recommendation Service (rút gọn)", description="Kiểm tra sức khỏe dịch vụ đề xuất phim.")
 def recommend_health():
@@ -219,10 +198,7 @@ def cf_health():
     }
 
 
-# ==============================================================================
-# 2. CONTENT-BASED RECOMMENDATION
-# ==============================================================================
-
+# CONTENT-BASED RECOMMENDATION
 @app.get("/api/v1/recommend/similar/{movie_id}", tags=["Content-Based"], summary="Gợi ý phim tương tự nội dung", description="Gợi ý các bộ phim có nội dung tương tự nhất dựa trên Exact Vector Cosine Similarity và điểm chất lượng tổng hợp.")
 def get_similar_movies(movie_id: int, top_k: int = Query(default=10, ge=1, le=100)):
     """
@@ -285,10 +261,7 @@ def get_similar_movies(movie_id: int, top_k: int = Query(default=10, ge=1, le=10
     }
 
 
-# ==============================================================================
-# 3. COLLABORATIVE FILTERING ENDPOINTS
-# ==============================================================================
-
+# COLLABORATIVE FILTERING ENDPOINTS
 @app.post(
     "/api/v1/cf/recommend",
     response_model=collaborative.CollaborativeResponse,
@@ -333,17 +306,11 @@ def refresh_cache(x_internal_secret: Optional[str] = Header(None)):
     }
 
 
-# ==============================================================================
-# 4. HYBRID RECOMMENDATION ROUTER
-# ==============================================================================
-
+# HYBRID RECOMMENDATION ROUTER
 app.include_router(hybrid.router)
 
 
-# ==============================================================================
-# 5. ARTIFACTS SYNC & RELOAD ENDPOINT (INTERNAL)
-# ==============================================================================
-
+# ARTIFACTS SYNC & RELOAD ENDPOINT (INTERNAL)
 @app.post("/api/v1/recommend/sync/reload", tags=["Sync"], include_in_schema=False)
 @app.post("/api/v1/recommend/reload", tags=["Sync"], include_in_schema=False)
 def reload_artifacts_endpoint(x_internal_secret: Optional[str] = Header(None)):

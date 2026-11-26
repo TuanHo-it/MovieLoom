@@ -19,7 +19,7 @@ export default function HybridRecommendationRow() {
             setLoading(true);
             try {
                 const response = await fetch(
-                    apiUrl('/api/v1/recommendation/hybrid?topK=10'),
+                    apiUrl('/api/v1/recommendation/hybrid?topK=12'),
                     { headers }
                 );
 
@@ -87,7 +87,7 @@ export default function HybridRecommendationRow() {
     return (
         <MovieRow
             title="Phim dành cho bạn"
-            subtitle="Hệ thống AI kết hợp sở thích cá nhân và đánh giá từ cộng đồng"
+            subtitle="Dựa trên sở thích cá nhân và đánh giá của cộng đồng."
             movies={movies}
             onSelectMovie={(movie) => navigate(`/movie/${movie.id}`)}
         />

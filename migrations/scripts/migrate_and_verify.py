@@ -102,10 +102,10 @@ SERVICE_SCHEMAS = {
 def get_connection(database: str = "") -> pymysql.Connection:
     host = os.getenv("DB_HOST", "127.0.0.1")
     port = int(os.getenv("DB_PORT", "3307"))
-    user = os.getenv("MIGRATOR_DB_USER") or os.getenv("DB_USER")
-    password = os.getenv("MIGRATOR_DB_PASS") or os.getenv("DB_PASS") or os.getenv("DB_PASSWORD")
+    user = os.getenv("DB_ADMIN_USER") or os.getenv("DB_USER") or "root"
+    password = os.getenv("DB_ADMIN_PASS") or os.getenv("DB_PASS") or os.getenv("DB_PASSWORD")
     if not user or password is None:
-        raise RuntimeError("Missing DB credentials in environment (MIGRATOR_DB_USER/MIGRATOR_DB_PASS or DB_USER/DB_PASS).")
+        raise RuntimeError("Missing DB credentials in environment (DB_ADMIN_USER/DB_PASS or DB_USER/DB_PASS).")
     return pymysql.connect(
         host=host,
         port=port,

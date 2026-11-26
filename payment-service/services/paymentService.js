@@ -20,6 +20,23 @@ function generateTransactionId() {
     return `TX${Date.now().toString(36).toUpperCase()}${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 }
 
+function normalizeClientIpv4(clientIp) {
+    if (typeof clientIp !== 'string' || !clientIp.trim()) {
+        return '127.0.0.1';
+    }
+    let ip = clientIp.split(',')[0].trim();
+    ip = ip.replace(/^::ffff:/i, '');
+    // Loại bỏ hậu tố :port do Azure Load Balancer / Application Gateway gắn thêm (vd: 20.198.1.2:54321)
+    const ipv4WithPort = ip.match(/^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/);
+    if (ipv4WithPort) {
+        ip = ipv4WithPort[1];
+    }
+    if (ip === '::1' || ip.includes(':')) {
+        return '127.0.0.1';
+    }
+    return ip || '127.0.0.1';
+}
+
 /**
  * 1. Tạo URL thanh toán VNPay Sandbox cho một đơn vé
  */
@@ -67,7 +84,7 @@ async function createPaymentUrl({ bookingId, returnUrl, bankCode, user, clientIp
         };
     }
 
-    const ipAddr = typeof clientIp === 'string' ? clientIp.split(',')[0].trim() : '127.0.0.1';
+    const ipAddr = normalizeClientIpv4(clientIp);
     const paymentUrl = buildPaymentUrl({
         bookingId: booking.id,
         txnRef: txnId,

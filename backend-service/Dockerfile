@@ -5,7 +5,8 @@ WORKDIR /build
 COPY pom.xml .
 COPY src ./src
 
-RUN mvn clean package -DskipTests && \
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn clean package -DskipTests && \
     cp target/*-SNAPSHOT.jar /build/app.jar
 
 # ─── Stage 2: Minimal Runtime ───
@@ -20,6 +21,9 @@ RUN chown -R appuser:appgroup /app
 USER appuser
 
 EXPOSE 8081
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD wget --no-verbose --tries=1 --spider http://localhost:8081/actuator/health || exit 1
 
 ENV JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
 ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
