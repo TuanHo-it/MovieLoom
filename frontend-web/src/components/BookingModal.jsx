@@ -678,7 +678,7 @@ export default function BookingModal({ movie, onClose }) {
                                 <button
                                     onClick={handleRetryPaymentUrl}
                                     disabled={retryingPayment}
-                                    className="px-5 py-2.5 rounded-xl bg-[#ffb800] text-black font-bold text-sm hover:bg-[#ffd34d] transition disabled:opacity-50 cursor-pointer flex items-center gap-2"
+                                    className="px-5 py-2.5 rounded-xl bg-[#ffb800] hover:bg-[#ffc72c] text-[#09090A] font-bold text-sm transition-colors disabled:opacity-50 cursor-pointer flex items-center gap-2"
                                 >
                                     {retryingPayment ? (
                                         <><Loader2 size={15} className="animate-spin" /> Đang tạo link...</>
@@ -687,11 +687,11 @@ export default function BookingModal({ movie, onClose }) {
                                     )}
                                 </button>
                                 <a href="/my-tickets"
-                                    className="px-5 py-2.5 rounded-xl bg-white/10 border border-white/15 text-white font-semibold text-sm hover:bg-white/15 transition">
+                                    className="px-5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-gray-200 hover:text-white font-semibold text-sm transition-colors">
                                     Xem vé của tôi →
                                 </a>
                                 <button onClick={onClose}
-                                    className="px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-gray-300 text-sm hover:bg-white/10 transition cursor-pointer">
+                                    className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-gray-300 hover:text-white text-sm transition-colors cursor-pointer">
                                     Đóng
                                 </button>
                             </div>
@@ -720,11 +720,11 @@ export default function BookingModal({ movie, onClose }) {
                             </div>
                             <div className="flex gap-3">
                                 <button onClick={onClose}
-                                    className="px-5 py-2 rounded-xl bg-white/5 border border-white/10 text-gray-300 text-sm hover:bg-white/10 transition cursor-pointer">
+                                    className="px-5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-gray-300 hover:text-white text-sm transition-colors cursor-pointer">
                                     Đóng
                                 </button>
                                 <a href="/my-tickets"
-                                    className="px-5 py-2 rounded-xl bg-[#ffb800] text-black font-bold text-sm hover:bg-[#ffd34d] transition">
+                                    className="px-5 py-2 rounded-xl bg-[#ffb800] hover:bg-[#ffc72c] text-[#09090A] font-bold text-sm transition-colors">
                                     Xem vé của tôi →
                                 </a>
                             </div>
@@ -737,7 +737,7 @@ export default function BookingModal({ movie, onClose }) {
                     <div className="flex items-center justify-between px-6 py-4 border-t border-white/10 shrink-0">
                         <button
                             onClick={() => step > 1 ? setStep(step - 1) : onClose()}
-                            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-gray-300 text-sm hover:bg-white/10 transition cursor-pointer"
+                            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-gray-300 hover:text-white text-sm transition-colors cursor-pointer"
                         >
                             <ChevronLeft size={16} /> {step === 1 ? 'Hủy' : 'Quay lại'}
                         </button>
@@ -757,7 +757,7 @@ export default function BookingModal({ movie, onClose }) {
                                         (step === 2 && !selectedShowtime) ||
                                         (step === 3 && selectedSeats.length === 0)
                                     }
-                                    className="flex items-center gap-2 px-5 py-2 rounded-xl bg-[#ffb800] text-black font-bold text-sm hover:bg-[#ffd34d] transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                                    className="flex items-center gap-2 px-5 py-2 rounded-xl bg-[#ffb800] hover:bg-[#ffc72c] text-[#09090A] font-bold text-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                                 >
                                     Tiếp tục <ChevronRight size={16} />
                                 </button>
@@ -765,7 +765,7 @@ export default function BookingModal({ movie, onClose }) {
                                 <button
                                     onClick={handleConfirmBooking}
                                     disabled={booking}
-                                    className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#ffb800] text-black font-bold text-sm hover:bg-[#ffd34d] transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-lg shadow-[#ffb800]/20"
+                                    className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#ffb800] hover:bg-[#ffc72c] text-[#09090A] font-bold text-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                                 >
                                     {booking ? (
                                         <><Loader2 size={16} className="animate-spin" /> Đang chuyển sang VNPay...</>

@@ -226,13 +226,13 @@ export default function PaymentReturnPage() {
                         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
                             <button
                                 onClick={handleRetry}
-                                className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#ffb800] text-black font-bold text-sm hover:bg-[#ffd34d] transition flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-[#ffb800]/20"
+                                className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#ffb800] hover:bg-[#ffc72c] text-[#09090A] font-bold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
                             >
                                 <RotateCcw size={16} /> Thử Lại
                             </button>
                             <Link
                                 to="/"
-                                className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-white/5 border border-white/10 text-gray-300 text-sm hover:bg-white/10 transition flex items-center justify-center gap-2"
+                                className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-gray-200 hover:text-white text-sm transition-colors flex items-center justify-center gap-2"
                             >
                                 <Home size={18} /> Về Trang Chủ
                             </Link>
@@ -254,14 +254,14 @@ export default function PaymentReturnPage() {
                             {targetMovieId && (
                                 <button
                                     onClick={handleRetry}
-                                    className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#ffb800] text-black font-bold text-sm hover:bg-[#ffd34d] transition flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-[#ffb800]/20"
+                                    className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#ffb800] hover:bg-[#ffc72c] text-[#09090A] font-bold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
                                 >
                                     <RotateCcw size={16} /> Quay Về Trang Phim
                                 </button>
                             )}
                             <Link
                                 to="/"
-                                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-sm font-mono transition"
+                                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-gray-200 hover:text-white text-sm transition-colors"
                             >
                                 <Home size={16} /> Về Trang Chủ
                             </Link>

@@ -322,16 +322,16 @@
 }
 
 .admin-btn-primary {
-  background: linear-gradient(135deg, #e67e00, #c45100);
+  background: #d97706;
   color: #ffffff;
-  border-color: rgba(230,126,0,0.3);
-  box-shadow: 0 2px 8px rgba(230,126,0,0.2);
+  border-color: #b45309;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
 }
 
 .admin-btn-primary:hover {
-  background: linear-gradient(135deg, #f08c00, #d45a00);
+  background: #b45309;
   transform: translateY(-1px);
-  box-shadow: 0 4px 16px rgba(230,126,0,0.3);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.16);
 }
 
 .admin-btn-danger {

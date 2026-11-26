@@ -247,7 +247,7 @@ export default function AuthPage({ mode = 'login' }) {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full mt-1 py-3 rounded-lg bg-[#ffb800] text-black font-bold text-sm hover:brightness-110 disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-200 shadow-lg shadow-[#ffb800]/20"
+                className="w-full mt-1 py-3 rounded-lg bg-[#ffb800] hover:bg-[#ffc72c] text-[#09090A] font-bold text-sm disabled:opacity-60 disabled:cursor-not-allowed transition-colors cursor-pointer"
               >
                 {isSubmitting
                   ? 'Đang xử lý...'

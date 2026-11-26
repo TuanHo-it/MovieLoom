@@ -5,7 +5,7 @@ x-logging: &default-logging
     max-file: "3"
 
 services:
-  # ─── 1. DATABASE: MySQL 8.4 ────────────────────────────────────────────────
+  #  1. DATABASE: MySQL 8.4 
   mysql:
     image: mysql:8.4
     container_name: datn-movieloom-mysql
@@ -34,7 +34,7 @@ services:
       retries: 10
       start_period: 30s
 
-  # ─── 1.1. DATABASE BOOTSTRAP & MIGRATOR (One-shot Idempotent Provisioner) ──
+  #  1.1. DATABASE BOOTSTRAP & MIGRATOR (One-shot Idempotent Provisioner) 
   db-init:
     build:
       context: ./migrations
@@ -75,7 +75,7 @@ services:
     networks:
       - movieloom-network
 
-  # ─── 2. AI CORE ENGINE (FastAPI - Port 8000: FAISS, Gemini Chatbot) ───────
+  #  2. AI CORE ENGINE (FastAPI - Port 8000: FAISS, Gemini Chatbot) 
   ai-core-service:
     build:
       context: ./ai-service
@@ -106,7 +106,7 @@ services:
       retries: 3
       start_period: 45s
 
-  # ─── 3. RECOMMENDATION SERVICE (FastAPI - Port 8001: CB, CF, Hybrid) ───────
+  #  3. RECOMMENDATION SERVICE (FastAPI - Port 8001: CB, CF, Hybrid) 
   recommend-service:
     build:
       context: ./recommend-service
@@ -139,7 +139,7 @@ services:
       retries: 3
       start_period: 20s
 
-  # ─── 4. TICKET SERVICE (Express.js - Port 8002: Cinema, Seats, Bookings) ───
+  #  4. TICKET SERVICE (Express.js - Port 8002: Cinema, Seats, Bookings) 
   ticket-service:
     build:
       context: ./ticket-service
@@ -186,7 +186,7 @@ services:
       retries: 3
       start_period: 15s
 
-  # ─── 4.1. PAYMENT SERVICE (Express.js - Port 8004: VNPay Sandbox) ──────────
+  #  4.1. PAYMENT SERVICE (Express.js - Port 8004: VNPay Sandbox) 
   payment-service:
     build:
       context: ./payment-service
@@ -235,7 +235,7 @@ services:
       retries: 3
       start_period: 15s
 
-  # ─── 5. IDENTITY SERVICE (Spring Boot - Port 8081) ─────────────────────────
+  #  5. IDENTITY SERVICE (Spring Boot - Port 8081) 
   backend-service:
     build:
       context: ./backend-service
@@ -274,7 +274,7 @@ services:
       retries: 3
       start_period: 30s
 
-  # ─── 6. MOVIE CATALOG & REC SERVICE (Spring Boot - Port 8082) ──────────────
+  #  6. MOVIE CATALOG & REC SERVICE (Spring Boot - Port 8082) 
   movie-service:
     build:
       context: ./movie-service
@@ -319,7 +319,7 @@ services:
       retries: 3
       start_period: 30s
 
-  # ─── 7. INTERACTION SERVICE (Spring Boot - Port 8083) ──────────────────────
+  #  7. INTERACTION SERVICE (Spring Boot - Port 8083) 
   interaction-service:
     build:
       context: ./interaction-service
@@ -361,7 +361,7 @@ services:
       retries: 3
       start_period: 30s
 
-  # ─── 8. SPRING CLOUD API GATEWAY (Port 8080 - Single Entry Point) ──────────
+  #  8. SPRING CLOUD API GATEWAY (Port 8080 - Single Entry Point) 
   gateway-service:
     build:
       context: ./gateway-service
@@ -410,7 +410,7 @@ services:
       retries: 3
       start_period: 30s
 
-  # ─── 9. FRONTEND WEB SPA (React 19 / Nginx - Port 5173 local / 80 prod) ────
+  #  9. FRONTEND WEB SPA (React 19 / Nginx - Port 5173 local / 80 prod) 
   frontend-web:
     build:
       context: ./frontend-web

@@ -119,7 +119,7 @@ export default function ProfilePage() {
         <section className="rounded-3xl border border-white/10 bg-gradient-to-br from-[#17171c] to-[#101014] p-6 sm:p-8 shadow-2xl">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
             <div className="flex items-center gap-4">
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+              <div className="w-16 h-16 rounded-2xl bg-[#ffb800]/15 border border-[#ffb800]/30 text-[#ffb800] flex items-center justify-center">
                 <User className="w-8 h-8" />
               </div>
               <div>
@@ -132,7 +132,7 @@ export default function ProfilePage() {
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-400/30 px-4 py-2 text-sm font-bold text-red-300 hover:bg-red-400/10 transition"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 px-4 py-2 text-sm font-bold text-red-400 transition-colors cursor-pointer"
             >
               <LogOut className="w-4 h-4" /> Đăng xuất
             </button>

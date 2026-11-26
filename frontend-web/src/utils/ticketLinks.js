@@ -13,7 +13,7 @@ const toSlug = (title) => {
 };
 
 /**
- * Hàm sinh link tìm kiếm vé theo tên phim tại các cụm rạp và Google Movies
+ * Hàm sinh link tìm kiếm vé theo tên phim tại cụm rạp và Google Movies
  */
 export const generateBookingLinks = (movieTitle) => {
     const safeTitle = encodeURIComponent(movieTitle?.trim() || '');
@@ -22,7 +22,5 @@ export const generateBookingLinks = (movieTitle) => {
     return {
         googleShowtimes: `https://www.google.com/search?q=lịch+chiếu+phim+${safeTitle}`,
         cgv: `https://www.cgv.vn/default/${movieSlug}.html`,
-        galaxy: `https://www.galaxycine.vn/tim-kiem/?q=${safeTitle}`,
-        lotte: `https://www.google.com/search?q=site:lottecinemavn.com+đặt+vé+${safeTitle}`
     };
 };

@@ -694,14 +694,10 @@ export default function MovieDetailPage() {
                             )}
                         </div>
 
-                        {/* NÚT ĐẶT VÉ CHÍNH — tạm bỏ điều kiện để test */}
+                        {/* NÚT ĐẶT VÉ CHÍNH (Màu đơn sắc chuẩn hóa, không dùng gradient) */}
                         <button
                             onClick={() => setShowBookingModal(true)}
-                            className="w-full py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-lg shadow-[#ffb800]/20 cursor-pointer"
-                            style={{
-                                background: 'linear-gradient(135deg, #ffb800, #ffd34d)',
-                                color: '#09090A',
-                            }}
+                            className="w-full py-3 px-4 rounded-xl bg-[#ffb800] hover:bg-[#ffc72c] text-[#09090A] font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-md cursor-pointer"
                         >
                             <Ticket size={18} />
                             Đặt vé ngay
@@ -718,36 +714,26 @@ export default function MovieDetailPage() {
                                 href={bookingLinks.googleShowtimes}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="w-full py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-[#ffb800] to-[#ffd34d] text-black font-bold flex items-center justify-between hover:opacity-90 transition shadow-lg"
+                                className="w-full py-2.5 px-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-[#ffb800]/50 text-gray-200 hover:text-white font-semibold flex items-center justify-between transition-colors"
                             >
                                 <span className="flex items-center gap-2">
-                                    <Ticket size={16} /> Tìm suất chiếu rạp
+                                    <Ticket size={16} className="text-[#ffb800]" /> Tìm suất chiếu rạp
                                 </span>
-                                <ExternalLink size={14} />
+                                <ExternalLink size={14} className="text-gray-400" />
                             </a>
 
-                            {/* Cụm nút rạp CGV & Galaxy */}
-                            <div className="grid grid-cols-2 gap-2">
-                                <a
-                                    href={bookingLinks.cgv}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="py-2 px-3 rounded-xl bg-white/5 border border-white/10 hover:border-red-500/50 hover:bg-red-500/10 text-gray-200 transition flex items-center justify-between"
-                                >
-                                    <span>Vé CGV</span>
-                                    <ExternalLink size={12} className="text-gray-400" />
-                                </a>
-
-                                <a
-                                    href={bookingLinks.galaxy}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="py-2 px-3 rounded-xl bg-white/5 border border-white/10 hover:border-orange-500/50 hover:bg-orange-500/10 text-gray-200 transition flex items-center justify-between"
-                                >
-                                    <span>Galaxy Cinema</span>
-                                    <ExternalLink size={12} className="text-gray-400" />
-                                </a>
-                            </div>
+                            {/* Nút rạp CGV */}
+                            <a
+                                href={bookingLinks.cgv}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="w-full py-2.5 px-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-[#ffb800]/50 text-gray-200 hover:text-white font-semibold flex items-center justify-between transition-colors"
+                            >
+                                <span className="flex items-center gap-2">
+                                    <Ticket size={16} className="text-[#ffb800]" /> Vé CGV
+                                </span>
+                                <ExternalLink size={14} className="text-gray-400" />
+                            </a>
 
                             {/* Nút xem Online (nếu JustWatch/TMDB có dữ liệu) */}
                             {watchProviders?.link && (
@@ -755,12 +741,12 @@ export default function MovieDetailPage() {
                                     href={watchProviders.link}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="mt-1 py-2 px-3 rounded-xl bg-blue-500/10 border border-blue-500/30 hover:bg-blue-500/20 text-blue-400 transition flex items-center justify-between"
+                                    className="w-full py-2.5 px-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-[#ffb800]/50 text-gray-200 hover:text-white font-semibold flex items-center justify-between transition-colors"
                                 >
                                     <span className="flex items-center gap-2">
-                                        <PlayCircle size={14} /> Xem trên nền tảng số
+                                        <PlayCircle size={15} className="text-[#ffb800]" /> Xem trên nền tảng số
                                     </span>
-                                    <ExternalLink size={12} />
+                                    <ExternalLink size={14} className="text-gray-400" />
                                 </a>
                             )}
                         </div>

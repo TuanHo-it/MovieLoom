@@ -173,7 +173,7 @@ export default function MyTicketsPage() {
                         </div>
                         <button
                             onClick={loadTickets}
-                            className="px-4 py-2 rounded-xl bg-[#ffb800] text-black font-bold text-sm cursor-pointer hover:bg-[#ffd34d] transition"
+                            className="px-4 py-2 rounded-xl bg-[#ffb800] hover:bg-[#ffc72c] text-[#09090A] font-bold text-sm cursor-pointer transition-colors"
                         >
                             Thử lại
                         </button>
@@ -192,7 +192,7 @@ export default function MyTicketsPage() {
                         </div>
                         <button
                             onClick={() => navigate('/movies')}
-                            className="px-6 py-2.5 rounded-xl bg-[#ffb800] text-black font-bold text-sm hover:bg-[#ffd34d] transition cursor-pointer"
+                            className="px-6 py-2.5 rounded-xl bg-[#ffb800] hover:bg-[#ffc72c] text-[#09090A] font-bold text-sm transition-colors cursor-pointer"
                         >
                             Khám phá phim đang chiếu
                         </button>
@@ -295,7 +295,7 @@ export default function MyTicketsPage() {
                                                         <button
                                                             onClick={() => handlePayNow(ticket)}
                                                             disabled={payingId === ticket.id || cancellingId === ticket.id}
-                                                            className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-mono font-bold bg-[#ffb800] text-black hover:bg-[#ffd34d] transition disabled:opacity-50 cursor-pointer"
+                                                            className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-mono font-bold bg-[#ffb800] hover:bg-[#ffc72c] text-[#09090A] transition-colors disabled:opacity-50 cursor-pointer"
                                                         >
                                                             {payingId === ticket.id ? (
                                                                 <Loader2 size={12} className="animate-spin" />

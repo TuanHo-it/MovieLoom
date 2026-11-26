@@ -215,7 +215,7 @@ export default function Navbar() {
               </Link>
               <Link
                 to="/register"
-                className="text-sm font-bold px-4 py-1.5 rounded-lg bg-[#ffb800] text-black hover:brightness-110 transition shadow-md shadow-[#ffb800]/20"
+                className="text-sm font-bold px-4 py-1.5 rounded-lg bg-[#ffb800] hover:bg-[#ffc72c] text-[#09090A] transition-colors"
               >
                 Đăng ký
               </Link>
