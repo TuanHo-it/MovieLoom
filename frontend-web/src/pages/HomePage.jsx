@@ -11,6 +11,7 @@ import HybridRecommendationRow from '../components/HybridRecommendationRow';
 export default function HomePage() {
   const [top10Movies, setTop10Movies] = useState([]);
   const [upcomingMovies, setUpcomingMovies] = useState([]);
+  const [classicMovies, setClassicMovies] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -26,21 +27,39 @@ export default function HomePage() {
     const fetchHomeData = async () => {
       try {
         setLoading(true);
-        // Goi song song ca Top 10 va Upcoming tu Spring Boot
-        const [top10Res, upcomingRes] = await Promise.all([
+        // Goi song song Top 10, Upcoming va danh sach Phim Kinh Dien diem cao tu Spring Boot
+        const [top10Res, upcomingRes, classicsRes] = await Promise.all([
           fetch(apiUrl('/api/v1/movies/top10')),
-          fetch(apiUrl('/api/v1/movies/upcoming'))
+          fetch(apiUrl('/api/v1/movies/upcoming')),
+          fetch(apiUrl('/api/v1/movies?status=released&sortBy=voteAverage&order=desc&page=0&size=80'))
         ]);
 
-        if (!top10Res.ok || !upcomingRes.ok) {
+        if (!top10Res.ok || !upcomingRes.ok || !classicsRes.ok) {
           throw new Error('Lỗi khi tải dữ liệu từ máy chủ.');
         }
 
         const top10Data = await top10Res.json();
         const upcomingData = await upcomingRes.json();
+        const classicsPage = await classicsRes.json();
+        const rawClassics = Array.isArray(classicsPage?.content) ? classicsPage.content : [];
+
+        const top10Ids = new Set((top10Data || []).map((m) => m.id));
+        const releasedCandidates = rawClassics.filter((movie) => {
+          const isUpcoming = (movie.status || '').toLowerCase() === 'upcoming';
+          const releaseDate = movie.releaseDate || movie.release_date;
+          const isFuture = releaseDate && new Date(releaseDate) > new Date();
+          return !isUpcoming && !isFuture && !top10Ids.has(movie.id);
+        });
+
+        // Uu tien cac tac pham kinh dien noi tieng (popularity >= 30) de tranh phim it luot vote
+        const acclaimedClassics = releasedCandidates.filter(
+          (movie) => Number(movie.popularity || 0) >= 20
+        );
+        const finalClassics = (acclaimedClassics.length >= 12 ? acclaimedClassics : releasedCandidates).slice(0, 12);
 
         setTop10Movies(top10Data);
         setUpcomingMovies(upcomingData);
+        setClassicMovies(finalClassics);
       } catch (err) {
         console.error('Fetch home movies error:', err);
         setError(err.message);
@@ -75,14 +94,6 @@ export default function HomePage() {
       </div>
     );
   }
-
-  // Loc loai bo cac phim sap chieu khoi danh sach phim kinh dien da chieu
-  const classicMovies = top10Movies.filter((movie) => {
-    const isUpcoming = (movie.status || '').toLowerCase() === 'upcoming';
-    const releaseDate = movie.releaseDate || movie.release_date;
-    const isFuture = releaseDate && new Date(releaseDate) > new Date();
-    return !isUpcoming && !isFuture;
-  });
 
   return (
     <div className="min-h-screen relative bg-[#09090A] text-white font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
@@ -131,7 +142,7 @@ export default function HomePage() {
           title="Bộ Sưu Tập Kinh Điển Được Yêu Thích"
           subtitle="Những tác phẩm điện ảnh xuất sắc được đánh giá cao trong kho dữ liệu"
           rowType="classic"
-          movies={classicMovies.slice(3, 12)}
+          movies={classicMovies}
           onSelectMovie={handleSelectMovie}
           viewAllLink="/movies?status=released&sortBy=voteAverage"
         />

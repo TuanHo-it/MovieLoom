@@ -1,25 +1,56 @@
 import os
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, unquote
 import requests
 from datetime import datetime
 from sqlalchemy import create_engine
+from sqlalchemy.engine import URL
 from dotenv import load_dotenv, dotenv_values
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+_root_env_path = os.path.join(BASE_DIR, "..", ".env")
+if os.path.exists(_root_env_path):
+    load_dotenv(dotenv_path=_root_env_path, override=False)
 load_dotenv(dotenv_path=os.path.join(BASE_DIR, ".env"), override=True)
 
-TMDB_KEY = os.getenv("TMDB_API_KEY", "").strip()
-DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
-DB_PORT = os.getenv("DB_PORT", "3307")
-DB_USER = os.getenv("DB_USER", "ml_movie")
-DB_PASS = os.getenv("DB_PASS", "")
-DB_NAME = os.getenv("DB_NAME", "movieloom_movie_db")
-_encoded_pass = f":{quote_plus(DB_PASS)}" if DB_PASS else ""
-DEFAULT_DB_URL = f"mysql+pymysql://{DB_USER}{_encoded_pass}@{DB_HOST}:{DB_PORT}/{DB_NAME}?charset=utf8mb4"
-DB_URL = os.getenv("DB_URL") or DEFAULT_DB_URL
-AI_SYNC_URL = os.getenv("AI_SYNC_URL", "http://localhost:8000/api/v1/movies/sync")
+TMDB_KEY = (os.getenv("TMDB_API_KEY") or os.getenv("VITE_TMDB_API_KEY") or "").strip()
+DB_HOST = os.getenv("DB_HOST", "127.0.0.1").strip()
+DB_PORT = int(os.getenv("DB_PORT", "3307").strip())
+DB_USER = (os.getenv("DB_USER") or os.getenv("MOVIE_DB_USER") or "ml_movie").strip()
+DB_PASS = os.getenv("DB_PASS") or os.getenv("MOVIE_DB_PASS") or ""
+DB_NAME = (os.getenv("DB_NAME") or os.getenv("MOVIE_DB_NAME") or "movieloom_movie_db").strip()
 
-_root_env_path = os.path.join(BASE_DIR, "..", ".env")
+
+def build_safe_engine():
+    """
+    Khởi tạo SQLAlchemy Engine an toàn khi mật khẩu chứa ký tự đặc biệt (như '@').
+    Nếu người dùng khai báo DB_URL thô có chứa nhiều dấu '@' (vd: user:pass@123@127.0.0.1),
+    tự động tách theo dấu '@' cuối cùng và mã hóa URL cho mật khẩu.
+    """
+    raw_url = (os.getenv("DB_URL") or "").strip()
+    if raw_url and "://" in raw_url:
+        scheme, rest = raw_url.split("://", 1)
+        if "@" in rest:
+            userinfo, hostpart = rest.rsplit("@", 1)
+            if ":" in userinfo:
+                u, p = userinfo.split(":", 1)
+                safe_u = quote_plus(unquote(u))
+                safe_p = quote_plus(unquote(p))
+                return create_engine(f"{scheme}://{safe_u}:{safe_p}@{hostpart}")
+        return create_engine(raw_url)
+
+    url_obj = URL.create(
+        drivername="mysql+pymysql",
+        username=DB_USER,
+        password=DB_PASS or None,
+        host=DB_HOST,
+        port=DB_PORT,
+        database=DB_NAME,
+        query={"charset": "utf8mb4"},
+    )
+    return create_engine(url_obj)
+
+
+AI_SYNC_URL = os.getenv("AI_SYNC_URL", "http://localhost:8000/api/v1/movies/sync")
 _root_secret = dotenv_values(_root_env_path).get("CF_INTERNAL_SECRET", "") if os.path.exists(_root_env_path) else ""
 CF_INTERNAL_SECRET = (os.getenv("CF_INTERNAL_SECRET") or _root_secret or "movieloom-secret-key-2026").strip()
 
@@ -85,24 +116,37 @@ def get_movie_details(movie_id):
 
 def main():
     print("[1/3] Dang cao du lieu phim sap chieu rap tu TMDB...")
-    raw_list = get_upcoming_movies(page=1)
+    raw_list = get_upcoming_movies(page=1) + get_upcoming_movies(page=2)
     if not raw_list:
         print("Khong tim thay phim sap chieu.")
         return
 
+    min_upcoming_year = datetime.now().year
+    seen_ids = set()
     processed = []
-    for item in raw_list[:12]:  # Lay 12 phim sap chieu noi bat nhat
-        detail = get_movie_details(item["id"])
-        if detail and detail["poster_path"]:
-            processed.append(detail)
-            print(f" -> Da lay: {detail['title']} (Ngay chieu: {detail['release_date']})")
+    for item in raw_list:
+        if len(processed) >= 12:
+            break
+        m_id = item.get("id")
+        if not m_id or m_id in seen_ids:
+            continue
+        seen_ids.add(m_id)
+        detail = get_movie_details(m_id)
+        if not detail or not detail["poster_path"]:
+            continue
+        # Bo qua cac phim kinh dien cu chieu lai (vd 2006) de khong ghi de status='upcoming' len phim cu
+        rel_date = str(detail.get("release_date") or "")
+        if len(rel_date) >= 4 and rel_date[:4].isdigit() and int(rel_date[:4]) < min_upcoming_year:
+            continue
+        processed.append(detail)
+        print(f" -> Da lay: {detail['title']} (Ngay chieu: {detail['release_date']})")
 
     if not processed:
         return
 
-    # [2/2] Luu truc tiep vao MySQL
+    # [2/3] Luu truc tiep vao MySQL
     print("\n[2/3] Dang luu vao bang `movies` cua MySQL...")
-    engine = create_engine(DB_URL)
+    engine = build_safe_engine()
     
     sql = """
     INSERT INTO movies (id, title, original_title, overview, release_date, popularity, 

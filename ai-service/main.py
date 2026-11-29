@@ -630,7 +630,7 @@ Nhiệm vụ:
 1. is_recommendation_needed: True nếu user muốn tìm phim/gợi ý phim; False nếu chỉ chào hỏi hoặc hỏi đáp thông thường.
 2. is_similarity_search: True nếu user hỏi "phim giống như...", False nếu họ hỏi đích danh để xem phim đó.
 3. extracted_movie_title: Nếu câu hỏi có nhắc đến một bộ phim cụ thể (bằng tiếng Việt hoặc tiếng Anh, ví dụ: "Ký sinh trùng", "Kẻ cắp giấc mơ", "Vua sư tử", "Vùng đất linh hồn"), hãy dịch và chuyển thành TÊN TIẾNG ANH CHÍNH THỨC của bộ phim đó (vd: "Parasite", "Inception", "The Lion King", "Spirited Away"). Nếu không nhắc đến phim cụ thể, trả về null.
-4. search_keywords: 3-5 từ khóa tiếng Anh quan trọng nhất về thể loại/nội dung để tìm kiếm vector.
+4. search_keywords: 3-6 từ khóa tiếng Anh quan trọng nhất về thể loại/nội dung để tìm kiếm vector (nếu user hỏi theo tên Đạo diễn hoặc Diễn viên cụ thể, BẮT BUỘC giữ nguyên tên tiếng Anh của Đạo diễn/Diễn viên đó trong search_keywords).
 5. chat_reply: Phản hồi tự nhiên bằng tiếng Việt (2-3 câu).
 """
         if ai_client is not None:
@@ -642,7 +642,7 @@ Nhiệm vụ:
                         response_mime_type="application/json",
                         response_schema=IntentDecomposition,
                         temperature=0.1,
-                        http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS),
+                        http_options=types.HttpOptions(api_version="v1beta", timeout=GEMINI_TIMEOUT_MS),
                     )
                 )
                 raw_text = (gemini_res.text or "").strip() if gemini_res else ""
@@ -705,8 +705,19 @@ Nhiệm vụ:
             else:
                 fused_vec = effective_query_vec
 
-            # Bước 4: FAISS Candidate Retrieval (Pool rộng k=100)
-            search_k = min(100, faiss_index.ntotal)
+            # Bước 4: FAISS Candidate Retrieval (Mở rộng toàn bộ index khi lọc phim sắp chiếu hoặc khớp tên đạo diễn/diễn viên)
+            filter_spec = intent.get("filter") or {}
+            target_status = filter_spec.get("status", "released")
+            combined_person_probe = f"{req.user_query} {search_kw}".lower()
+            person_matched_indices = {
+                i for i, m in enumerate(movies_metadata)
+                if (m.get("director") and len(str(m.get("director")).strip()) >= 5 and str(m.get("director")).strip().lower() in combined_person_probe)
+                or any(
+                    len(actor.strip()) >= 5 and actor.strip().lower() in combined_person_probe
+                    for actor in str(m.get("top_cast", "") or "").split(",")
+                )
+            }
+            search_k = faiss_index.ntotal if (target_status == "upcoming" or person_matched_indices) else min(250, faiss_index.ntotal)
             distances, indices = faiss_index.search(fused_vec, search_k)
 
             # Danh sách loại trừ
@@ -723,8 +734,6 @@ Nhiệm vụ:
                 excluded_ids.add(movies_metadata[title_to_idx[target_title.lower()]]['id'])
 
             # Bước 5: Structured Filter & Adaptive Reranking
-            filter_spec = intent.get("filter") or {}
-            target_status = filter_spec.get("status", "released")
             raw_genres = [g for g in (filter_spec.get("genres") or []) if g]
             min_year = req.release_year_min or filter_spec.get("release_year_min")
             max_year = filter_spec.get("release_year_max")
@@ -782,7 +791,8 @@ Nhiệm vụ:
                             0.50 * sim_score +
                             0.25 * bayesian_rate +
                             0.15 * pop_score +
-                            0.10 * (1.0 if has_fav_genre else 0.0)
+                            0.10 * (1.0 if has_fav_genre else 0.0) +
+                            (0.35 if idx in person_matched_indices else 0.0)
                         )
 
                     movie_item = build_movie_response_item(idx, m, m_release_date, m_status, final_score)

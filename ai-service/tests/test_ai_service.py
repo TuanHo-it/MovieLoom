@@ -191,6 +191,8 @@ class TestAiServiceCore(unittest.TestCase):
                     )
                     self.assertEqual(res_err["status"], "success")
                     self.assertTrue(len(res_err["recommended_movies"]) > 0)
+                    called_cfg = mock_client.models.generate_content.call_args.kwargs["config"]
+                    self.assertEqual(called_cfg.http_options.api_version, "v1beta")
 
                 # Giả lập Gemini bị safety block trả text=None -> vẫn fallback an toàn
                 empty_res = MagicMock()

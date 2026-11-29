@@ -22,12 +22,12 @@ if not TMDB_KEY:
 
 print(f"Loaded TMDB API Key: {TMDB_KEY[:6]}******")
 
-# 2. Cấu hình Database
-DB_HOST = os.getenv("DB_HOST", "localhost")
-DB_PORT = int(os.getenv("DB_PORT", "3306"))
-DB_USER = os.getenv("DB_USER", "root")
+# 2. Cấu hình Database (Mặc định trỏ vào Movie Service DB trên cổng 3307)
+DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
+DB_PORT = int(os.getenv("DB_PORT", "3307"))
+DB_USER = os.getenv("DB_USER", "ml_movie")
 DB_PASS = os.getenv("DB_PASS", "")
-DB_NAME = os.getenv("DB_NAME", "movieloom_db")
+DB_NAME = os.getenv("DB_NAME", "movieloom_movie_db")
 
 conn = pymysql.connect(
     host=DB_HOST,
