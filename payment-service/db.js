@@ -1,5 +1,5 @@
 /**
- * db.js — MySQL Database connection and table initialization for Payment Service
+ * db.js - MySQL Database connection and table initialization for Payment Service
  *
  * Owns table: payment_transactions
  */
@@ -33,13 +33,13 @@ async function initDatabase() {
 
         const shouldAutoInit = NODE_ENV === 'test' || process.env.DB_AUTO_INIT === 'true';
         if (!shouldAutoInit) {
-            // Schema được quản lý bằng versioned migrations; tài khoản runtime chỉ có quyền DML.
+            // Schema duoc quan ly bang versioned migrations; tai khoan runtime chi co quyen DML.
             await connection.query('SELECT 1 FROM payment_transactions LIMIT 1');
             console.log(`[PAYMENT DB] Đã xác thực schema payment_transactions trên ${DB_NAME} (validate mode)`);
             return true;
         }
 
-        // Tạo bảng payment_transactions
+        // Tao bang payment_transactions
         await connection.query(`
             CREATE TABLE IF NOT EXISTS payment_transactions (
                 id VARCHAR(50) PRIMARY KEY COMMENT 'Mã giao dịch nội bộ (UUID hoặc PK)',

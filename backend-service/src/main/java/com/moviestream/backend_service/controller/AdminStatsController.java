@@ -75,7 +75,7 @@ public class AdminStatsController {
                 }
             }
         } catch (Exception ignored) {
-            // Graceful fallback nếu movie service chưa sẵn sàng
+            // Graceful fallback neu movie service chua san sang
         }
 
         // 2. Fetch Rating stats from interaction-service (Port 8083)
@@ -86,7 +86,7 @@ public class AdminStatsController {
                 totalRatings = n.longValue();
             }
         } catch (Exception ignored) {
-            // Graceful fallback nếu interaction service chưa sẵn sàng
+            // Graceful fallback neu interaction service chua san sang
         }
 
         // 3. Fetch Booking stats from ticket-service (Port 8002)
@@ -103,7 +103,7 @@ public class AdminStatsController {
                 }
             }
         } catch (Exception ignored) {
-            // Graceful fallback nếu ticket service chưa khởi động
+            // Graceful fallback neu ticket service chua khoi dong
         }
 
         AdminStatsDTO stats = new AdminStatsDTO(totalMovies, totalUsers, totalRatings, totalBookings, totalRevenue, recentMovies);

@@ -1,11 +1,11 @@
-# ─── Stage 1: Build & Production Dependencies ───
+# Stage 1: Build & Production Dependencies
 FROM node:20-alpine AS dependencies
 WORKDIR /app
 
 COPY package*.json ./
 RUN npm ci --omit=dev
 
-# ─── Stage 2: Minimal Production Runtime ───
+# Stage 2: Minimal Production Runtime
 FROM node:20-alpine
 WORKDIR /app
 

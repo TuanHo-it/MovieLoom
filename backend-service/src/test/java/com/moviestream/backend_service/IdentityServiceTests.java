@@ -165,7 +165,7 @@ class IdentityServiceTests {
         assertEquals("USER", response.getBody().role());
     }
 
-    // ─── Admin Statistics API Composition Tests ──────────────────────────────
+    // Admin Statistics API Composition Tests
 
     @Test
     @DisplayName("Admin Stats Composition: Tất cả downstreams phản hồi bình thường")
@@ -216,7 +216,7 @@ class IdentityServiceTests {
         }
 
         StubRestTemplate restTemplate = new StubRestTemplate();
-        restTemplate.movieThrows = true; // Mô phỏng Movie service down
+        restTemplate.movieThrows = true; // Mo phong Movie service down
         restTemplate.ratingStats = Map.of("totalRatings", 200);
 
         StubTicketServiceClient ticketClient = new StubTicketServiceClient();
@@ -230,8 +230,8 @@ class IdentityServiceTests {
         AdminStatsDTO dto = response.getBody();
         assertNotNull(dto);
         assertEquals(15L, dto.totalUsers());
-        assertEquals(0L, dto.totalMovies()); // Fallback an toàn
-        assertTrue(dto.recentMovies().isEmpty()); // Fallback an toàn
+        assertEquals(0L, dto.totalMovies()); // Fallback an toan
+        assertTrue(dto.recentMovies().isEmpty()); // Fallback an toan
         assertEquals(200L, dto.totalRatings());
         assertEquals(15L, dto.totalBookings());
     }
@@ -265,7 +265,7 @@ class IdentityServiceTests {
         assertEquals(0L, dto.totalRevenue());
     }
 
-    // ─── Internal API & Secret Filter Tests (R4.DB-1) ────────────────────────
+    // Internal API & Secret Filter Tests (R4.DB-1)
 
     @Test
     @DisplayName("InternalUserController: Trả id & email tối thiểu cho user tồn tại và 404 khi không có")
@@ -319,7 +319,7 @@ class IdentityServiceTests {
         assertNotNull(validChain.getRequest());
     }
 
-    // ─── Booking & Payment BFF Proxy Regression Tests (F-01 & F-07) ──────────
+    // Booking & Payment BFF Proxy Regression Tests (F-01 & F-07)
 
     @Test
     @DisplayName("F-01: TicketServiceClient.verifyPaymentReturn & getAdminBookings chỉ encode query params đúng 1 lần (không bị %2520)")
@@ -441,7 +441,7 @@ class IdentityServiceTests {
         }
     }
 
-    // ─── Test Helper Classes (Fast, In-Memory, No ByteBuddy/Attach API) ──────
+    // Test Helper Classes (Fast, In-Memory, No ByteBuddy/Attach API)
 
     private static class PlainPasswordEncoder implements PasswordEncoder {
         @Override

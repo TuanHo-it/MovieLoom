@@ -83,7 +83,7 @@ export default function ActorAvatarRow({ topCast }) {
   );
 }
 
-// ── Single avatar card ─────────────────────────────────────────────────────
+// Single avatar card
 function ActorAvatarCard({ name, onClick }) {
   const [imgUrl, setImgUrl] = useState(undefined); // undefined = fetching
 

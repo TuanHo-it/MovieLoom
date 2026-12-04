@@ -1,5 +1,5 @@
 /**
- * routes/payments.js — Payment Routes for Payment Service (Port 8004)
+ * routes/payments.js - Payment Routes for Payment Service (Port 8004)
  */
 
 const express = require('express');
@@ -14,7 +14,7 @@ const {
 
 /**
  * POST /payments/create-url
- * Tạo URL thanh toán VNPay Sandbox
+ * Tao URL thanh toan VNPay Sandbox
  */
 router.post('/create-url', requireAuth, async (req, res) => {
     const { bookingId, returnUrl, bankCode } = req.body;
@@ -45,7 +45,7 @@ router.post('/create-url', requireAuth, async (req, res) => {
 
 /**
  * GET /payments/vnpay-return
- * Tiếp nhận callback từ cổng VNPay Sandbox khi trình duyệt người dùng quay lại
+ * Tiep nhan callback tu cong VNPay Sandbox khi trinh duyet nguoi dung quay lai
  */
 router.get('/vnpay-return', async (req, res) => {
     try {
@@ -62,7 +62,7 @@ router.get('/vnpay-return', async (req, res) => {
 
 /**
  * GET /payments/vnpay-ipn
- * Webhook Server-to-Server từ VNPay Sandbox
+ * Webhook Server-to-Server tu VNPay Sandbox
  */
 router.get('/vnpay-ipn', async (req, res) => {
     try {
@@ -76,7 +76,7 @@ router.get('/vnpay-ipn', async (req, res) => {
 
 /**
  * POST /payments/reconcile
- * Endpoint hỗ trợ kích hoạt thủ công đối soát reconciliation
+ * Endpoint ho tro kich hoat thu cong doi soat reconciliation
  */
 router.post('/reconcile', async (req, res) => {
     const internalSecret = req.headers['x-internal-secret'];

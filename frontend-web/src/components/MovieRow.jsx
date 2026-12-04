@@ -41,7 +41,7 @@ export default function MovieRow({ title, subtitle, movies = [], onSelectMovie, 
           {subtitle && <p className="text-xs text-gray-400 mt-0.5 ml-3.5">{subtitle}</p>}
         </div>
 
-        {/* Nút Xem Tất Cả & Mũi Tên Điều Hướng Trang */}
+        {/* Nut Xem Tat Ca & Mui Ten Dieu Huong Trang */}
         <div className="flex items-center gap-3">
           {viewAllLink && (
             <Link

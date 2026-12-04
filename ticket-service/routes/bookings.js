@@ -1,6 +1,6 @@
 /**
- * routes/bookings.js — Router Quản lý Đặt vé & Hủy vé
- * Tuân thủ bảo mật giao dịch, Server-side Pricing, và máy trạng thái nghiêm ngặt
+ * routes/bookings.js - Router Quan ly Dat ve & Huy ve
+ * Tuan thu bao mat giao dich, Server-side Pricing, va may trang thai nghiem ngat
  */
 
 const express = require('express');
@@ -11,7 +11,7 @@ const { requireAuth } = require('../middleware/auth');
 const { lookupShowtime, validateAndPriceSeats } = require('../services/showtimeService');
 
 /**
- * Chuyển đổi dữ liệu từ cột MySQL snake_case sang camelCase cho Frontend
+ * Chuyen doi du lieu tu cot MySQL snake_case sang camelCase cho Frontend
  */
 function mapBookingRow(row) {
     if (!row) return null;
@@ -27,7 +27,7 @@ function mapBookingRow(row) {
         seats = rawSeats;
     }
 
-    // Chuẩn hóa cấu trúc ghế nếu là chuỗi mã ghế đơn thuần
+    // Chuan hoa cau truc ghe neu la chuoi ma ghe don thuan
     seats = seats.map(s => {
         if (typeof s === 'string') {
             return { code: s, type: 'STANDARD', price: 100000 };
@@ -66,7 +66,7 @@ function mapBookingRow(row) {
 
 /**
  * POST /bookings
- * Đặt vé — Xác thực danh tính, Server-side Pricing, và khóa hàng đồng thời an toàn
+ * Dat ve - Xac thuc danh tinh, Server-side Pricing, va khoa hang dong thoi an toan
  */
 router.post('/', requireAuth, async (req, res) => {
     const {
@@ -80,7 +80,7 @@ router.post('/', requireAuth, async (req, res) => {
         returnUrl,
     } = req.body;
 
-    // 1. Xác thực quyền sở hữu danh tính (IDOR Protection)
+    // 1. Xac thuc quyen so huu danh tinh (IDOR Protection)
     const authenticatedUserId = req.user.email || req.user.id;
     if (userId && req.user.role !== 'ADMIN' && userId !== req.user.id && userId !== req.user.email) {
         return res.status(403).json({ error: 'Không thể mạo danh hoặc đặt vé thay cho người dùng khác' });
@@ -91,26 +91,26 @@ router.post('/', requireAuth, async (req, res) => {
         return res.status(400).json({ error: 'Thiếu thông tin suất chiếu (showtimeId)' });
     }
 
-    // 2. Chặn phương thức thanh toán DIRECT đối với người dùng thông thường
+    // 2. Chan phuong thuc thanh toan DIRECT doi voi nguoi dung thong thuong
     if (paymentMethod === 'DIRECT' && req.user.role !== 'ADMIN') {
         return res.status(403).json({ error: 'Chỉ quản trị viên mới có quyền sử dụng phương thức thanh toán trực tiếp (DIRECT)' });
     }
 
-    // 3. Tra cứu và xác thực Suất chiếu từ nguồn dữ liệu Server đáng tin cậy (Critical Fix A)
+    // 3. Tra cuu va xac thuc Suat chieu tu nguon du lieu Server dang tin cay (Critical Fix A)
     const showtimeResult = lookupShowtime(showtimeId);
     if (showtimeResult.error) {
         return res.status(showtimeResult.status || 400).json({ error: showtimeResult.error });
     }
     const showtime = showtimeResult.showtime;
 
-    // 4. Kiểm tra giới hạn ghế và định giá Server-side bắt buộc (Price Tampering Protection)
+    // 4. Kiem tra gioi han ghe va dinh gia Server-side bat buoc (Price Tampering Protection)
     const pricingResult = validateAndPriceSeats(showtime, seats, totalAmount);
     if (pricingResult.error) {
         return res.status(pricingResult.status || 400).json({ error: pricingResult.error });
     }
     const { validatedSeats, totalAmount: authoritativeTotal } = pricingResult;
 
-    // Lấy metadata chính thức từ suất chiếu (không tin tưởng metadata từ client gửi lên)
+    // Lay metadata chinh thuc tu suat chieu (khong tin tuong metadata tu client gui len)
     const finalMovieId = showtime.movieId;
     const finalCinemaId = showtime.cinemaId;
     const finalCinemaName = showtime.cinemaName;
@@ -126,7 +126,7 @@ router.post('/', requireAuth, async (req, res) => {
     const lockName = `st_lock_${showtimeId}`;
 
     try {
-        // 5. Khóa đồng thời theo suất chiếu để ngăn race condition (High Fix E)
+        // 5. Khoa dong thoi theo suat chieu de ngan race condition (High Fix E)
         const [lockResult] = await conn.query('SELECT GET_LOCK(?, 5) AS acquired', [lockName]);
         if (!lockResult || !lockResult[0] || lockResult[0].acquired !== 1) {
             return res.status(503).json({ error: 'Hệ thống đang bận xử lý suất chiếu này. Vui lòng thử lại sau.' });
@@ -136,7 +136,7 @@ router.post('/', requireAuth, async (req, res) => {
         await conn.beginTransaction();
         inTransaction = true;
 
-        // 6. Kiểm tra xem các ghế yêu cầu đã có ai đặt với trạng thái CONFIRMED hoặc PENDING_PAYMENT chưa
+        // 6. Kiem tra xem cac ghe yeu cau da co ai dat voi trang thai CONFIRMED hoac PENDING_PAYMENT chua
         const seatCodes = validatedSeats.map(s => s.code);
         const [conflictRows] = await conn.query(
             `SELECT seat_code FROM booking_seats 
@@ -155,7 +155,7 @@ router.post('/', requireAuth, async (req, res) => {
             });
         }
 
-        // 7. Tạo mã bookingId và qrCode duy nhất có entropy cao
+        // 7. Tao ma bookingId va qrCode duy nhat co entropy cao
         const bookingId = `BK${Date.now().toString(36).toUpperCase()}${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
         const qrCode = `MLOOM-${bookingId}`;
         const bookedAt = new Date();
@@ -163,7 +163,7 @@ router.post('/', requireAuth, async (req, res) => {
         const initialStatus = paymentMethod === 'DIRECT' ? 'CONFIRMED' : 'PENDING_PAYMENT';
         const initialPaymentStatus = paymentMethod === 'DIRECT' ? 'PAID' : 'UNPAID';
 
-        // 8. Lưu vào bảng bookings
+        // 8. Luu vao bang bookings
         await conn.query(
             `INSERT INTO bookings 
              (id, user_id, movie_id, movie_title, movie_poster, showtime_id, cinema_id, cinema_name, 
@@ -194,7 +194,7 @@ router.post('/', requireAuth, async (req, res) => {
             ]
         );
 
-        // 9. Lưu từng ghế vào bảng booking_seats để khóa ghế
+        // 9. Luu tung ghe vao bang booking_seats de khoa ghe
         for (const seat of validatedSeats) {
             await conn.query(
                 `INSERT INTO booking_seats (booking_id, showtime_id, seat_code, seat_type, price, status)
@@ -206,7 +206,7 @@ router.post('/', requireAuth, async (req, res) => {
         await conn.commit();
         inTransaction = false;
 
-        // Giải phóng Named Lock sớm ngay sau khi COMMIT thành công để giảm tải tranh chấp
+        // Giai phong Named Lock som ngay sau khi COMMIT thanh cong de giam tai tranh chap
         try {
             await conn.query('SELECT RELEASE_LOCK(?)', [lockName]);
             lockAcquired = false;
@@ -235,7 +235,7 @@ router.post('/', requireAuth, async (req, res) => {
             qrCode,
         };
 
-        // 10. Tạo URL thanh toán VNPay Sandbox an toàn qua Payment Service
+        // 10. Tao URL thanh toan VNPay Sandbox an toan qua Payment Service
         let paymentUrl = null;
         if (paymentMethod === 'VNPAY') {
             const clientIp =
@@ -246,7 +246,7 @@ router.post('/', requireAuth, async (req, res) => {
 
             const paymentServiceUrl = process.env.PAYMENT_SERVICE_URL || 'http://127.0.0.1:8004';
             try {
-                // Thử tạo URL qua Payment Service để khởi tạo giao dịch INITIATED đồng bộ
+                // Thu tao URL qua Payment Service de khoi tao giao dich INITIATED dong bo
                 const pRes = await fetch(`${paymentServiceUrl}/internal/payments/create-url`, {
                     method: 'POST',
                     headers: {
@@ -266,13 +266,13 @@ router.post('/', requireAuth, async (req, res) => {
                     paymentUrl = pData.paymentUrl;
                 }
             } catch (pErr) {
-                // Payment Service tạm thời không phản hồi hoặc timeout
+                // Payment Service tam thoi khong phan hoi hoac timeout
                 console.warn('[BOOKING] Payment Service create-url warning:', pErr.message);
             }
 
-            // Fix 1: Ticket Service tuyệt đối KHÔNG tự ký hoặc sinh VNPay URL cục bộ.
-            // Chỉ Payment Service được phép phát hành payment URL sau khi đã lưu bản ghi INITIATED.
-            // Nếu Payment Service offline, paymentUrl là null, đơn vé vẫn lưu PENDING_PAYMENT an toàn và client có thể lấy link lại sau.
+            // Fix 1: Ticket Service tuyet doi KHONG tu ky hoac sinh VNPay URL cuc bo.
+            // Chi Payment Service duoc phep phat hanh payment URL sau khi da luu ban ghi INITIATED.
+            // Neu Payment Service offline, paymentUrl la null, don ve van luu PENDING_PAYMENT an toan va client co the lay link lai sau.
         }
 
         const responsePayload = {
@@ -299,18 +299,18 @@ router.post('/', requireAuth, async (req, res) => {
                 await conn.query('SELECT RELEASE_LOCK(?)', [lockName]);
             } catch (ignored) {}
         }
-        conn.release(); // Giải phóng connection duy nhất tại đây
+        conn.release(); // Giai phong connection duy nhat tai day
     }
 });
 
 /**
  * GET /bookings?userId=xxx
- * Lấy danh sách lịch sử vé của người dùng (Yêu cầu Authentication & Ownership)
+ * Lay danh sach lich su ve cua nguoi dung (Yeu cau Authentication & Ownership)
  */
 router.get('/', requireAuth, async (req, res) => {
     const requestedUserId = req.query.userId;
 
-    // Kiểm tra quyền: Người dùng thông thường chỉ được xem vé của chính mình
+    // Kiem tra quyen: Nguoi dung thong thuong chi duoc xem ve cua chinh minh
     if (requestedUserId && req.user.role !== 'ADMIN' && requestedUserId !== req.user.id && requestedUserId !== req.user.email) {
         return res.status(403).json({ error: 'Bạn không có quyền truy cập vé của người dùng khác' });
     }
@@ -326,7 +326,7 @@ router.get('/', requireAuth, async (req, res) => {
             querySQL = `SELECT * FROM bookings ORDER BY booked_at DESC LIMIT 100`;
             queryParams = [];
         } else {
-            // USER thường: lọc theo cả email và numeric ID của user đã xác thực
+            // USER thuong: loc theo ca email va numeric ID cua user da xac thuc
             querySQL = `SELECT * FROM bookings WHERE user_id = ? OR user_id = ? ORDER BY booked_at DESC`;
             queryParams = [req.user.email, req.user.id];
         }
@@ -347,7 +347,7 @@ router.get('/', requireAuth, async (req, res) => {
 
 /**
  * GET /bookings/:id
- * Lấy thông tin chi tiết của 1 vé (Yêu cầu Authentication & Booking Ownership)
+ * Lay thong tin chi tiet cua 1 ve (Yeu cau Authentication & Booking Ownership)
  */
 router.get('/:id', requireAuth, async (req, res) => {
     try {
@@ -359,7 +359,7 @@ router.get('/:id', requireAuth, async (req, res) => {
 
         const booking = rows[0];
 
-        // Kiểm tra quyền sở hữu
+        // Kiem tra quyen so huu
         const isOwner = (booking.user_id === req.user.id || booking.user_id === req.user.email);
         if (!isOwner && req.user.role !== 'ADMIN') {
             return res.status(403).json({ error: 'Bạn không có quyền truy cập thông tin vé này' });
@@ -374,7 +374,7 @@ router.get('/:id', requireAuth, async (req, res) => {
 
 /**
  * DELETE /bookings/:id?userId=xxx
- * Hủy vé — Yêu cầu Authentication, Booking Ownership & State Machine nghiêm ngặt
+ * Huy ve - Yeu cau Authentication, Booking Ownership & State Machine nghiem ngat
  */
 router.delete('/:id', requireAuth, async (req, res) => {
     const conn = await pool.getConnection();
@@ -394,7 +394,7 @@ router.delete('/:id', requireAuth, async (req, res) => {
 
         const booking = rows[0];
 
-        // Kiểm tra quyền sở hữu
+        // Kiem tra quyen so huu
         const isOwner = (booking.user_id === req.user.id || booking.user_id === req.user.email);
         if (!isOwner && req.user.role !== 'ADMIN') {
             await conn.rollback();
@@ -408,7 +408,7 @@ router.delete('/:id', requireAuth, async (req, res) => {
             return res.status(400).json({ error: 'Vé đã được hủy trước đó' });
         }
 
-        // Chặn người dùng tự hủy vé đã thanh toán (PAID) hoặc đã xác nhận (CONFIRMED)
+        // Chan nguoi dung tu huy ve da thanh toan (PAID) hoac da xac nhan (CONFIRMED)
         if (booking.payment_status === 'PAID' || booking.status === 'CONFIRMED') {
             await conn.rollback();
             inTransaction = false;
@@ -419,13 +419,13 @@ router.delete('/:id', requireAuth, async (req, res) => {
 
         const cancelledAt = new Date();
 
-        // 1. Đổi trạng thái trong bảng bookings
+        // 1. Doi trang thai trong bang bookings
         await conn.query(
             `UPDATE bookings SET status = 'CANCELLED', payment_status = 'FAILED', cancelled_at = ? WHERE id = ?`,
             [cancelledAt, req.params.id]
         );
 
-        // 2. Đổi trạng thái trong bảng booking_seats để trả lại ghế trống cho suất chiếu
+        // 2. Doi trang thai trong bang booking_seats de tra lai ghe trong cho suat chieu
         await conn.query(
             `UPDATE booking_seats SET status = 'CANCELLED' WHERE booking_id = ?`,
             [req.params.id]
@@ -449,7 +449,7 @@ router.delete('/:id', requireAuth, async (req, res) => {
         console.error('[CANCEL BOOKING DB ERROR]', err.message);
         return res.status(500).json({ error: 'Lỗi cơ sở dữ liệu khi hủy vé' });
     } finally {
-        conn.release(); // Giải phóng connection duy nhất tại đây
+        conn.release(); // Giai phong connection duy nhat tai day
     }
 });
 

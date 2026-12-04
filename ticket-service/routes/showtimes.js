@@ -7,7 +7,7 @@ const { pool } = require('../db');
 /**
  * GET /showtimes
  * Query: ?cinemaId=cgv-vincom-ba-trieu&movieId=550&date=2026-09-15
- * Trả về suất chiếu theo rạp + phim + ngày
+ * Tra ve suat chieu theo rap + phim + ngay
  */
 router.get('/', (req, res) => {
     const { cinemaId, movieId, date } = req.query;
@@ -29,15 +29,15 @@ router.get('/', (req, res) => {
 
 /**
  * GET /showtimes/:id/seats
- * Trả về trạng thái toàn bộ ghế của 1 suất chiếu
- * Tích hợp kiểm tra ghế đã đặt thực tế từ MySQL (bảng booking_seats)
- * Ghế format: { code: "A1", row: "A", col: 1, type: "STANDARD"|"VIP"|"SWEETBOX", status: "AVAILABLE"|"BOOKED" }
+ * Tra ve trang thai toan bo ghe cua 1 suat chieu
+ * Tich hop kiem tra ghe da dat thuc te tu MySQL (bang booking_seats)
+ * Ghe format: { code: "A1", row: "A", col: 1, type: "STANDARD"|"VIP"|"SWEETBOX", status: "AVAILABLE"|"BOOKED" }
  */
 router.get('/:id/seats', async (req, res) => {
     const showtimeId = req.params.id;
 
-    // Parse thông tin từ showtimeId: st_{cinemaId}_{hallId}_{movieId}_{date}_{slot}
-    // Tìm cinema và hall để biết layout ghế
+    // Parse thong tin tu showtimeId: st_{cinemaId}_{hallId}_{movieId}_{date}_{slot}
+    // Tim cinema va hall de biet layout ghe
     let targetCinema = null;
     let targetHall = null;
 
@@ -54,7 +54,7 @@ router.get('/:id/seats', async (req, res) => {
     }
 
     if (!targetHall) {
-        // Fallback: dùng layout mặc định 10x14
+        // Fallback: dung layout mac dinh 10x14
         targetHall = { rows: 10, cols: 14, type: 'STANDARD', price: 85000 };
     }
 
@@ -62,7 +62,7 @@ router.get('/:id/seats', async (req, res) => {
     const cols = targetHall.cols;
     const rowLetters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
-    // 1. Lấy danh sách ghế đã được đặt thực tế trong MySQL
+    // 1. Lay danh sach ghe da duoc dat thuc te trong MySQL
     let dbBookedSeats = new Set();
     try {
         const [bookedRows] = await pool.query(
@@ -74,7 +74,7 @@ router.get('/:id/seats', async (req, res) => {
         console.warn('[SEATS WARNING] Không thể query ghế từ DB, fallback sang mock:', dbErr.message);
     }
 
-    // Dùng showtimeId làm seed để random ghế đã đặt mô phỏng nền (~30%)
+    // Dung showtimeId lam seed de random ghe da dat mo phong nen (~30%)
     const seed = showtimeId.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0);
     const random = (i) => ((seed * 9301 + i * 49297 + 233) % 233280) / 233280;
 
@@ -83,7 +83,7 @@ router.get('/:id/seats', async (req, res) => {
     for (let r = 0; r < rows; r++) {
         const rowLetter = rowLetters[r];
 
-        // Xác định loại ghế và giá vé khớp tuyệt đối với services/showtimeService.js
+        // Xac dinh loai ghe va gia ve khop tuyet doi voi services/showtimeService.js
         let seatType = 'STANDARD';
         let seatPrice = targetHall.price;
 
@@ -100,7 +100,7 @@ router.get('/:id/seats', async (req, res) => {
             seatType = 'PREMIUM';
             seatPrice = 110000;
         } else {
-            // Phòng STANDARD
+            // Phong STANDARD
             if (r === rows - 1) {
                 seatType = 'SWEETBOX';
                 seatPrice = 150000;
@@ -116,7 +116,7 @@ router.get('/:id/seats', async (req, res) => {
         for (let c = 1; c <= cols; c++) {
             const seatCode = `${rowLetter}${c}`;
 
-            // Trạng thái đã đặt: Ghế đã lưu trong DB HOẶC ghế mô phỏng nền (~30%)
+            // Trang thai da dat: Ghe da luu trong DB HOAC ghe mo phong nen (~30%)
             const isDbBooked = dbBookedSeats.has(seatCode);
             const isMockBooked = random(r * 100 + c) < 0.30;
             const isBooked = isDbBooked || isMockBooked;

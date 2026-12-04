@@ -22,9 +22,9 @@ DB_NAME = (os.getenv("DB_NAME") or os.getenv("MOVIE_DB_NAME") or "movieloom_movi
 
 def build_safe_engine():
     """
-    Khởi tạo SQLAlchemy Engine an toàn khi mật khẩu chứa ký tự đặc biệt (như '@').
-    Nếu người dùng khai báo DB_URL thô có chứa nhiều dấu '@' (vd: user:pass@123@127.0.0.1),
-    tự động tách theo dấu '@' cuối cùng và mã hóa URL cho mật khẩu.
+    Khoi tao SQLAlchemy Engine an toan khi mat khau chua ky tu dac biet (nhu '@').
+    Neu nguoi dung khai bao DB_URL tho co chua nhieu dau '@' (vd: user:pass@123@127.0.0.1),
+    tu dong tach theo dau '@' cuoi cung va ma hoa URL cho mat khau.
     """
     raw_url = (os.getenv("DB_URL") or "").strip()
     if raw_url and "://" in raw_url:
@@ -172,10 +172,10 @@ def main():
 
     print(" Hoan tat! Da luu toan bo phim Upcoming thuc te vao MySQL Database.")
     
-    # [3/3] Đồng bộ tự động sang AI để tạo Vector
+    # [3/3] Dong bo tu dong sang AI de tao Vector
     print("\n[3/3] Dang dong bo du lieu sang AI Engine (FastAPI) de tao Vector...")
     try:
-        # Gửi mảng `processed` dưới dạng JSON tới endpoint /api/v1/movies/sync
+        # Gui mang `processed` duoi dang JSON toi endpoint /api/v1/movies/sync
         sync_headers = {"X-Internal-Secret": CF_INTERNAL_SECRET} if CF_INTERNAL_SECRET else {}
         ai_res = requests.post(AI_SYNC_URL, json=processed, headers=sync_headers, timeout=60)
         

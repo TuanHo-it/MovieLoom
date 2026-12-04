@@ -28,7 +28,7 @@ public class MovieController {
         this.movieRepository = movieRepository;
     }
 
-    // GET /api/v1/movies -> Lấy toàn bộ phim có phân trang, lọc đa tiêu chí, sắp xếp
+    // GET /api/v1/movies -> Lay toan bo phim co phan trang, loc da tieu chi, sap xep
     @GetMapping
     public ResponseEntity<Page<MovieDTO>> getAllMovies(
             @RequestParam(value = "keyword", required = false) String keyword,
@@ -41,19 +41,19 @@ public class MovieController {
         return ResponseEntity.ok(movieService.getAllMovies(keyword, genre, status, sortBy, order, page, size));
     }
 
-    // GET /api/v1/movies/genres -> Danh sách thể loại
+    // GET /api/v1/movies/genres -> Danh sach the loai
     @GetMapping("/genres")
     public ResponseEntity<List<String>> getGenres() {
         return ResponseEntity.ok(movieService.getAvailableGenres());
     }
 
-    // GET /api/v1/movies/{id} -> Cho MovieDetailPage (/movie/:id) và MovieModal
+    // GET /api/v1/movies/{id} -> Cho MovieDetailPage (/movie/:id) va MovieModal
     @GetMapping("/{id}")
     public ResponseEntity<MovieDTO> getMovieDetail(@PathVariable Long id) {
         return ResponseEntity.ok(movieService.getMovieById(id));
     }
 
-    // POST /api/v1/movies/batch -> Lấy danh sách phim theo mảng ID (ngăn ngừa N+1 HTTP calls)
+    // POST /api/v1/movies/batch -> Lay danh sach phim theo mang ID (ngan ngua N+1 HTTP calls)
     @PostMapping("/batch")
     public ResponseEntity<List<MovieDTO>> getMoviesByIds(@RequestBody List<Long> ids) {
         if (ids == null || ids.isEmpty()) {
@@ -66,7 +66,7 @@ public class MovieController {
         return ResponseEntity.ok(movies);
     }
 
-    // GET /api/v1/movies/top10 -> Cho Top10Row và Spotlight
+    // GET /api/v1/movies/top10 -> Cho Top10Row va Spotlight
     @GetMapping("/top10")
     public ResponseEntity<List<MovieDTO>> getTop10() {
         return ResponseEntity.ok(movieService.getTop10Movies());
@@ -78,7 +78,7 @@ public class MovieController {
         return ResponseEntity.ok(movieService.getUpcomingMovies());
     }
 
-    // GET /api/v1/movies/search?q=avatar&page=0&size=10 -> Cho thanh ⌘K và trang /search
+    // GET /api/v1/movies/search?q=avatar&page=0&size=10 -> Cho thanh ⌘K va trang /search
     @GetMapping("/search")
     public ResponseEntity<Page<MovieDTO>> search(
             @RequestParam("q") String keyword,
@@ -87,13 +87,13 @@ public class MovieController {
         return ResponseEntity.ok(movieService.searchMovies(keyword, page, size));
     }
 
-    // GET /api/v1/movies/by-actor?name=Tom+Hanks -> Tìm phim có diễn viên này
+    // GET /api/v1/movies/by-actor?name=Tom+Hanks -> Tim phim co dien vien nay
     @GetMapping("/by-actor")
     public ResponseEntity<List<MovieDTO>> getMoviesByActor(@RequestParam("name") String name) {
         return ResponseEntity.ok(movieService.getMoviesByActor(name));
     }
 
-    // GET /api/v1/movies/stats/summary -> Phục vụ AdminStats API Composition
+    // GET /api/v1/movies/stats/summary -> Phuc vu AdminStats API Composition
     @GetMapping("/stats/summary")
     public ResponseEntity<Map<String, Object>> getMovieStats() {
         long totalMovies = movieRepository.count();

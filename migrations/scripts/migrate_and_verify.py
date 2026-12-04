@@ -565,8 +565,8 @@ def validate_target_databases(source_db: str, target_dbs: Dict[str, str]) -> Non
 
 def check_target_databases_idle(conn: pymysql.Connection, target_dbs: Dict[str, str]) -> None:
     """
-    Xác minh target databases không có client connections từ runtime users đang phục vụ người dùng.
-    Ngăn chặn forward sync vào target databases đang hoạt động phục vụ khách hàng.
+    Xac minh target databases khong co client connections tu runtime users dang phuc vu nguoi dung.
+    Ngan chan forward sync vao target databases dang hoat dong phuc vu khach hang.
     """
     runtime_users = {"ml_identity", "ml_movie", "ml_interaction", "ml_ticket", "ml_payment"}
     with conn.cursor() as cur:

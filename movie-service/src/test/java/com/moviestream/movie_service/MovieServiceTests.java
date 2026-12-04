@@ -174,7 +174,7 @@ class MovieServiceTests {
         assertTrue(response.getBody().containsKey("recentMovies"));
     }
 
-    // ─── Admin Movie CRUD Tests ──────────────────────────────────────────────
+    // Admin Movie CRUD Tests
 
     @Test
     @DisplayName("Admin tạo phim mới thành công (POST /api/v1/admin/movies)")
@@ -277,7 +277,7 @@ class MovieServiceTests {
         assertEquals("/custom_bg.jpg", batch.get(0).get("backdrop_path"));
         assertEquals(128, batch.get(0).get("runtime"));
 
-        // Ngay cả khi AI Service tạm tắt, thao tác tạo/cập nhật MySQL của Admin vẫn thành công 201/200
+        // Ngay ca khi AI Service tam tat, thao tac tao/cap nhat MySQL cua Admin van thanh cong 201/200
         failAiSync.set(true);
         MovieDTO secondRequest = new MovieDTO();
         secondRequest.setTitle("Offline AI Resilient Movie");
@@ -328,7 +328,7 @@ class MovieServiceTests {
         MockHttpServletRequest servletReq = new MockHttpServletRequest();
         servletReq.addHeader("X-User-Id", "7");
 
-        // 1. Luồng thành công: 0 lần gọi findById lẻ, chỉ 1 lần gọi findAllById batch, bảo toàn thứ tự predictedScore
+        // 1. Luong thanh cong: 0 lan goi findById le, chi 1 lan goi findAllById batch, bao toan thu tu predictedScore
         findByIdCallCount.set(0);
         findAllByIdCallCount.set(0);
         ResponseEntity<?> okRes = cfController.getRecommendations(servletReq, null, 10);
@@ -343,7 +343,7 @@ class MovieServiceTests {
         assertEquals(9.2, recs.get(0).get("predictedScore"));
         assertEquals(10L, ((MovieDTO) recs.get(1).get("movie")).getId());
 
-        // 2. Khi recommend-service tắt -> trả 200 OK kèm danh sách rỗng thay vì văng lỗi 500
+        // 2. Khi recommend-service tat -> tra 200 OK kem danh sach rong thay vi vang loi 500
         cfOffline.set(true);
         ResponseEntity<?> fallbackRes = cfController.getRecommendations(servletReq, null, 10);
         assertEquals(HttpStatus.OK, fallbackRes.getStatusCode());
@@ -378,7 +378,7 @@ class MovieServiceTests {
         };
         RecommendationController recCtrl = new RecommendationController(movieRepository, jwtService, offlineRecRest);
 
-        // 1. Thể loại có dấu phẩy "Action, Adventure" vẫn khớp phim TMDB "Action ..." và xếp popularity giảm dần
+        // 1. The loai co dau phay "Action, Adventure" van khop phim TMDB "Action ..." va xep popularity giam dan
         ResponseEntity<Object> resComma = recCtrl.getSimilarMovies(1001L, 5);
         assertEquals(HttpStatus.OK, resComma.getStatusCode());
         List<Map<String, Object>> listComma = (List<Map<String, Object>>) resComma.getBody();
@@ -386,7 +386,7 @@ class MovieServiceTests {
         assertEquals(1003L, listComma.get(0).get("id"));
         assertEquals(1002L, listComma.get(1).get("id"));
 
-        // 2. Thể loại ghép "Science Fiction" được giữ nguyên cụm, không khớp nhầm "Science Documentary"
+        // 2. The loai ghep "Science Fiction" duoc giu nguyen cum, khong khop nham "Science Documentary"
         ResponseEntity<Object> resSciFi = recCtrl.getSimilarMovies(1004L, 5);
         List<Map<String, Object>> listSciFi = (List<Map<String, Object>>) resSciFi.getBody();
         assertEquals(1, listSciFi.size());
@@ -426,7 +426,7 @@ class MovieServiceTests {
         assertTrue(upcomingIds.containsAll(List.of(2L, 3L, 4L)));
         assertFalse(upcomingIds.contains(1L));
 
-        // getUpcomingMovies() đồng bộ hoàn toàn với MovieSpecification('upcoming') (bao gồm cả status='upcoming' và releaseDate > today)
+        // getUpcomingMovies() dong bo hoan toan voi MovieSpecification('upcoming') (bao gom ca status='upcoming' va releaseDate > today)
         List<MovieDTO> homeUpcoming = movieController.getUpcoming().getBody();
         assertNotNull(homeUpcoming);
         List<Long> homeUpcomingIds = homeUpcoming.stream().map(MovieDTO::getId).toList();
@@ -456,7 +456,7 @@ class MovieServiceTests {
         }
     }
 
-    // ─── Helper Functions & Dynamic Proxy ───────────────────────────────────
+    // Helper Functions & Dynamic Proxy
 
     private Movie createMovie(Long id, String title, String genres, Double voteAvg, Double pop, String status) {
         Movie m = new Movie();

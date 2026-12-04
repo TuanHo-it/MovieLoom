@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { apiUrl } from '../config/api';
 
-// Backdrop images for the cinematic background 
+// Backdrop images for the cinematic background
 const BACKDROPS = [
   'https://image.tmdb.org/t/p/original/xJWPZIYOEFIjZpBL7volatile7c.jpg',
   'https://images.unsplash.com/photo-1536440136628-849c177e76a1?q=80&w=1450&auto=format&fit=crop',
@@ -91,7 +91,7 @@ export default function AuthPage({ mode = 'login' }) {
   return (
     <div className="min-h-screen bg-black text-white font-sans flex flex-col">
 
-      {/* ── Full-screen cinematic backdrop ── */}
+      {/* Full-screen cinematic backdrop */}
       <div className="fixed inset-0 z-0">
         <img
           src={BACKDROPS[1]}
@@ -104,7 +104,7 @@ export default function AuthPage({ mode = 'login' }) {
         <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-transparent to-black/60" />
       </div>
 
-      {/* ── Top nav bar ── */}
+      {/* Top nav bar */}
       <header className="relative z-20 px-6 sm:px-12 py-5 flex items-center justify-between">
         <Link to="/" className="flex items-center gap-2.5 group">
           {/* Logo mark */}
@@ -126,11 +126,11 @@ export default function AuthPage({ mode = 'login' }) {
         </Link>
       </header>
 
-      {/* ── Main content ── */}
+      {/* Main content */}
       <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-10">
         <div className="w-full max-w-[400px]">
 
-          {/* Form card — semi-transparent, blurred */}
+          {/* Form card - semi-transparent, blurred */}
           <div className="bg-black/75 backdrop-blur-md rounded-2xl px-8 py-10 sm:px-10 shadow-2xl border border-white/[0.06]">
 
             <h1 className="text-2xl sm:text-3xl font-bold text-white mb-1">
@@ -269,7 +269,7 @@ export default function AuthPage({ mode = 'login' }) {
         </div>
       </main>
 
-      {/* ── Footer ── */}
+      {/* Footer */}
       <footer className="relative z-10 text-center pb-6 px-4">
         <p className="text-xs text-slate-700">
           © 2026 MovieLoom · All Rights Reserved

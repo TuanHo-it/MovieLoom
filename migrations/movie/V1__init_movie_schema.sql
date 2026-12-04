@@ -1,7 +1,5 @@
--- ==============================================================================
--- Movie Service (movie-service) — V1 Schema
+-- Movie Service (movie-service) - V1 Schema
 -- Target database: movieloom_movie_db / movieloom_movie_test_db
--- ==============================================================================
 
 CREATE TABLE IF NOT EXISTS `movies` (
   `id` bigint NOT NULL,

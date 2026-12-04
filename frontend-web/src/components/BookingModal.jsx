@@ -10,7 +10,7 @@ import {
 } from '../services/bookingService';
 import { getPosterUrl } from '../utils/movieHelper';
 
-// ─── Step constants ───────────────────────────────────────────────────────────
+// Step constants
 const STEPS = [
     { id: 1, label: 'Chọn rạp' },
     { id: 2, label: 'Chọn suất' },
@@ -18,7 +18,7 @@ const STEPS = [
     { id: 4, label: 'Xác nhận' },
 ];
 
-// ─── Brand colors ─────────────────────────────────────────────────────────────
+// Brand colors
 const BRAND_COLORS = {
     CGV: { bg: 'bg-red-600', text: 'text-red-400', border: 'border-red-500/40' },
     Galaxy: { bg: 'bg-orange-500', text: 'text-orange-400', border: 'border-orange-500/40' },
@@ -26,7 +26,7 @@ const BRAND_COLORS = {
     Beta: { bg: 'bg-blue-600', text: 'text-blue-400', border: 'border-blue-500/40' },
 };
 
-// ─── Main Component ───────────────────────────────────────────────────────────
+// Main Component
 export default function BookingModal({ movie, onClose }) {
     const [step, setStep] = useState(1);
 
@@ -57,7 +57,7 @@ export default function BookingModal({ movie, onClose }) {
 
     const days = getNext7Days();
 
-    // ── Load cinemas ──────────────────────────────────────────────────────────
+    // Load cinemas
     useEffect(() => {
         const load = async () => {
             setCinemasLoading(true);
@@ -74,7 +74,7 @@ export default function BookingModal({ movie, onClose }) {
         load();
     }, [movie.id]);
 
-    // ── Load showtimes when cinema or date changes ────────────────────────────
+    // Load showtimes when cinema or date changes
     useEffect(() => {
         if (!selectedCinema || step !== 2) return;
         const load = async () => {
@@ -99,7 +99,7 @@ export default function BookingModal({ movie, onClose }) {
         load();
     }, [selectedCinema, selectedDate, step, movie.id]);
 
-    // ── Load seats when showtime selected ─────────────────────────────────────
+    // Load seats when showtime selected
     useEffect(() => {
         if (!selectedShowtime) return;
         const load = async () => {
@@ -115,20 +115,20 @@ export default function BookingModal({ movie, onClose }) {
             }
         };
         load();
-    }, [selectedShowtime]); // ← Chỉ load lại khi suất chiếu thay đổi, không phụ thuộc vào step
+    }, [selectedShowtime]); // <- Chi load lai khi suat chieu thay doi, khong phu thuoc vao step
 
-    // ── Seat toggle ───────────────────────────────────────────────────────────
+    // Seat toggle
     const toggleSeat = (seat) => {
         if (seat.status === 'BOOKED') return;
         setSelectedSeats(prev => {
             const exists = prev.find(s => s.code === seat.code);
             if (exists) return prev.filter(s => s.code !== seat.code);
-            if (prev.length >= 8) return prev; // max 8 ghế
+            if (prev.length >= 8) return prev; // max 8 ghe
             return [...prev, seat];
         });
     };
 
-    // ── Confirm booking ───────────────────────────────────────────────────────
+    // Confirm booking
     const handleConfirmBooking = async () => {
         setBooking(true);
         setBookingError(null);
@@ -156,11 +156,11 @@ export default function BookingModal({ movie, onClose }) {
 
             const result = await bookTicket(payload);
             if (result.paymentUrl) {
-                // Lưu movieId vào sessionStorage để nếu người dùng hủy thanh toán thì có thể quay lại đúng trang phim
+                // Luu movieId vao sessionStorage de neu nguoi dung huy thanh toan thi co the quay lai dung trang phim
                 if (movie?.id) {
                     sessionStorage.setItem('lastBookingMovieId', String(movie.id));
                 }
-                // Điều hướng trực tiếp sang cổng thanh toán VNPay Sandbox
+                // Dieu huong truc tiep sang cong thanh toan VNPay Sandbox
                 window.location.href = result.paymentUrl;
                 return;
             }
@@ -213,7 +213,7 @@ export default function BookingModal({ movie, onClose }) {
         return acc;
     }, {});
 
-    // ── Prevent body scroll ───────────────────────────────────────────────────
+    // Prevent body scroll
     useEffect(() => {
         document.body.style.overflow = 'hidden';
         return () => { document.body.style.overflow = ''; };
@@ -228,7 +228,7 @@ export default function BookingModal({ movie, onClose }) {
             <div className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-2xl overflow-hidden"
                 style={{ background: '#0e0e12', border: '1px solid rgba(255,255,255,0.08)' }}>
 
-                {/* ── Header ── */}
+                {/* Header */}
                 <div className="flex items-center gap-4 px-6 py-4 border-b border-white/10 shrink-0">
                     {movie.posterPath && (
                         <img
@@ -249,7 +249,7 @@ export default function BookingModal({ movie, onClose }) {
                     </button>
                 </div>
 
-                {/* ── Step Indicator ── */}
+                {/* Step Indicator */}
                 {!bookingResult && !pendingPaymentInfo && (
                     <div className="flex items-center gap-0 px-6 py-3 border-b border-white/10 shrink-0 overflow-x-auto">
                         {STEPS.map((s, idx) => (
@@ -271,10 +271,10 @@ export default function BookingModal({ movie, onClose }) {
                     </div>
                 )}
 
-                {/* ── Content ── */}
+                {/* Content */}
                 <div className="flex-1 overflow-y-auto p-6">
 
-                    {/* ═══ STEP 1: Chọn rạp ═══ */}
+                    {/* STEP 1: Chon rap */}
                     {step === 1 && (
                         <div className="space-y-4">
                             <div className="flex items-center justify-between">
@@ -350,7 +350,7 @@ export default function BookingModal({ movie, onClose }) {
                         </div>
                     )}
 
-                    {/* ═══ STEP 2: Chọn suất chiếu ═══ */}
+                    {/* STEP 2: Chon suat chieu */}
                     {step === 2 && selectedCinema && (
                         <div className="space-y-5">
                             <div className="flex items-center gap-3 p-3 rounded-xl bg-white/[0.03] border border-white/10">
@@ -432,7 +432,7 @@ export default function BookingModal({ movie, onClose }) {
                         </div>
                     )}
 
-                    {/* ═══ STEP 3: Chọn ghế ═══ */}
+                    {/* STEP 3: Chon ghe */}
                     {step === 3 && selectedShowtime && (
                         <div className="space-y-5">
                             {/* Showtime summary */}
@@ -546,7 +546,7 @@ export default function BookingModal({ movie, onClose }) {
                         </div>
                     )}
 
-                    {/* ═══ STEP 4: Xác nhận ═══ */}
+                    {/* STEP 4: Xac nhan */}
                     {step === 4 && !bookingResult && !pendingPaymentInfo && (
                         <div className="space-y-5 max-w-lg mx-auto">
                             <h3 className="text-white font-bold text-sm flex items-center gap-2">
@@ -605,7 +605,7 @@ export default function BookingModal({ movie, onClose }) {
                                 </div>
                             </div>
 
-                            {/* Phương thức thanh toán VNPay Sandbox */}
+                            {/* Phuong thuc thanh toan VNPay Sandbox */}
                             <div className="p-4 rounded-2xl border border-[#ffb800]/30 bg-[#ffb800]/5 space-y-3">
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-3">
@@ -647,7 +647,7 @@ export default function BookingModal({ movie, onClose }) {
                         </div>
                     )}
 
-                    {/* ═══ PENDING PAYMENT (PAYMENT SERVICE TIMEOUT / FALLBACK) ═══ */}
+                    {/* PENDING PAYMENT (PAYMENT SERVICE TIMEOUT / FALLBACK) */}
                     {pendingPaymentInfo && (
                         <div className="flex flex-col items-center justify-center py-8 text-center space-y-5">
                             <div className="w-16 h-16 rounded-full bg-amber-500/15 border border-amber-500/40 flex items-center justify-center">
@@ -698,7 +698,7 @@ export default function BookingModal({ movie, onClose }) {
                         </div>
                     )}
 
-                    {/* ═══ BOOKING SUCCESS ═══ */}
+                    {/* BOOKING SUCCESS */}
                     {bookingResult && (
                         <div className="flex flex-col items-center justify-center py-8 text-center space-y-5">
                             <div className="w-16 h-16 rounded-full bg-green-500/15 border border-green-500/40 flex items-center justify-center">
@@ -732,7 +732,7 @@ export default function BookingModal({ movie, onClose }) {
                     )}
                 </div>
 
-                {/* ── Footer Navigation ── */}
+                {/* Footer Navigation */}
                 {!bookingResult && !pendingPaymentInfo && (
                     <div className="flex items-center justify-between px-6 py-4 border-t border-white/10 shrink-0">
                         <button

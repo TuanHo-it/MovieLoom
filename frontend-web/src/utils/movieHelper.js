@@ -1,7 +1,7 @@
 export function getPosterUrl(movieOrPath, size = 'w342') {
   if (!movieOrPath) return 'https://via.placeholder.com/342x513?text=No+Poster';
 
-  // Nếu truyền vào cả object movie thay vì string path
+  // Neu truyen vao ca object movie thay vi string path
   let path = typeof movieOrPath === 'string' 
     ? movieOrPath 
     : (movieOrPath.posterPath || movieOrPath.poster_path || movieOrPath.poster);

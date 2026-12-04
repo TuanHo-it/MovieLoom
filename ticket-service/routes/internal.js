@@ -1,5 +1,5 @@
 /**
- * routes/internal.js — Internal Microservices Communication Router for Ticket Service
+ * routes/internal.js - Internal Microservices Communication Router for Ticket Service
  *
  * Endpoints for inter-service communication (e.g. Payment Service <-> Ticket Service).
  * All endpoints strictly require valid X-Internal-Secret authentication.
@@ -121,7 +121,7 @@ router.post('/bookings/:id/confirm-payment', async (req, res) => {
 
         const currentBooking = rows[0];
 
-        // 1. Idempotency Check: Đơn đã thanh toán trước đó
+        // 1. Idempotency Check: Don da thanh toan truoc do
         if (currentBooking.payment_status === 'PAID') {
             await conn.rollback();
             inTransaction = false;
@@ -133,7 +133,7 @@ router.post('/bookings/:id/confirm-payment', async (req, res) => {
             });
         }
 
-        // 2. State Machine: Không kích hoạt lại vé đã hủy
+        // 2. State Machine: Khong kich hoat lai ve da huy
         if (currentBooking.status === 'CANCELLED') {
             await conn.rollback();
             inTransaction = false;
@@ -202,7 +202,7 @@ router.post('/bookings/:id/confirm-payment', async (req, res) => {
                 message: 'Đã cập nhật trạng thái đơn vé và ghế sang CONFIRMED / PAID thành công.',
             });
         } else if (paymentStatus === 'FAILED' && bookingStatus === 'CANCELLED') {
-            // Hủy đơn và giải phóng ghế
+            // Huy don va giai phong ghe
             const cancelledAt = effectivePaymentTime;
             await conn.query(
                 `UPDATE bookings

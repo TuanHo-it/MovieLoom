@@ -13,7 +13,7 @@ import faiss
 from dotenv import load_dotenv
 from tqdm import tqdm
 
-# Tắt cảnh báo không cần thiết từ HuggingFace & Symlink trên Windows
+# Tat canh bao khong can thiet tu HuggingFace & Symlink tren Windows
 os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
 warnings.filterwarnings("ignore", category=UserWarning, module="huggingface_hub")
 
@@ -32,13 +32,13 @@ METADATA_PATH = os.path.join(EMB_DIR, "movies_metadata.pkl")
 VECTORS_PATH = os.path.join(EMB_DIR, "movie_vectors.npy")
 TMDB_KEY = os.getenv("TMDB_API_KEY", "")
 
-# 1. Đọc và gộp dữ liệu
+# 1. Doc va gop du lieu
 print("[1/5] Load và Merge TMDB Dataset...")
 m_df = pd.read_csv(MOVIES_CSV)
 c_df = pd.read_csv(CREDITS_CSV).rename(columns={'movie_id': 'id'})
 df = m_df.merge(c_df[['id', 'cast', 'crew']], on='id', how='inner')
 
-# Xóa các dòng thiếu thông tin cốt lõi và reset index liên tục
+# Xoa cac dong thieu thong tin cot loi va reset index lien tuc
 df = df.dropna(subset=['overview', 'title']).reset_index(drop=True)
 df['release_date'] = df['release_date'].fillna("")
 df['popularity'] = df['popularity'].fillna(0.0)
@@ -86,7 +86,7 @@ def calc_bayesian(row):
 
 df['bayesian_rating'] = df.apply(calc_bayesian, axis=1)
 
-# Ánh xạ ngôn ngữ tổng quát
+# Anh xa ngon ngu tong quat
 LANG_MAP = {
     'ja': 'Japanese Anime Japan',
     'ko': 'Korean K-Drama Korea',
@@ -128,7 +128,7 @@ def build_generic_soup(row):
 
 df['soup'] = df.apply(build_generic_soup, axis=1)
 
-# 3. Lấy Media TMDB (Không dùng trailer giả)
+# 3. Lay Media TMDB (Khong dung trailer gia)
 session = requests.Session()
 def fetch_media(movie_id):
     if not TMDB_KEY:
@@ -157,7 +157,7 @@ df['trailer_youtube_key'] = [r[0] for r in media]
 df['poster_path'] = [r[1] for r in media]
 df['backdrop_path'] = [r[2] for r in media]
 
-# Trạng thái phát hành phục vụ filter upcoming/released
+# Trang thai phat hanh phuc vu filter upcoming/released
 today = datetime.now().strftime("%Y-%m-%d")
 df['status'] = np.where(
     df['release_date'].fillna("") > today,
@@ -165,21 +165,21 @@ df['status'] = np.where(
     'released'
 )
 
-# 4. Tạo Vector Embedding
+# 4. Tao Vector Embedding
 print("[4/5] Encode Vector đa ngôn ngữ (paraphrase-multilingual-MiniLM-L12-v2)...")
 model = SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')
 corpus = df['soup'].tolist()
 embeddings = model.encode(corpus, show_progress_bar=True, convert_to_numpy=True)
 faiss.normalize_L2(embeddings)
 
-# 5. Lưu trữ đồng bộ tuyệt đối
+# 5. Luu tru dong bo tuyet doi
 print("[5/5] Ghi các tệp Index, Vectors và Metadata...")
 dim = embeddings.shape[1]
 index = faiss.IndexFlatIP(dim)
 index.add(embeddings)
 faiss.write_index(index, FAISS_PATH)
 
-# Lưu ma trận vector Numpy nguyên khối
+# Luu ma tran vector Numpy nguyen khoi
 np.save(VECTORS_PATH, embeddings)
 
 meta_cols = [

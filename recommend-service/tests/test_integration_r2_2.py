@@ -1,9 +1,9 @@
 """
 recommend-service/tests/test_integration_r2_2.py
-Bộ kiểm thử tích hợp Microservices (R2.2 Integration Verification):
-- Task 1: Xác minh Docker Compose cấu hình và volumes.
-- Task 3: Xác minh Gateway Routing Matrix và predicates.
-- Task 4 & 5: Kiểm tra toàn diện 5 luồng End-to-End A-E và tính tương thích API.
+Bo kiem thu tich hop Microservices (R2.2 Integration Verification):
+- Task 1: Xac minh Docker Compose cau hinh va volumes.
+- Task 3: Xac minh Gateway Routing Matrix va predicates.
+- Task 4 & 5: Kiem tra toan dien 5 luong End-to-End A-E va tinh tuong thich API.
 """
 
 import ast
@@ -134,7 +134,7 @@ def create_fixture_metadata_and_vectors(dim: int = 8):
 
 class TestDockerComposeAndGatewayConfiguration(unittest.TestCase):
     def test_docker_compose_services_ports_and_volumes(self):
-        """TASK 1: Kiểm tra docker-compose.yml xác nhận port, volume (:ro) và không còn ai-cf-service."""
+        """TASK 1: Kiem tra docker-compose.yml xac nhan port, volume (:ro) va khong con ai-cf-service."""
         compose_path = os.path.join(ROOT_DIR, "docker-compose.yml")
         self.assertTrue(os.path.exists(compose_path))
 
@@ -169,7 +169,7 @@ class TestDockerComposeAndGatewayConfiguration(unittest.TestCase):
         self.assertIn("AI_SYNC_URL=http://ai-core-service:8000/api/v1/movies/sync", movie_env_str)
 
     def test_gateway_routing_matrix_and_predicates(self):
-        """TASK 3: Kiểm tra Spring Cloud Gateway routes, phân định rõ ràng giữa AI Core và Recommend."""
+        """TASK 3: Kiem tra Spring Cloud Gateway routes, phan dinh ro rang giua AI Core va Recommend."""
         gateway_yml = os.path.join(ROOT_DIR, "gateway-service", "src", "main", "resources", "application.yml")
         self.assertTrue(os.path.exists(gateway_yml))
 
@@ -229,14 +229,14 @@ class TestEndToEndMicroservicesFlows(unittest.TestCase):
         self.client = TestClient(rec_main.app)
 
     def test_flow_b_content_based_similar_movies_and_contract(self):
-        """Luồng B & Task 5: Content-Based Similar Movies bảo toàn 100% JSON fields."""
+        """Luong B & Task 5: Content-Based Similar Movies bao toan 100% JSON fields."""
         resp = self.client.get("/api/v1/recommend/similar/101?top_k=2")
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
         self.assertEqual(data["status"], "success")
         self.assertEqual(data["target_movie_id"], 101)
 
-        # Xác nhận các trường cũ (target_title, total_candidates) và alias mới
+        # Xac nhan cac truong cu (target_title, total_candidates) va alias moi
         self.assertEqual(data["target_title"], "Action Alpha")
         self.assertEqual(data["target_movie_title"], "Action Alpha")
         self.assertEqual(data["total_candidates"], 2)
@@ -250,13 +250,13 @@ class TestEndToEndMicroservicesFlows(unittest.TestCase):
         for key in ["director", "top_cast", "overview", "vote_average", "popularity", "final_ranking_score"]:
             self.assertIn(key, top1)
 
-        # Edge cases: Movie không tồn tại -> 404
+        # Edge cases: Movie khong ton tai -> 404
         resp_404 = self.client.get("/api/v1/recommend/similar/99999?top_k=2")
         self.assertEqual(resp_404.status_code, 404)
         self.assertIn("Không tìm thấy", resp_404.json()["detail"])
 
     def test_flow_c_collaborative_filtering(self):
-        """Luồng C & Task 5: Item-Based Collaborative Filtering và bảo mật làm mới cache."""
+        """Luong C & Task 5: Item-Based Collaborative Filtering va bao mat lam moi cache."""
         # 1. CF Recommendation
         resp = self.client.post("/api/v1/cf/recommend", json={"user_id": 1, "top_k": 5})
         self.assertEqual(resp.status_code, 200)
@@ -269,25 +269,25 @@ class TestEndToEndMicroservicesFlows(unittest.TestCase):
         self.assertGreater(rec["predicted_score"], 8.0)
         self.assertEqual(rec["similarity_support"], 2)
 
-        # 2. CF Cold-Start (user chưa đánh giá) -> trả về mảng rỗng, không ném 500
+        # 2. CF Cold-Start (user chua danh gia) -> tra ve mang rong, khong nem 500
         resp_cold = self.client.post("/api/v1/cf/recommend", json={"user_id": 99999, "top_k": 5})
         self.assertEqual(resp_cold.status_code, 200)
         self.assertEqual(resp_cold.json()["recommendations"], [])
 
-        # 3. CF Refresh bảo mật Fail-Closed
+        # 3. CF Refresh bao mat Fail-Closed
         with patch.object(collaborative, "INTERNAL_SECRET", "super-secret-key"):
-            # Không header -> 403
+            # Khong header -> 403
             self.assertEqual(self.client.post("/api/v1/cf/refresh").status_code, 403)
             # Sai token -> 403
             self.assertEqual(self.client.post("/api/v1/cf/refresh", headers={"x-internal-secret": "wrong"}).status_code, 403)
-            # Đúng token -> 200
+            # Dung token -> 200
             with patch.object(collaborative, "load_data_from_db", return_value=True):
                 r_ok = self.client.post("/api/v1/cf/refresh", headers={"x-internal-secret": "super-secret-key"})
                 self.assertEqual(r_ok.status_code, 200)
                 self.assertEqual(r_ok.json()["status"], "success")
 
     def test_flow_d_hybrid_recommendation(self):
-        """Luồng D & Task 5: Hybrid Recommendation kết hợp CB + CF + Booking Boost."""
+        """Luong D & Task 5: Hybrid Recommendation ket hop CB + CF + Booking Boost."""
         with patch.object(hybrid, "get_user_ratings_from_db", return_value={101: 9.0}), patch.object(
             hybrid, "get_user_bookings_from_db", return_value=([], set(), set())
         ):
@@ -305,7 +305,7 @@ class TestEndToEndMicroservicesFlows(unittest.TestCase):
             self.assertIn("cf_predicted_score", rec1)
 
     def test_flow_e_movie_sync_atomic_write_and_reload(self):
-        """Luồng E: Movie Sync từ AI Service cập nhật file nguyên tử và notify Recommend Service reload."""
+        """Luong E: Movie Sync tu AI Service cap nhat file nguyen tu va notify Recommend Service reload."""
         with tempfile.TemporaryDirectory() as tmpdir:
             v_path = os.path.join(tmpdir, "movie_vectors.npy")
             m_path = os.path.join(tmpdir, "movies_metadata.pkl")
@@ -322,11 +322,11 @@ class TestEndToEndMicroservicesFlows(unittest.TestCase):
             ), patch.object(
                 collaborative, "INTERNAL_SECRET", "test-secret"
             ):
-                # 1. Ban đầu có 5 phim
+                # 1. Ban dau co 5 phim
                 ctx_before = content_based.get_context()
                 self.assertEqual(ctx_before.total_movies, 5)
 
-                # 2. Giả lập AI Service ghi nguyên tử thêm phim thứ 6 (ID 106)
+                # 2. Gia lap AI Service ghi nguyen tu them phim thu 6 (ID 106)
                 new_vec = np.array([[1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]], dtype=np.float32)
                 updated_vectors = np.vstack([self.vectors, new_vec])
                 updated_metadata = list(self.metadata) + [
@@ -343,7 +343,7 @@ class TestEndToEndMicroservicesFlows(unittest.TestCase):
                     }
                 ]
 
-                # Ghi nguyên tử bằng file tạm + replace
+                # Ghi nguyen tu bang file tam + replace
                 tmp_v = f"{v_path}.tmp.npy"
                 np.save(tmp_v, updated_vectors)
                 os.replace(tmp_v, v_path)
@@ -353,12 +353,12 @@ class TestEndToEndMicroservicesFlows(unittest.TestCase):
                     pickle.dump({"global_max_popularity": 100.0, "movies": updated_metadata}, f)
                 os.replace(tmp_m, m_path)
 
-                # 3. AI Service gọi reload endpoint sang Recommend Service
+                # 3. AI Service goi reload endpoint sang Recommend Service
                 reload_resp = self.client.post("/api/v1/recommend/sync/reload", headers={"x-internal-secret": "test-secret"})
                 self.assertEqual(reload_resp.status_code, 200)
                 self.assertEqual(reload_resp.json()["total_movies"], 6)
 
-                # 4. Recommend Service ngay lập tức tìm thấy phim mới mà không restart process
+                # 4. Recommend Service ngay lap tuc tim thay phim moi ma khong restart process
                 sim_res = self.client.get("/api/v1/recommend/similar/106?top_k=2")
                 self.assertEqual(sim_res.status_code, 200)
                 self.assertEqual(sim_res.json()["target_movie_id"], 106)

@@ -429,11 +429,11 @@ class JwtAuthFilterTest {
         MockServerHttpRequest req = MockServerHttpRequest.get("/api/v1//admin/users").build();
         ServerWebExchange exchange = MockServerWebExchange.from(req);
 
-        // Không có token -> 401
+        // Khong co token -> 401
         filter.filter(exchange, ex -> Mono.empty()).block();
         assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
 
-        // Có token USER -> 403 Forbidden
+        // Co token USER -> 403 Forbidden
         String userToken = createToken("user@test.com", "USER", 1, "Tester", Duration.ofHours(1));
         MockServerHttpRequest userReq = MockServerHttpRequest.get("/api/v1//admin/users")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken)

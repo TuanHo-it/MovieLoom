@@ -1,14 +1,14 @@
 /**
- * db.js — MySQL Database connection and table initialization for Ticket Service
+ * db.js - MySQL Database connection and table initialization for Ticket Service
  *
- * Kết nối tới MySQL database sử dụng connection pool.
- * Đảm bảo cô lập database kiểm thử và an toàn schema.
+ * Ket noi toi MySQL database su dung connection pool.
+ * Dam bao co lap database kiem thu va an toan schema.
  */
 
 const mysql = require('mysql2/promise');
 const { DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, DB_SSL, DB_SSL_REJECT_UNAUTHORIZED, NODE_ENV } = require('./config/env');
 
-// Kiểm tra phòng ngừa lỗi ghi nhầm vào production/development database khi chạy test
+// Kiem tra phong ngua loi ghi nham vao production/development database khi chay test
 if (NODE_ENV === 'test' && (DB_NAME === 'movieloom_db' || DB_NAME === 'movieloom_ticket_db')) {
     throw new Error(`[SECURITY FATAL] Tuyệt đối không được kết nối đến ${DB_NAME} trong môi trường kiểm thử!`);
 }
@@ -28,7 +28,7 @@ const pool = mysql.createPool({
 });
 
 /**
- * Khởi tạo cấu trúc bảng trong cơ sở dữ liệu nếu chưa tồn tại
+ * Khoi tao cau truc bang trong co so du lieu neu chua ton tai
  */
 async function initDatabase() {
     let connection;
@@ -38,14 +38,14 @@ async function initDatabase() {
 
         const shouldAutoInit = NODE_ENV === 'test' || process.env.DB_AUTO_INIT === 'true';
         if (!shouldAutoInit) {
-            // Schema được quản lý bằng versioned migrations; tài khoản runtime chỉ có quyền DML.
+            // Schema duoc quan ly bang versioned migrations; tai khoan runtime chi co quyen DML.
             await connection.query('SELECT 1 FROM bookings LIMIT 1');
             await connection.query('SELECT 1 FROM booking_seats LIMIT 1');
             console.log(`[DB] Đã xác thực schema bookings & booking_seats trên ${DB_NAME} (validate mode)`);
             return true;
         }
 
-        // 1. Tạo bảng bookings
+        // 1. Tao bang bookings
         await connection.query(`
             CREATE TABLE IF NOT EXISTS bookings (
                 id VARCHAR(50) PRIMARY KEY COMMENT 'Mã đặt vé duy nhất',
@@ -81,7 +81,7 @@ async function initDatabase() {
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
         `);
 
-        // 2. Tạo bảng booking_seats (chi tiết ghế để tra cứu và chống đặt trùng)
+        // 2. Tao bang booking_seats (chi tiet ghe de tra cuu va chong dat trung)
         await connection.query(`
             CREATE TABLE IF NOT EXISTS booking_seats (
                 id BIGINT AUTO_INCREMENT PRIMARY KEY,

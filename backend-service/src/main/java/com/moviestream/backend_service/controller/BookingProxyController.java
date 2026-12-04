@@ -49,11 +49,11 @@ public class BookingProxyController {
         return ResponseEntity.status(e.getStatusCode()).body(Map.of("error", fallback));
     }
 
-    // ─── Cinemas ──────────────────────────────────────────────────────────────
+    // Cinemas
 
     /**
-     * GET /api/v1/booking/cinemas?movieId=xxx&city=Hà+Nội
-     * Public endpoint — không cần auth
+     * GET /api/v1/booking/cinemas?movieId=xxx&city=Ha+Noi
+     * Public endpoint - khong can auth
      */
     @GetMapping("/cinemas")
     public ResponseEntity<?> getCinemas(
@@ -88,7 +88,7 @@ public class BookingProxyController {
         }
     }
 
-    // ─── Showtimes ────────────────────────────────────────────────────────────
+    // Showtimes
 
     /**
      * GET /api/v1/booking/showtimes?cinemaId=&movieId=&date=2026-09-15
@@ -111,7 +111,7 @@ public class BookingProxyController {
 
     /**
      * GET /api/v1/booking/showtimes/{id}/seats
-     * Public endpoint — sơ đồ ghế
+     * Public endpoint - so do ghe
      */
     @GetMapping("/showtimes/{id}/seats")
     public ResponseEntity<?> getSeats(@PathVariable String id) {
@@ -125,11 +125,11 @@ public class BookingProxyController {
         }
     }
 
-    // ─── Bookings ─────────────────────────────────────────────────────────────
+    // Bookings
 
     /**
      * POST /api/v1/booking/bookings
-     * Yêu cầu JWT auth — lấy userId từ token để thêm vào payload
+     * Yeu cau JWT auth - lay userId tu token de them vao payload
      */
     @Operation(summary = "Proxy tạo đơn đặt vé xem phim", description = "Chuyển tiếp yêu cầu đặt vé sang Ticket Service.")
     @ApiResponses({
@@ -144,7 +144,7 @@ public class BookingProxyController {
             @RequestHeader("Authorization") String authHeader,
             @RequestBody Map<String, Object> body) {
         try {
-            // Lấy username/email từ JWT và thêm vào payload gửi ticket service
+            // Lay username/email tu JWT va them vao payload gui ticket service
             String token = authHeader.replace("Bearer ", "");
             String username = jwtService.extractEmail(token);
             body.put("userId", username);
@@ -164,7 +164,7 @@ public class BookingProxyController {
 
     /**
      * GET /api/v1/booking/bookings/my
-     * Lịch sử vé của user đang đăng nhập
+     * Lich su ve cua user dang dang nhap
      */
     @GetMapping("/bookings/my")
     public ResponseEntity<?> getMyBookings(
@@ -186,7 +186,7 @@ public class BookingProxyController {
 
     /**
      * DELETE /api/v1/booking/bookings/{id}
-     * Hủy vé — chỉ cho phép user sở hữu vé đó
+     * Huy ve - chi cho phep user so huu ve do
      */
     @DeleteMapping("/bookings/{id}")
     public ResponseEntity<?> cancelBooking(
@@ -211,11 +211,11 @@ public class BookingProxyController {
         }
     }
 
-    // ─── Payments (VNPay Sandbox) ─────────────────────────────────────────────
+    // Payments (VNPay Sandbox)
 
     /**
      * POST /api/v1/booking/payments/create-url
-     * Tạo URL thanh toán VNPay Sandbox
+     * Tao URL thanh toan VNPay Sandbox
      */
     @PostMapping("/payments/create-url")
     public ResponseEntity<?> createPaymentUrl(
@@ -237,7 +237,7 @@ public class BookingProxyController {
 
     /**
      * GET /api/v1/booking/payments/vnpay-return
-     * Tiếp nhận callback return từ VNPay Sandbox qua frontend
+     * Tiep nhan callback return tu VNPay Sandbox qua frontend
      * Public endpoint
      */
     @GetMapping("/payments/vnpay-return")

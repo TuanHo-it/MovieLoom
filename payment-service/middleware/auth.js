@@ -1,5 +1,5 @@
 /**
- * middleware/auth.js — Authentication & Authorization Middleware for Payment Service
+ * middleware/auth.js - Authentication & Authorization Middleware for Payment Service
  *
  * HMAC-SHA256 JWT Verification and Internal Service Secret Verification.
  */
@@ -13,7 +13,7 @@ const ALLOWED_JWT_ALGORITHMS = Object.freeze({
 });
 
 /**
- * Giải mã và kiểm tra chữ ký số của token JWT
+ * Giai ma va kiem tra chu ky so cua token JWT
  */
 function verifyJwtToken(token) {
     if (!token || typeof token !== 'string') return null;
@@ -22,7 +22,7 @@ function verifyJwtToken(token) {
 
     const [headerB64, payloadB64, signatureB64] = parts;
 
-    // 1. Kiểm tra Header & Strict Algorithm Allowlist (HS256, HS512)
+    // 1. Kiem tra Header & Strict Algorithm Allowlist (HS256, HS512)
     let header;
     try {
         header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'));
@@ -39,7 +39,7 @@ function verifyJwtToken(token) {
 
     const hmacAlgorithm = ALLOWED_JWT_ALGORITHMS[header.alg];
 
-    // 2. Xác thực chữ ký số HMAC tương ứng với thuật toán trong allowlist
+    // 2. Xac thuc chu ky so HMAC tuong ung voi thuat toan trong allowlist
     if (!JWT_SECRET) return null;
     const hmac = crypto.createHmac(hmacAlgorithm, JWT_SECRET);
     const expectedSig = hmac.update(`${headerB64}.${payloadB64}`).digest('base64url');
@@ -49,7 +49,7 @@ function verifyJwtToken(token) {
     const expBuf = Buffer.from(expectedSig);
     if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
 
-    // 3. Giải mã Payload
+    // 3. Giai ma Payload
     let payload;
     try {
         payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
@@ -61,7 +61,7 @@ function verifyJwtToken(token) {
 
     const nowSec = Math.floor(Date.now() / 1000);
 
-    // 4. BẮT BUỘC có claim 'exp'
+    // 4. BAT BUOC co claim 'exp'
     if (payload.exp === undefined || payload.exp === null || typeof payload.exp !== 'number' || isNaN(payload.exp)) {
         return null;
     }
@@ -78,14 +78,14 @@ function verifyJwtToken(token) {
         return null;
     }
 
-    // 5. Kiểm tra định danh
+    // 5. Kiem tra dinh danh
     const sub = typeof payload.sub === 'string' ? payload.sub.trim() : '';
     const userId = payload.userId != null ? String(payload.userId).trim() : sub;
     if (!userId && !sub) {
         return null;
     }
 
-    // 6. Kiểm tra Role
+    // 6. Kiem tra Role
     if (payload.role !== undefined && typeof payload.role !== 'string') {
         return null;
     }
@@ -103,7 +103,7 @@ function verifyJwtToken(token) {
 }
 
 /**
- * Middleware xác thực danh tính người dùng từ Bearer JWT
+ * Middleware xac thuc danh tinh nguoi dung tu Bearer JWT
  */
 function authenticate(req, res, next) {
     req.user = null;

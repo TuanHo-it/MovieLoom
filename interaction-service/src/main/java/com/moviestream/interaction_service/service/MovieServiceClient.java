@@ -40,7 +40,7 @@ public class MovieServiceClient {
     }
 
     /**
-     * Lấy danh sách phim theo mảng IDs bằng 1 HTTP call (chống N+1 query)
+     * Lay danh sach phim theo mang IDs bang 1 HTTP call (chong N+1 query)
      */
     public List<MovieDTO> getMoviesByIds(List<Long> movieIds) {
         if (movieIds == null || movieIds.isEmpty()) {
@@ -59,7 +59,7 @@ public class MovieServiceClient {
             );
             return response.getBody() != null ? response.getBody() : Collections.emptyList();
         } catch (Exception e) {
-            // Fallback: gọi từng id nếu batch endpoint tạm thời gặp sự cố
+            // Fallback: goi tung id neu batch endpoint tam thoi gap su co
             return movieIds.stream()
                     .map(this::getMovieById)
                     .filter(java.util.Objects::nonNull)

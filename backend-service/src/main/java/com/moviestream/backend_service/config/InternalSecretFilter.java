@@ -15,7 +15,7 @@ import java.security.MessageDigest;
 import java.util.List;
 
 /**
- * Filter bảo vệ các endpoint /internal/** bằng header X-Internal-Secret (fail-closed).
+ * Filter bao ve cac endpoint /internal/** bang header X-Internal-Secret (fail-closed).
  */
 public class InternalSecretFilter extends OncePerRequestFilter {
 

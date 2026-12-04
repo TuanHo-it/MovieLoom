@@ -18,7 +18,7 @@ try:
 except ImportError:  # pragma: no cover
     faiss = None
 
-# Nạp cấu hình môi trường
+# Nap cau hinh moi truong
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 load_dotenv(os.path.join(BASE_DIR, "..", ".env"))
@@ -32,7 +32,7 @@ except (ImportError, ValueError):
 
 INTERNAL_SECRET = os.getenv("CF_INTERNAL_SECRET") or ""
 
-# Đường dẫn nạp Artifacts (Vectors, Metadata, FAISS)
+# Duong dan nap Artifacts (Vectors, Metadata, FAISS)
 def resolve_embeddings_dir() -> str:
     env_dir = os.getenv("EMBEDDINGS_DIR")
     if env_dir and os.path.isdir(env_dir):
@@ -70,8 +70,8 @@ def normalize_release_date(val: Any) -> str:
 
 def load_artifacts(allow_missing: bool = True) -> bool:
     """
-    Nạp dữ liệu ma trận vector và metadata từ artifacts được chuẩn bị sẵn.
-    Hoàn toàn read-only, không sửa đổi file trên đĩa.
+    Nap du lieu ma tran vector va metadata tu artifacts duoc chuan bi san.
+    Hoan toan read-only, khong sua doi file tren dia.
     """
     global _last_loaded_mtime
     if not (os.path.exists(VECTORS_PATH) and os.path.exists(METADATA_PATH)):
@@ -99,7 +99,7 @@ def load_artifacts(allow_missing: bool = True) -> bool:
 
         id_to_idx = {int(m["id"]): idx for idx, m in enumerate(movies_metadata)}
 
-        # Cập nhật context đồng bộ cho cả Content-Based và Hybrid
+        # Cap nhat context dong bo cho ca Content-Based va Hybrid
         hybrid.set_hybrid_context(
             faiss_index=faiss_index,
             movie_vectors=movie_vectors,
@@ -120,16 +120,16 @@ def load_artifacts(allow_missing: bool = True) -> bool:
 # LIFECYCLE MANAGEMENT
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Khởi động nạp artifacts
+    # Khoi dong nap artifacts
     load_artifacts(allow_missing=True)
 
-    # Khởi tạo và nạp CF rating cache qua Interaction Service Internal API
+    # Khoi tao va nap CF rating cache qua Interaction Service Internal API
     try:
         collaborative.load_data_from_db()
     except Exception as exc:
         print(f"[WARN] Khởi tạo CF cache thất bại: {exc}")
 
-    # Khởi động Background Scheduler làm mới CF cache định kỳ 5 phút
+    # Khoi dong Background Scheduler lam moi CF cache dinh ky 5 phut
     collaborative.start_refresh_scheduler(interval_minutes=5)
     print("[INFO] Recommendation Service đã khởi động Background Task cập nhật cache.")
 

@@ -76,7 +76,7 @@ public class OpenApiConfig {
             String className = handlerMethod.getBeanType().getSimpleName();
             String methodName = handlerMethod.getMethod().getName();
 
-            // Bổ sung và chuẩn hóa Tiếng Việt cho summary và description nếu chưa có
+            // Bo sung va chuan hoa Tieng Viet cho summary va description neu chua co
             String[] doc = MOVIE_DOCS.get(className + "." + methodName);
             if (doc != null) {
                 if (operation.getSummary() == null || operation.getSummary().isBlank()) {
@@ -88,17 +88,17 @@ public class OpenApiConfig {
             }
 
             if ("AdminMovieController".equals(className)) {
-                // Endpoint quản trị: yêu cầu quyền ADMIN
+                // Endpoint quan tri: yeu cau quyen ADMIN
                 operation.setSecurity(List.of(new SecurityRequirement().addList("bearerAuth")));
                 String currentDesc = operation.getDescription() != null ? operation.getDescription() : "";
                 if (!currentDesc.contains("Yêu cầu quyền ADMIN")) {
                     operation.setDescription((currentDesc.isEmpty() ? "" : currentDesc + " ") + "[Yêu cầu quyền ADMIN]");
                 }
             } else if ("CollaborativeFilteringController".equals(className)) {
-                // Đề xuất phim cá nhân hóa theo hành vi (CF): yêu cầu Bearer JWT
+                // De xuat phim ca nhan hoa theo hanh vi (CF): yeu cau Bearer JWT
                 operation.setSecurity(List.of(new SecurityRequirement().addList("bearerAuth")));
             } else {
-                // Endpoint công khai: khám phá phim, chi tiết phim, đề xuất tổng quát (ổ khóa mở)
+                // Endpoint cong khai: kham pha phim, chi tiet phim, de xuat tong quat (o khoa mo)
                 operation.setSecurity(Collections.emptyList());
             }
             return operation;

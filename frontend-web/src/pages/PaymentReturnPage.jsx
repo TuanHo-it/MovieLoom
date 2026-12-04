@@ -73,7 +73,7 @@ export default function PaymentReturnPage() {
             <Navbar />
 
             <div className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-10 flex flex-col justify-center">
-                {/* ── 1. LOADING ── */}
+                {/* 1. LOADING */}
                 {status === 'loading' && (
                     <div className="flex flex-col items-center justify-center py-16 text-center space-y-4">
                         <div className="relative">
@@ -85,7 +85,7 @@ export default function PaymentReturnPage() {
                     </div>
                 )}
 
-                {/* ── 2. SUCCESS ── */}
+                {/* 2. SUCCESS */}
                 {status === 'success' && booking && (
                     <div className="space-y-6">
                         {/* Header Banner */}
@@ -199,7 +199,7 @@ export default function PaymentReturnPage() {
                     </div>
                 )}
 
-                {/* ── 3. FAILED / CANCELLED ── */}
+                {/* 3. FAILED / CANCELLED */}
                 {status === 'failed' && (
                     <div className="max-w-md mx-auto text-center space-y-6 py-8">
                         <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-red-500/15 border border-red-500/30 text-red-400 shadow-lg shadow-red-500/10">
@@ -240,7 +240,7 @@ export default function PaymentReturnPage() {
                     </div>
                 )}
 
-                {/* ── 4. SYSTEM ERROR ── */}
+                {/* 4. SYSTEM ERROR */}
                 {status === 'error' && (
                     <div className="max-w-md mx-auto text-center space-y-6 py-8">
                         <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400">

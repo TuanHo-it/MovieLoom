@@ -1,5 +1,5 @@
-// Khi chạy production qua Nginx hoặc ngrok, dùng relative path "" để request /api/* tự động đi qua reverse proxy.
-// Xử lý triệt để trường hợp Docker build args truyền vào chuỗi rỗng có ngoặc kép '""'
+// Khi chay production qua Nginx hoac ngrok, dung relative path "" de request /api/* tu dong di qua reverse proxy.
+// Xu ly triet de truong hop Docker build args truyen vao chuoi rong co ngoac kep '""'
 let rawUrl = (import.meta.env.VITE_API_BASE_URL || '').trim();
 if (rawUrl === '""' || rawUrl === "''") {
   rawUrl = '';

@@ -72,7 +72,7 @@ public class OpenApiConfig {
             String className = handlerMethod.getBeanType().getSimpleName();
             String methodName = handlerMethod.getMethod().getName();
 
-            // Bổ sung và chuẩn hóa Tiếng Việt cho summary và description nếu chưa có
+            // Bo sung va chuan hoa Tieng Viet cho summary va description neu chua co
             String[] doc = INTERACTION_DOCS.get(className + "." + methodName);
             if (doc != null) {
                 if (operation.getSummary() == null || operation.getSummary().isBlank()) {
@@ -84,15 +84,15 @@ public class OpenApiConfig {
             }
 
             if ("MovieRatingController".equals(className)) {
-                // Xem thống kê/đánh giá chung của phim và đếm ratings là public
+                // Xem thong ke/danh gia chung cua phim va dem ratings la public
                 if ("getMovieRating".equals(methodName) || "getRatingsCount".equals(methodName)) {
                     operation.setSecurity(Collections.emptyList());
                 } else {
-                    // Đánh giá phim (rateMovie) và xóa đánh giá (deleteRating) yêu cầu Bearer JWT
+                    // Danh gia phim (rateMovie) va xoa danh gia (deleteRating) yeu cau Bearer JWT
                     operation.setSecurity(List.of(new SecurityRequirement().addList("bearerAuth")));
                 }
             } else {
-                // Toàn bộ tương tác người dùng cá nhân (watchlist, favorites, watch-history) yêu cầu Bearer JWT
+                // Toan bo tuong tac nguoi dung ca nhan (watchlist, favorites, watch-history) yeu cau Bearer JWT
                 operation.setSecurity(List.of(new SecurityRequirement().addList("bearerAuth")));
             }
             return operation;

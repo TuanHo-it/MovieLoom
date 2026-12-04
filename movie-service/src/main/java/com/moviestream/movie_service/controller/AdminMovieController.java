@@ -119,7 +119,7 @@ public class AdminMovieController {
         return ResponseEntity.ok(Map.of("message", "Đã xóa phim id=" + id));
     }
 
-    // Helper: copy DTO fields → Entity
+    // Helper: copy DTO fields -> Entity
     private void applyDtoToEntity(MovieDTO dto, Movie movie) {
         if (dto.getId() != null) movie.setId(dto.getId());
         if (dto.getTitle() != null) movie.setTitle(dto.getTitle());

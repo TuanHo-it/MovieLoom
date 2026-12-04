@@ -1,19 +1,19 @@
 """
 ai-service/recommend/hybrid.py
-Thuật toán Hybrid Recommendation điều phối Content-Based (CB) và Collaborative Filtering (CF).
+Thuat toan Hybrid Recommendation dieu phoi Content-Based (CB) va Collaborative Filtering (CF).
 
-Trách nhiệm duy nhất của Hybrid:
-1. Trích xuất tín hiệu người dùng (Ratings & Confirmed Bookings).
-2. Gọi `recommend.content_based.compute_content_based_scores(...)` để lấy điểm S_CB.
-3. Gọi `recommend.collaborative.recommend_item_based(...)` để lấy điểm S_CF.
-4. Chuẩn hóa điểm CF về [0.0, 1.0]: S_CF_norm = clamp((predicted_rating - 1.0) / 9.0, 0.0, 1.0).
-5. Tính trọng số thích ứng động (Dynamic Alpha α_u).
-6. Kết hợp tuyến tính: S_Hybrid = α_u * S_CB + (1 - α_u) * S_CF_norm.
-7. Áp dụng Booking Affinity Boost (+20% khi trùng đạo diễn hoặc thể loại vé đã đặt).
-8. Sắp xếp, cắt Top-K và sinh lời giải thích (Explainable AI).
+Trach nhiem duy nhat cua Hybrid:
+1. Trich xuat tin hieu nguoi dung (Ratings & Confirmed Bookings).
+2. Goi `recommend.content_based.compute_content_based_scores(...)` de lay diem S_CB.
+3. Goi `recommend.collaborative.recommend_item_based(...)` de lay diem S_CF.
+4. Chuan hoa diem CF ve [0.0, 1.0]: S_CF_norm = clamp((predicted_rating - 1.0) / 9.0, 0.0, 1.0).
+5. Tinh trong so thich ung dong (Dynamic Alpha alpha_u).
+6. Ket hop tuyen tinh: S_Hybrid = alpha_u * S_CB + (1 - alpha_u) * S_CF_norm.
+7. Ap dung Booking Affinity Boost (+20% khi trung dao dien hoac the loai ve da dat).
+8. Sap xep, cat Top-K va sinh loi giai thich (Explainable AI).
 
-KHÔNG tự tính vector hồ sơ người dùng, KHÔNG tự lặp tính Cosine Similarity của CB,
-KHÔNG nhân bản thuật toán CF và KHÔNG giữ bản sao mutable cache gây stale state.
+KHONG tu tinh vector ho so nguoi dung, KHONG tu lap tinh Cosine Similarity cua CB,
+KHONG nhan ban thuat toan CF va KHONG giu ban sao mutable cache gay stale state.
 """
 
 import os
@@ -37,9 +37,7 @@ IDENTITY_SERVICE_URL = (os.getenv("IDENTITY_SERVICE_URL") or "http://localhost:8
 TICKET_SERVICE_URL = (os.getenv("TICKET_SERVICE_URL") or "http://localhost:8002").rstrip("/")
 
 
-# ==============================================================================
-# CONTEXT DELEGATION (Không lưu bản sao vector rời rạc để tránh stale state)
-# ==============================================================================
+# CONTEXT DELEGATION (Khong luu ban sao vector roi rac de tranh stale state)
 
 def set_hybrid_context(
     faiss_index: Optional[Any],
@@ -49,7 +47,7 @@ def set_hybrid_context(
     global_max_pop: float = 100.0,
 ) -> ContentBasedContext:
     """
-    Tiếp nhận context chia sẻ từ main.py và ủy quyền trực tiếp cho `content_based`.
+    Tiep nhan context chia se tu main.py va uy quyen truc tiep cho `content_based`.
     """
     ctx = content_based.set_content_based_context(
         faiss_index=faiss_index,
@@ -68,13 +66,11 @@ def set_hybrid_context(
 def ensure_context_loaded(
     context: Optional[ContentBasedContext] = None,
 ) -> ContentBasedContext:
-    """Đảm bảo ngữ cảnh Content-Based đã sẵn sàng."""
+    """Dam bao ngu canh Content-Based da san sang."""
     return content_based.ensure_context_loaded(context=context)
 
 
-# ==============================================================================
-# PYDANTIC SCHEMAS (Bảo toàn 100% hợp đồng API với Frontend & Movie Service)
-# ==============================================================================
+# PYDANTIC SCHEMAS (Bao toan 100% hop dong API voi Frontend & Movie Service)
 
 class HybridRecommendRequest(BaseModel):
     user_id: int = Field(..., description="ID người dùng cần gợi ý", example=3)
@@ -125,9 +121,7 @@ class HybridRecommendResponse(BaseModel):
     recommendations: List[HybridMovieItem]
 
 
-# ==============================================================================
 # HELPER FUNCTIONS: USER SIGNALS & DYNAMIC ALPHA
-# ==============================================================================
 
 def _get_internal_secret() -> str:
     return (
@@ -144,8 +138,8 @@ def get_user_ratings_from_api(
     internal_secret: Optional[str] = None,
 ) -> Dict[int, float]:
     """
-    Lấy danh sách đánh giá của user qua Interaction Service Internal API.
-    Fallback sang snapshot cache in-memory nếu Interaction Service tạm thời không khả dụng.
+    Lay danh sach danh gia cua user qua Interaction Service Internal API.
+    Fallback sang snapshot cache in-memory neu Interaction Service tam thoi khong kha dung.
     """
     base_url = (interaction_url or os.getenv("INTERACTION_SERVICE_URL") or INTERACTION_SERVICE_URL).rstrip("/")
     secret = internal_secret if internal_secret is not None else _get_internal_secret()
@@ -174,7 +168,7 @@ def get_user_ratings_from_db(
     *_args: Any,
     **_kwargs: Any,
 ) -> Dict[int, float]:
-    """Entrypoint tương thích ngược; ủy quyền qua Internal API của Interaction Service."""
+    """Entrypoint tuong thich nguoc; uy quyen qua Internal API cua Interaction Service."""
     return get_user_ratings_from_api(user_id)
 
 
@@ -183,7 +177,7 @@ def _lookup_user_email_from_identity(
     identity_url: Optional[str] = None,
     internal_secret: Optional[str] = None,
 ) -> str:
-    """Tra cứu email của user từ Identity Service để ánh xạ legacy bookings keyed by email."""
+    """Tra cuu email cua user tu Identity Service de anh xa legacy bookings keyed by email."""
     base_url = (identity_url or os.getenv("IDENTITY_SERVICE_URL") or IDENTITY_SERVICE_URL).rstrip("/")
     secret = internal_secret if internal_secret is not None else _get_internal_secret()
     if not secret:
@@ -210,8 +204,8 @@ def get_user_bookings_from_api(
     internal_secret: Optional[str] = None,
 ) -> Tuple[List[int], Set[str], Set[str]]:
     """
-    Lấy danh sách phim đã đặt vé thành công (CONFIRMED) qua Identity + Ticket Internal APIs.
-    Hỗ trợ ánh xạ legacy user_id số lẫn email. Fallback an toàn ([], set(), set()) khi upstream lỗi.
+    Lay danh sach phim da dat ve thanh cong (CONFIRMED) qua Identity + Ticket Internal APIs.
+    Ho tro anh xa legacy user_id so lan email. Fallback an toan ([], set(), set()) khi upstream loi.
     """
     booked_movie_ids: List[int] = []
     booked_genres: Set[str] = set()
@@ -266,7 +260,7 @@ def get_user_bookings_from_db(
     *_args: Any,
     **_kwargs: Any,
 ) -> Tuple[List[int], Set[str], Set[str]]:
-    """Entrypoint tương thích ngược; ủy quyền qua Identity + Ticket Internal APIs."""
+    """Entrypoint tuong thich nguoc; uy quyen qua Identity + Ticket Internal APIs."""
     return get_user_bookings_from_api(user_id, context=context)
 
 
@@ -275,7 +269,7 @@ def compute_dynamic_alpha(
     explicit_alpha: Optional[float] = None,
 ) -> Tuple[float, str]:
     """
-    Tính trọng số thích ứng động (Dynamic Adaptive Weight) α_u dựa trên số lượng đánh giá của user.
+    Tinh trong so thich ung dong (Dynamic Adaptive Weight) alpha_u dua tren so luong danh gia cua user.
     """
     if explicit_alpha is not None:
         alpha = max(0.0, min(1.0, float(explicit_alpha)))
@@ -292,13 +286,11 @@ def compute_dynamic_alpha(
 
 
 def normalize_cf_score(predicted_rating: float) -> float:
-    """Chuẩn hóa điểm CF từ thang [1.0, 10.0] về [0.0, 1.0]: clamp((score - 1.0) / 9.0, 0, 1)."""
+    """Chuan hoa diem CF tu thang [1.0, 10.0] ve [0.0, 1.0]: clamp((score - 1.0) / 9.0, 0, 1)."""
     return max(0.0, min(1.0, (float(predicted_rating) - 1.0) / 9.0))
 
 
-# ==============================================================================
-# CORE HYBRID ORCHESTRATION ALGORITHM
-# ==============================================================================
+# Core hybrid orchestration algorithm
 
 def generate_hybrid_recommendations(
     user_id: int,
@@ -307,11 +299,11 @@ def generate_hybrid_recommendations(
     context: Optional[ContentBasedContext] = None,
 ) -> HybridRecommendResponse:
     """
-    Điều phối gợi ý lai (Hybrid Recommendation) bằng cách gọi module `content_based` và `collaborative`.
+    Dieu phoi goi y lai (Hybrid Recommendation) bang cach goi module `content_based` va `collaborative`.
     """
     active_ctx = ensure_context_loaded(context=context)
 
-    # 1. Trích xuất tín hiệu tương tác của người dùng
+    # 1. Trich xuat tin hieu tuong tac cua nguoi dung
     user_ratings = get_user_ratings_from_db(user_id)
     booked_movie_ids, booked_genres, booked_directors = get_user_bookings_from_db(
         user_id, context=active_ctx
@@ -319,14 +311,14 @@ def generate_hybrid_recommendations(
     ratings_count = len(user_ratings)
     bookings_count = len(booked_movie_ids)
 
-    # Tập các phim đã tương tác (đã vote hoặc đã đặt vé) để loại trừ khỏi đề xuất
+    # Tap cac phim da tuong tac (da vote hoac da dat ve) de loai tru khoi de xuat
     interacted_ids: Set[int] = set(user_ratings.keys()).union(set(booked_movie_ids))
 
-    # 2. Xác định trọng số lai thích ứng α_u
+    # 2. Xac dinh trong so lai thich ung alpha_u
     alpha_cb, status_label = compute_dynamic_alpha(ratings_count, custom_alpha)
     alpha_cf = round(1.0 - alpha_cb, 4)
 
-    # 3. Bước A: Gọi module Content-Based để nhận điểm S_CB (không tự tính lại ở Hybrid)
+    # 3. Buoc A: Goi module Content-Based de nhan diem S_CB (khong tu tinh lai o Hybrid)
     cb_scores = content_based.compute_content_based_scores(
         user_ratings=user_ratings,
         booked_movie_ids=booked_movie_ids,
@@ -336,7 +328,7 @@ def generate_hybrid_recommendations(
     )
     assert isinstance(cb_scores, dict)
 
-    # 4. Bước B: Gọi module Collaborative Filtering để nhận điểm dự đoán S_CF
+    # 4. Buoc B: Goi module Collaborative Filtering de nhan diem du doan S_CF
     cf_scores: Dict[int, float] = {}
     cf_snapshot = collaborative.get_snapshot()
     if ratings_count > 0 and alpha_cf > 0:
@@ -351,14 +343,14 @@ def generate_hybrid_recommendations(
         except Exception as e:
             print(f"[HYBRID-WARN] Lỗi khi tính CF cho user {user_id}: {e}")
 
-    # Đọc user_mean qua cùng snapshot cache nhất quán của module collaborative
+    # Doc user_mean qua cung snapshot cache nhat quan cua module collaborative
     user_mean = (
         collaborative.get_user_mean_rating(user_id, default=6.5, snapshot=cf_snapshot)
         if ratings_count > 0
         else 6.0
     )
 
-    # 5. Bước C: Kết hợp trọng số lai & áp dụng Booking Affinity Boost
+    # 5. Buoc C: Ket hop trong so lai & ap dung Booking Affinity Boost
     scored_candidates: List[HybridMovieItem] = []
 
     for cand_m in active_ctx.movies_metadata:
@@ -375,10 +367,10 @@ def generate_hybrid_recommendations(
 
         cf_norm = normalize_cf_score(cf_pred)
 
-        # Công thức lai theo trọng số cốt lõi:
+        # Cong thuc lai theo trong so cot loi:
         s_hybrid = (alpha_cb * s_cb) + (alpha_cf * cf_norm)
 
-        # Kiểm tra tăng cường từ lịch sử đặt vé (Booking Affinity Boosting)
+        # Kiem tra tang cuong tu lich su dat ve (Booking Affinity Boosting)
         booking_boosted = False
         cand_genres_text = (cand_m.get("genres_text", "") or "").lower()
         cand_director = (cand_m.get("director", "") or "").lower().strip()
@@ -392,11 +384,11 @@ def generate_hybrid_recommendations(
                     break
 
         if booking_boosted:
-            s_final = s_hybrid * 1.20  # Thưởng thêm 20% điểm số
+            s_final = s_hybrid * 1.20  # Thuong them 20% diem so
         else:
             s_final = s_hybrid
 
-        # Tạo giải thích trực quan (Explainable AI)
+        # Tao giai thich truc quan (Explainable AI)
         if booking_boosted:
             exp = (
                 f"Gợi ý kết hợp {int(alpha_cb*100)}% gu phim & {int(alpha_cf*100)}% đánh giá cộng đồng. "
@@ -438,7 +430,7 @@ def generate_hybrid_recommendations(
         )
         scored_candidates.append(item)
 
-    # 6. Sắp xếp điểm giảm dần và cắt lấy Top-K
+    # 6. Sap xep diem giam dan va cat lay Top-K
     scored_candidates.sort(key=lambda x: x.final_score, reverse=True)
     top_recommendations = scored_candidates[: int(top_k)]
 
@@ -456,9 +448,7 @@ def generate_hybrid_recommendations(
     )
 
 
-# ==============================================================================
 # FASTAPI ROUTER DEFINITION
-# ==============================================================================
 
 router = APIRouter(prefix="/api/v1/recommend/hybrid", tags=["Hybrid Recommendation"])
 

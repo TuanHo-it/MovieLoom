@@ -6,18 +6,18 @@ import { getPosterUrl, parseGenres } from '../utils/movieHelper';
 export default function MovieCard({ movie, onSelectMovie }) {
   if (!movie) return null;
 
-  //  Tính điểm AI match hoặc Fallback
+  // Tinh diem AI match hoac Fallback
   const matchScore = movie.final_ranking_score ?? movie.finalRankingScore ?? movie.score;
   const matchPercentage = matchScore ? (matchScore * 100).toFixed(0) : null;
 
-  //  Parse mảng thể loại (hỗ trợ cả Array lẫn String, bảo toàn cụm từ ghép "Science Fiction")
+  // Parse mang the loai (ho tro ca Array lan String, bao toan cum tu ghep "Science Fiction")
   const rawGenres = movie.genres || movie.genres_text || movie.genresText || '';
   const genres = parseGenres(rawGenres);
 
-  //  Lấy poster qua Helper (hỗ trợ cả movie object hoặc path)
+  // Lay poster qua Helper (ho tro ca movie object hoac path)
   const poster = getPosterUrl(movie.posterPath || movie.poster_path || movie.poster || movie.img, 'w185');
 
-  //  Lấy năm phát hành từ release_date / releaseDate (vd: "2009-12-10" -> "2009")
+  // Lay nam phat hanh tu release_date / releaseDate (vd: "2009-12-10" -> "2009")
   const rawDate = movie.release_date || movie.releaseDate || movie.year || '';
   const releaseYear = rawDate ? String(rawDate).substring(0, 4) : '';
 
@@ -37,7 +37,7 @@ export default function MovieCard({ movie, onSelectMovie }) {
         active:translate-y-0 active:scale-[0.995]
       "
     >
-      {/* Ánh glow góc phải trên khi hover */}
+      {/* Anh glow goc phai tren khi hover */}
       <span className="
         pointer-events-none absolute -top-16 -right-16 w-40 h-40 rounded-full
         bg-[#ffb800]/10 blur-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-500
@@ -45,7 +45,7 @@ export default function MovieCard({ movie, onSelectMovie }) {
 
       {/* Header: Poster + Title + Match Badge */}
       <div className="flex items-start gap-3 mb-2.5">
-        {/* Poster thumbnail nhỏ */}
+        {/* Poster thumbnail nho */}
         <div className="
           relative shrink-0 w-12 h-16 rounded-lg overflow-hidden bg-black/60
           ring-1 ring-white/15 group-hover:ring-[#ffb800]/60
@@ -149,7 +149,7 @@ export default function MovieCard({ movie, onSelectMovie }) {
         </p>
       )}
 
-      {/* CTA hint hiện khi hover */}
+      {/* CTA hint hien khi hover */}
       <div className="
         flex items-center justify-end gap-1 mt-2
         text-[11px] font-bold text-[#ffb800]

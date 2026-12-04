@@ -164,7 +164,7 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
         {/* Gradient shadow overlay */}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0f0f13] via-transparent to-transparent opacity-80" />
 
-        {/* Top Left Badge: Sắp chiếu HOẶC Similarity Match HOẶC Vote Rating */}
+        {/* Top Left Badge: Sap chieu HOAC Similarity Match HOAC Vote Rating */}
         {isUpcoming ? (
           <div className="absolute left-2.5 top-2.5 z-10 flex items-center gap-1 rounded-md bg-gradient-to-r from-[#38bdf8] to-[#0284c7] px-2 py-0.5 shadow-md shadow-sky-500/20 border border-sky-300/30">
             <Clock size={10} className="text-white stroke-[2.5]" />
@@ -175,10 +175,10 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
         ) : (
           <div className="absolute left-2.5 top-2.5 z-10 flex flex-col gap-1 items-start">
             {/* {simPercentage != null && (
-              <div className="flex items-center gap-1 rounded-md border border-emerald-500/40 bg-black/85 px-1.5 py-0.5 shadow-md backdrop-blur-sm">
-                <span className="font-mono text-[10px] font-bold text-emerald-300">{simPercentage}% tương đồng</span>
-              </div>
-            )} */}
+   <div className="flex items-center gap-1 rounded-md border border-emerald-500/40 bg-black/85 px-1.5 py-0.5 shadow-md backdrop-blur-sm">
+   <span className="font-mono text-[10px] font-bold text-emerald-300">{simPercentage}% tuong dong</span>
+   </div>
+   )} */}
             {rating && (
               <div className="flex items-center gap-1 rounded-md border border-[#ffb800]/30 bg-black/75 px-1.5 py-0.5 shadow-md backdrop-blur-sm">
                 <span className="font-mono text-[10.5px] font-bold text-[#ffd34d]">{rating}</span>
@@ -187,7 +187,7 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
           </div>
         )}
 
-        {/* Nút Watchlist & Watched */}
+        {/* Nut Watchlist & Watched */}
         <div className="absolute right-2.5 top-2.5 z-20 flex gap-1.5">
           <button
             type="button"
@@ -231,7 +231,7 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
         </div>
       </div>
 
-      {/* Thông tin tóm tắt phía dưới */}
+      {/* Thong tin tom tat phia duoi */}
       <div className="p-3 flex flex-col justify-between flex-1">
         <div>
           <h4 className="truncate text-xs sm:text-sm font-bold text-[#f4f4f6] group-hover:text-[#ffd34d] transition-colors duration-200">

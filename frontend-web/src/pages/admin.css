@@ -1,8 +1,6 @@
-/* ═══════════════════════════════════════════════════════════════════
-   Admin Dashboard Styles — MovieLoom (Light Theme)
-   ═══════════════════════════════════════════════════════════════════ */
+/* Admin Dashboard Styles - MovieLoom (Light Theme) */
 
-/* ── Layout ───────────────────────────────────────────────────────── */
+/* Layout */
 .admin-layout {
   display: flex;
   min-height: 100vh;
@@ -11,7 +9,7 @@
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
 }
 
-/* ── Sidebar ──────────────────────────────────────────────────────── */
+/* Sidebar */
 .admin-sidebar {
   width: 260px;
   min-height: 100vh;
@@ -121,7 +119,7 @@
   color: #1d1d1f;
 }
 
-/* ── Main Content ─────────────────────────────────────────────────── */
+/* Main Content */
 .admin-main {
   margin-left: 260px;
   flex: 1;
@@ -153,7 +151,7 @@
   border: 1px solid #e5e5ea;
 }
 
-/* ── Stats Cards ──────────────────────────────────────────────────── */
+/* Stats Cards */
 .admin-stats-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -229,7 +227,7 @@
   font-weight: 500;
 }
 
-/* ── Table ─────────────────────────────────────────────────────────── */
+/* Table */
 .admin-table-wrapper {
   background: #ffffff;
   border: 1px solid #e5e5ea;
@@ -460,7 +458,7 @@
   color: #86868b;
 }
 
-/* ── Pagination ─────────────────────────────────────────────────── */
+/* Pagination */
 .admin-pagination {
   display: flex;
   align-items: center;
@@ -512,7 +510,7 @@
   font-weight: 700;
 }
 
-/* ── Modal ─────────────────────────────────────────────────────── */
+/* Modal */
 .admin-modal-overlay {
   position: fixed;
   inset: 0;
@@ -636,7 +634,7 @@
   border-top: 1px solid #e5e5ea;
 }
 
-/* ── Confirm Dialog ─────────────────────────────────────────────── */
+/* Confirm Dialog */
 .admin-confirm-modal {
   max-width: 420px;
   text-align: center;
@@ -659,7 +657,7 @@
   margin-top: 20px;
 }
 
-/* ── Animations ─────────────────────────────────────────────────── */
+/* Animations */
 @keyframes fadeIn {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -670,7 +668,7 @@
   to { opacity: 1; transform: none; }
 }
 
-/* ── Loading Spinner ─────────────────────────────────────────────── */
+/* Loading Spinner */
 .admin-loading {
   display: flex;
   align-items: center;
@@ -694,7 +692,7 @@
   to { transform: rotate(360deg); }
 }
 
-/* ── Toast ─────────────────────────────────────────────────────── */
+/* Toast */
 .admin-toast {
   position: fixed;
   bottom: 24px;
@@ -721,7 +719,7 @@
   border-left: 3px solid #dc2626;
 }
 
-/* ── Empty State ─────────────────────────────────────────────── */
+/* Empty State */
 .admin-empty {
   text-align: center;
   padding: 48px 20px;
@@ -748,7 +746,7 @@
   color: #dc2626;
 }
 
-/* ── Status Badges for Bookings ── */
+/* Status Badges for Bookings */
 .admin-badge.confirmed {
   background: #dcfce7;
   color: #15803d;
@@ -774,7 +772,7 @@
   color: #b91c1c;
 }
 
-/* ── Cinema Brand Pills ── */
+/* Cinema Brand Pills */
 .admin-brand-pill {
   font-size: 0.65rem;
   font-weight: 700;
@@ -805,7 +803,7 @@
   border: 1px solid #a5f3fc;
 }
 
-/* ── Seat Chips ── */
+/* Seat Chips */
 .admin-seat-chips {
   display: flex;
   flex-wrap: wrap;
@@ -827,7 +825,7 @@
   border-color: #ffedd5;
 }
 
-/* ── Analytics & Charts Section ── */
+/* Analytics & Charts Section */
 .admin-analytics-grid {
   display: grid;
   grid-template-columns: 2fr 1fr;
@@ -893,7 +891,7 @@
   box-shadow: 0 1px 3px rgba(0,0,0,0.08);
 }
 
-/* ── SVG Chart ── */
+/* SVG Chart */
 .admin-chart-wrapper {
   position: relative;
   width: 100%;
@@ -930,7 +928,7 @@
   color: #34d399;
 }
 
-/* ── Cinema & Top Movie Progress Items ── */
+/* Cinema & Top Movie Progress Items */
 .admin-breakdown-list {
   display: flex;
   flex-direction: column;
@@ -977,7 +975,7 @@
   transition: width 0.4s ease;
 }
 
-/* ── Booking Detail Modal ── */
+/* Booking Detail Modal */
 .admin-booking-modal {
   max-width: 680px;
 }
@@ -1058,7 +1056,7 @@
   letter-spacing: -1px;
 }
 
-/* ── Responsive ─────────────────────────────────────────────── */
+/* Responsive */
 @media (max-width: 900px) {
   .admin-sidebar {
     width: 72px;

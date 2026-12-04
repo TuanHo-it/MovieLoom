@@ -15,8 +15,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Internal API phục vụ đồng bộ dữ liệu ratings cho Recommend Service (không công khai qua Gateway).
- * Bảo vệ bằng InternalSecretFilter (X-Internal-Secret).
+ * Internal API phuc vu dong bo du lieu ratings cho Recommend Service (khong cong khai qua Gateway).
+ * Bao ve bang InternalSecretFilter (X-Internal-Secret).
  */
 @Hidden
 @RestController
@@ -31,7 +31,7 @@ public class InternalRatingController {
 
     /**
      * GET /internal/ratings/snapshot?afterId=0&limit=1000
-     * Cursor-based pagination trả về snapshot (userId, movieId, score) phục vụ CF refresh.
+     * Cursor-based pagination tra ve snapshot (userId, movieId, score) phuc vu CF refresh.
      */
     @GetMapping("/snapshot")
     public ResponseEntity<Map<String, Object>> getRatingsSnapshot(
@@ -70,7 +70,7 @@ public class InternalRatingController {
 
     /**
      * GET /internal/ratings/user/{userId}
-     * Trả về danh sách ratings hiện hành của 1 user phục vụ Hybrid Recommendation.
+     * Tra ve danh sach ratings hien hanh cua 1 user phuc vu Hybrid Recommendation.
      */
     @GetMapping("/user/{userId}")
     public ResponseEntity<Map<String, Object>> getUserRatings(@PathVariable Long userId) {

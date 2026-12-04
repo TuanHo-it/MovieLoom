@@ -1,4 +1,4 @@
-# ─── Stage 1: Build Application ───
+# Stage 1: Build Application
 FROM maven:3.9.9-eclipse-temurin-21 AS builder
 WORKDIR /build
 
@@ -9,7 +9,7 @@ RUN --mount=type=cache,target=/root/.m2 \
     mvn clean package -DskipTests && \
     cp target/*-SNAPSHOT.jar /build/app.jar
 
-# ─── Stage 2: Minimal Runtime ───
+# Stage 2: Minimal Runtime
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 

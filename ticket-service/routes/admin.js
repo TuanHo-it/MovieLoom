@@ -1,5 +1,5 @@
 /**
- * routes/admin.js — Router Quản lý Đặt vé & Doanh thu dành cho Admin
+ * routes/admin.js - Router Quan ly Dat ve & Doanh thu danh cho Admin
  * Port: 8002 /admin
  */
 
@@ -9,12 +9,12 @@ const { pool } = require('../db');
 const { mapBookingRow } = require('./bookings');
 const { requireAdmin } = require('../middleware/auth');
 
-// Bắt buộc quyền ADMIN cho toàn bộ router
+// Bat buoc quyen ADMIN cho toan bo router
 router.use(requireAdmin);
 
 /**
  * GET /admin/bookings
- * Danh sách vé xem phim có phân trang, tìm kiếm và bộ lọc nâng cao
+ * Danh sach ve xem phim co phan trang, tim kiem va bo loc nang cao
  */
 router.get('/bookings', async (req, res) => {
     try {
@@ -56,7 +56,7 @@ router.get('/bookings', async (req, res) => {
 
         const whereSQL = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
 
-        // 1. Đếm tổng số bản ghi khớp bộ lọc
+        // 1. Dem tong so ban ghi khop bo loc
         const [countResult] = await pool.query(
             `SELECT COUNT(*) as total FROM bookings ${whereSQL}`,
             params
@@ -64,7 +64,7 @@ router.get('/bookings', async (req, res) => {
         const total = countResult[0]?.total || 0;
         const totalPages = Math.ceil(total / limit);
 
-        // 2. Lấy dữ liệu trang hiện tại từ bảng bookings độc lập (không cross-service JOIN với movies)
+        // 2. Lay du lieu trang hien tai tu bang bookings doc lap (khong cross-service JOIN voi movies)
         const dataQuery = `
             SELECT 
                 b.*
@@ -93,12 +93,12 @@ router.get('/bookings', async (req, res) => {
 
 /**
  * GET /admin/stats
- * Thống kê doanh thu, số vé, biểu đồ theo ngày, cụm rạp và top phim
- * Doanh thu tính CHÍNH XÁC từ các đơn đã thanh toán thành công (payment_status = 'PAID' AND status = 'CONFIRMED')
+ * Thong ke doanh thu, so ve, bieu do theo ngay, cum rap va top phim
+ * Doanh thu tinh CHINH XAC tu cac don da thanh toan thanh cong (payment_status = 'PAID' AND status = 'CONFIRMED')
  */
 router.get('/stats', async (req, res) => {
     try {
-        // 1. Tổng quan KPI — Doanh thu thực nhận strictly PAID + CONFIRMED
+        // 1. Tong quan KPI - Doanh thu thuc nhan strictly PAID + CONFIRMED
         const [kpiRows] = await pool.query(`
             SELECT 
                 COUNT(*) as totalBookings,
@@ -111,7 +111,7 @@ router.get('/stats', async (req, res) => {
         `);
         const kpi = kpiRows[0] || {};
 
-        // 2. Thống kê theo ngày (14 mốc ngày gần nhất có doanh thu thực nhận)
+        // 2. Thong ke theo ngay (14 moc ngay gan nhat co doanh thu thuc nhan)
         const [dateRows] = await pool.query(`
             SELECT 
                 DATE(booked_at) as rawDate,
@@ -132,7 +132,7 @@ router.get('/stats', async (req, res) => {
             confirmed: Number(r.confirmedBookings),
         }));
 
-        // 3. Thống kê theo cụm rạp (chỉ tính doanh thu thực nhận)
+        // 3. Thong ke theo cum rap (chi tinh doanh thu thuc nhan)
         const [cinemaRows] = await pool.query(`
             SELECT 
                 cinema_name as cinemaName,
@@ -150,7 +150,7 @@ router.get('/stats', async (req, res) => {
             bookings: Number(r.bookings),
         }));
 
-        // 4. Top phim có doanh thu cao nhất (dùng dữ liệu b.movie_title và b.movie_poster lưu sẵn, không cross-service JOIN)
+        // 4. Top phim co doanh thu cao nhat (dung du lieu b.movie_title va b.movie_poster luu san, khong cross-service JOIN)
         const [movieRows] = await pool.query(`
             SELECT 
                 b.movie_id as movieId,
@@ -171,7 +171,7 @@ router.get('/stats', async (req, res) => {
             bookings: Number(r.bookings),
         }));
 
-        // 5. Thống kê trạng thái thanh toán
+        // 5. Thong ke trang thai thanh toan
         const [paymentBreakdownRows] = await pool.query(`
             SELECT 
                 COALESCE(payment_status, 'UNPAID') as status,
@@ -205,14 +205,14 @@ router.get('/stats', async (req, res) => {
 });
 
 /**
- * Kiểm tra tính hợp lệ của việc chuyển đổi trạng thái đơn vé (Booking State Machine)
- * Đảm bảo tính nhất quán tuyệt đối giữa status và paymentStatus trong mô hình mô phỏng
+ * Kiem tra tinh hop le cua viec chuyen doi trang thai don ve (Booking State Machine)
+ * Dam bao tinh nhat quan tuyet doi giua status va paymentStatus trong mo hinh mo phong
  */
 function validateBookingTransition(current, status, paymentStatus) {
     const targetStatus = status || current.status;
     const targetPaymentStatus = paymentStatus || current.payment_status;
 
-    // Không cho phép kích hoạt lại đơn vé đã CANCELLED
+    // Khong cho phep kich hoat lai don ve da CANCELLED
     if (current.status === 'CANCELLED') {
         if (targetStatus !== 'CANCELLED' || targetPaymentStatus !== 'FAILED') {
             return {
@@ -223,7 +223,7 @@ function validateBookingTransition(current, status, paymentStatus) {
         }
     }
 
-    // Chặn mọi thay đổi hạ cấp hoặc hủy đối với đơn vé đã thanh toán thành công (PAID)
+    // Chan moi thay doi ha cap hoac huy doi voi don ve da thanh toan thanh cong (PAID)
     if (current.payment_status === 'PAID') {
         if (targetStatus === 'PENDING_PAYMENT') {
             return {
@@ -248,7 +248,7 @@ function validateBookingTransition(current, status, paymentStatus) {
         }
     }
 
-    // Chặn Admin tự ý đánh dấu thanh toán VNPay thành công (bắt buộc qua IPN/Return có chữ ký số)
+    // Chan Admin tu y danh dau thanh toan VNPay thanh cong (bat buoc qua IPN/Return co chu ky so)
     if (targetPaymentStatus === 'PAID' && current.payment_status !== 'PAID') {
         if (current.payment_method === 'VNPAY') {
             return {
@@ -259,11 +259,11 @@ function validateBookingTransition(current, status, paymentStatus) {
         }
     }
 
-    // Kiểm tra tính hợp lệ của cặp trạng thái đích (Target Pair Consistency)
-    // Các cặp trạng thái chuẩn trong mô hình mô phỏng:
-    // - PENDING_PAYMENT / UNPAID (Đang chờ thanh toán)
-    // - CONFIRMED / PAID (Đã thanh toán và xác nhận)
-    // - CANCELLED / FAILED (Đã hủy hoặc thanh toán thất bại)
+    // Kiem tra tinh hop le cua cap trang thai dich (Target Pair Consistency)
+    // Cac cap trang thai chuan trong mo hinh mo phong:
+    // - PENDING_PAYMENT / UNPAID (Dang cho thanh toan)
+    // - CONFIRMED / PAID (Da thanh toan va xac nhan)
+    // - CANCELLED / FAILED (Da huy hoac thanh toan that bai)
     const VALID_PAIRS = [
         ['PENDING_PAYMENT', 'UNPAID'],
         ['CONFIRMED', 'PAID'],
@@ -305,8 +305,8 @@ function validateBookingTransition(current, status, paymentStatus) {
 
 /**
  * PUT /admin/bookings/:id/status
- * Cập nhật trạng thái đơn vé có kiểm soát máy trạng thái nghiêm ngặt (Critical Fix B & Phase 2A.3 Consistency)
- * Chặn hoàn toàn việc tự ý đánh dấu thanh toán thành công cho đơn vé VNPay
+ * Cap nhat trang thai don ve co kiem soat may trang thai nghiem ngat (Critical Fix B & Phase 2A.3 Consistency)
+ * Chan hoan toan viec tu y danh dau thanh toan thanh cong cho don ve VNPay
  */
 router.put('/bookings/:id/status', async (req, res) => {
     const { id } = req.params;
@@ -342,7 +342,7 @@ router.put('/bookings/:id/status', async (req, res) => {
 
         const currentBooking = rows[0];
 
-        // Xác thực State Machine Transition
+        // Xac thuc State Machine Transition
         const validation = validateBookingTransition(currentBooking, status, paymentStatus);
         if (!validation.valid) {
             await conn.rollback();
@@ -364,7 +364,7 @@ router.put('/bookings/:id/status', async (req, res) => {
             WHERE id = ?
         `, [targetStatus, targetPaymentStatus, cancelledAt, paymentTime, id]);
 
-        // Cập nhật trạng thái ghế trong bảng booking_seats
+        // Cap nhat trang thai ghe trong bang booking_seats
         if (targetStatus === 'CANCELLED') {
             await conn.query(`UPDATE booking_seats SET status = 'CANCELLED' WHERE booking_id = ?`, [id]);
         } else if (targetStatus === 'CONFIRMED') {

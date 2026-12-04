@@ -28,7 +28,7 @@ export default function HybridRecommendationRow() {
                 const data = await response.json();
                 if (cancelled) return;
 
-                // Chuẩn hóa dữ liệu tương thích 100% với MovieRow, MovieRowCard, MovieCard & MovieModal
+                // Chuan hoa du lieu tuong thich 100% voi MovieRow, MovieRowCard, MovieCard & MovieModal
                 const recommendedMovies = (data.recommendations || [])
                     .map(item => ({
                         ...item,
@@ -79,7 +79,7 @@ export default function HybridRecommendationRow() {
         };
     }, []);
 
-    // Nếu đang tải hoặc không có phim nào được gợi ý thì ẩn component
+    // Neu dang tai hoac khong co phim nao duoc goi y thi an component
     if (loading || movies.length === 0) {
         return null;
     }

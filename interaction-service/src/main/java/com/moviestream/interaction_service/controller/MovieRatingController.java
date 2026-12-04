@@ -81,7 +81,7 @@ public class MovieRatingController {
         );
     }
 
-    // GET /api/v1/ratings/stats/count -> Phục vụ AdminStats API Composition
+    // GET /api/v1/ratings/stats/count -> Phuc vu AdminStats API Composition
     @GetMapping("/stats/count")
     public ResponseEntity<Map<String, Object>> getRatingsCount() {
         return ResponseEntity.ok(Map.of("totalRatings", ratingService.getTotalRatingsCount()));

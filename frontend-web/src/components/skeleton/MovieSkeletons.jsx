@@ -2,7 +2,7 @@ import React from 'react';
 import Skeleton from '../ui/Skeleton';
 
 /**
- * Skeleton cho từng thẻ phim đơn lẻ (Hỗ trợ cả dạng Grid đứng 2:3 lẫn dạng Row ngang)
+ * Skeleton cho tung the phim don le (Ho tro ca dang Grid dung 2:3 lan dang Row ngang)
  */
 export function MovieCardSkeleton({ viewMode = 'grid' }) {
   if (viewMode === 'row') {
@@ -11,7 +11,7 @@ export function MovieCardSkeleton({ viewMode = 'grid' }) {
         {/* Poster 2:3 */}
         <Skeleton className="w-28 sm:w-36 aspect-[2/3] shrink-0 rounded-xl" />
 
-        {/* Nội dung bên phải */}
+        {/* Noi dung ben phai */}
         <div className="flex-1 flex flex-col justify-between py-1 space-y-3">
           <div>
             <div className="flex items-center gap-2 mb-2">
@@ -34,19 +34,19 @@ export function MovieCardSkeleton({ viewMode = 'grid' }) {
     );
   }
 
-  // Dạng Grid 2:3 chuẩn theo MovieRowCard & MoviesPage
+  // Dang Grid 2:3 chuan theo MovieRowCard & MoviesPage
   return (
     <div className="w-full h-full flex flex-col justify-between rounded-2xl border border-white/10 bg-[#121215] overflow-hidden">
       {/* Poster */}
       <div className="relative aspect-[2/3] w-full">
         <Skeleton className="w-full h-full rounded-none" />
-        {/* Giả lập badge góc trên */}
+        {/* Gia lap badge goc tren */}
         <div className="absolute top-2.5 left-2.5">
           <Skeleton className="h-5 w-14 rounded-md" />
         </div>
       </div>
 
-      {/* Thông tin bên dưới */}
+      {/* Thong tin ben duoi */}
       <div className="p-3 space-y-2">
         <Skeleton className="h-4 w-3/4 rounded" />
         <div className="flex items-center justify-between pt-1">
@@ -59,7 +59,7 @@ export function MovieCardSkeleton({ viewMode = 'grid' }) {
 }
 
 /**
- * Skeleton cho chế độ xem màn ảnh rộng (Widescreen / Backdrop 16:9) trong MoviesPage
+ * Skeleton cho che do xem man anh rong (Widescreen / Backdrop 16:9) trong MoviesPage
  */
 export function WidescreenCardSkeleton() {
   return (
@@ -79,24 +79,24 @@ export function WidescreenCardSkeleton() {
 }
 
 /**
- * Skeleton cho HeroBanner billboard tại trang chủ
+ * Skeleton cho HeroBanner billboard tai trang chu
  */
 export function HeroBannerSkeleton() {
   return (
     <div className="w-full bg-[#000000] text-white px-4 sm:px-8 lg:px-12 pt-20 pb-6 sm:pt-24 sm:pb-8 font-sans select-none">
       <div className="max-w-7xl mx-auto flex flex-col lg:flex-row gap-6 items-stretch">
-        {/* Cột trái: Main Banner 68% */}
+        {/* Cot trai: Main Banner 68% */}
         <div className="w-full lg:w-[68%] relative rounded-2xl overflow-hidden bg-[#101014] border border-white/10 aspect-[16/9] shadow-2xl flex flex-col justify-end p-4 sm:p-6 shrink-0">
           <Skeleton className="absolute inset-0 w-full h-full rounded-none" />
-          {/* Lớp phủ mờ */}
+          {/* Lop phu mo */}
           <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent pointer-events-none" />
 
-          {/* Nội dung bên dưới của Hero */}
+          {/* Noi dung ben duoi cua Hero */}
           <div className="relative z-10 flex items-end gap-4">
-            {/* Poster nổi nhỏ */}
+            {/* Poster noi nho */}
             <Skeleton className="hidden sm:block w-24 sm:w-28 aspect-[2/3] rounded-xl border border-white/20 shrink-0" />
             
-            {/* Tiêu đề và nút bấm */}
+            {/* Tieu de va nut bam */}
             <div className="flex-1 space-y-3">
               <Skeleton className="h-4 w-32 rounded" />
               <Skeleton className="h-7 sm:h-9 w-3/4 rounded" />
@@ -108,7 +108,7 @@ export function HeroBannerSkeleton() {
           </div>
         </div>
 
-        {/* Cột phải: Up next 32% */}
+        {/* Cot phai: Up next 32% */}
         <div className="w-full lg:w-[32%] flex flex-col justify-between rounded-2xl bg-[#0d0d10] border border-white/10 p-4 shadow-xl shrink-0 space-y-3">
           <div className="flex items-center justify-between pb-2 border-b border-white/10">
             <Skeleton className="h-4 w-24 rounded" />
@@ -134,7 +134,7 @@ export function HeroBannerSkeleton() {
 }
 
 /**
- * Skeleton cho cả một hàng phim MovieRow (Header + 6 thẻ phim)
+ * Skeleton cho ca mot hang phim MovieRow (Header + 6 the phim)
  */
 export function MovieRowSkeleton({ titleWidth = 'w-56', subtitleWidth = 'w-72', count = 6 }) {
   return (
@@ -150,7 +150,7 @@ export function MovieRowSkeleton({ titleWidth = 'w-56', subtitleWidth = 'w-72', 
           <Skeleton className={`h-3 ${subtitleWidth} rounded ml-3.5`} />
         </div>
 
-        {/* Nút điều hướng giả */}
+        {/* Nut dieu huong gia */}
         <div className="flex items-center gap-2">
           <Skeleton className="h-7 w-7 rounded-lg" />
           <Skeleton className="h-7 w-7 rounded-lg" />
@@ -170,7 +170,7 @@ export function MovieRowSkeleton({ titleWidth = 'w-56', subtitleWidth = 'w-72', 
 }
 
 /**
- * Skeleton cho hàng Top 10 thịnh hành (Top 3 thẻ lớn + Top 4-10 thẻ nhỏ)
+ * Skeleton cho hang Top 10 thinh hanh (Top 3 the lon + Top 4-10 the nho)
  */
 export function Top10RowSkeleton() {
   return (
@@ -186,7 +186,7 @@ export function Top10RowSkeleton() {
         </div>
       </div>
 
-      {/* Top 1, 2, 3 thẻ to */}
+      {/* Top 1, 2, 3 the to */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-5">
         {[1, 2, 3].map((i) => (
           <div key={i} className="flex gap-4 p-4 rounded-2xl bg-[#121215] border border-white/10 min-h-[260px]">
@@ -203,7 +203,7 @@ export function Top10RowSkeleton() {
         ))}
       </div>
 
-      {/* Top 4 đến 10 thẻ nhỏ */}
+      {/* Top 4 den 10 the nho */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
         {Array.from({ length: 7 }).map((_, i) => (
           <div key={i} className="rounded-xl overflow-hidden bg-[#121215] border border-white/10 flex flex-col justify-between shadow-md">
@@ -219,7 +219,7 @@ export function Top10RowSkeleton() {
 }
 
 /**
- * Skeleton hoàn chỉnh cho trang MovieDetailPage
+ * Skeleton hoan chinh cho trang MovieDetailPage
  */
 export function MovieDetailSkeleton() {
   return (

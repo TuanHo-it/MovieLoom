@@ -1,5 +1,5 @@
 /**
- * server.js — Express.js Payment Service
+ * server.js - Express.js Payment Service
  * Port: 8004
  *
  * VNPay Sandbox payment microservice for MovieLoom.
@@ -20,7 +20,7 @@ const { setupSwagger } = require('./config/swagger');
 const app = express();
 app.set('trust proxy', 1);
 
-// ─── Middleware ───────────────────────────────────────────────────────────────
+// Middleware
 app.use(cors({
     origin: CORS_ORIGINS,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
@@ -37,7 +37,7 @@ app.use((req, res, next) => {
     next();
 });
 
-// ─── Health Check Endpoint ───────────────────────────────────────────────────
+// Health Check Endpoint
 app.get('/health', async (req, res) => {
     let dbStatus = 'CONNECTED';
     let dbError = null;
@@ -68,25 +68,25 @@ app.get('/health', async (req, res) => {
     });
 });
 
-// ─── Swagger / OpenAPI Documentation ─────────────────────────────────────────
+// Swagger / OpenAPI Documentation
 setupSwagger(app);
 
-// ─── Routes ──────────────────────────────────────────────────────────────────
+// Routes
 app.use('/payments', paymentsRouter);
 app.use('/internal', internalRouter);
 
-// ─── 404 Handler ─────────────────────────────────────────────────────────────
+// 404 Handler
 app.use((req, res) => {
     res.status(404).json({ error: `Endpoint không tồn tại trên Payment Service: ${req.method} ${req.url}` });
 });
 
-// ─── Error Handler ────────────────────────────────────────────────────────────
+// Error Handler
 app.use((err, req, res, next) => {
     console.error('[PAYMENT-SERVICE UNCAUGHT ERROR]', err);
     res.status(500).json({ error: 'Lỗi server nội bộ', message: err.message });
 });
 
-// ─── Server Startup & Periodic Reconciliation ────────────────────────────────
+// Server Startup & Periodic Reconciliation
 let reconciliationInterval = null;
 
 async function startServer() {
@@ -110,7 +110,7 @@ async function startServer() {
                 console.log('');
             });
 
-            // Định kỳ 60 giây chạy đối soát phục hồi các đơn vé bị mất kết nối sang Ticket Service
+            // Dinh ky 60 giay chay doi soat phuc hoi cac don ve bi mat ket noi sang Ticket Service
             reconciliationInterval = setInterval(() => {
                 reconcilePendingTransactions().catch(() => {});
             }, 60000);

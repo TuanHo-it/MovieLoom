@@ -1,10 +1,10 @@
 /**
- * bookingService.js — Frontend service layer cho tính năng đặt vé
+ * bookingService.js - Frontend service layer cho tinh nang dat ve
  *
- * Tất cả call đều đi qua Spring Boot (:8080), không gọi thẳng ticket service.
- * Kiến trúc: Frontend → Spring Boot → Ticket Service (Express.js)
+ * Tat ca call deu di qua Spring Boot (:8080), khong goi thang ticket service.
+ * Kien truc: Frontend -> Spring Boot -> Ticket Service (Express.js)
  *
- * Để swap sang API thật sau này: chỉ cần sửa các hàm ở đây, không cần đụng UI.
+ * De swap sang API that sau nay: chi can sua cac ham o day, khong can dung UI.
  */
 
 import { apiUrl } from '../config/api';
@@ -15,10 +15,10 @@ const getAuthHeaders = () => {
     return token ? { Authorization: `Bearer ${token}` } : {};
 };
 
-// ─── Cinemas ──────────────────────────────────────────────────────────────────
+// Cinemas
 
 /**
- * Lấy danh sách rạp đang chiếu phim (lọc theo movieId và/hoặc city)
+ * Lay danh sach rap dang chieu phim (loc theo movieId va/hoac city)
  */
 export const getCinemas = async ({ movieId, city } = {}) => {
     const params = new URLSearchParams();
@@ -30,13 +30,13 @@ export const getCinemas = async ({ movieId, city } = {}) => {
     return res.json();
 };
 
-// ─── Showtimes ────────────────────────────────────────────────────────────────
+// Showtimes
 
 /**
- * Lấy suất chiếu của 1 rạp cho 1 phim, theo ngày
+ * Lay suat chieu cua 1 rap cho 1 phim, theo ngay
  * @param {string} cinemaId
  * @param {string|number} movieId
- * @param {string} date — "YYYY-MM-DD"
+ * @param {string} date - "YYYY-MM-DD"
  */
 export const getShowtimes = async (cinemaId, movieId, date) => {
     const params = new URLSearchParams({ cinemaId, movieId });
@@ -48,7 +48,7 @@ export const getShowtimes = async (cinemaId, movieId, date) => {
 };
 
 /**
- * Lấy sơ đồ ghế của 1 suất chiếu
+ * Lay so do ghe cua 1 suat chieu
  * @param {string} showtimeId
  */
 export const getSeats = async (showtimeId) => {
@@ -57,11 +57,11 @@ export const getSeats = async (showtimeId) => {
     return res.json();
 };
 
-// ─── Bookings ─────────────────────────────────────────────────────────────────
+// Bookings
 
 /**
- * Đặt vé — yêu cầu đăng nhập
- * @param {Object} payload — thông tin đặt vé
+ * Dat ve - yeu cau dang nhap
+ * @param {Object} payload - thong tin dat ve
  */
 export const bookTicket = async (payload) => {
     const token = localStorage.getItem('authToken');
@@ -84,7 +84,7 @@ export const bookTicket = async (payload) => {
 };
 
 /**
- * Lấy lịch sử vé của user đang đăng nhập
+ * Lay lich su ve cua user dang dang nhap
  */
 export const getMyTickets = async () => {
     const token = localStorage.getItem('authToken');
@@ -98,7 +98,7 @@ export const getMyTickets = async () => {
 };
 
 /**
- * Hủy vé
+ * Huy ve
  * @param {string} bookingId
  */
 export const cancelTicket = async (bookingId) => {
@@ -116,11 +116,11 @@ export const cancelTicket = async (bookingId) => {
     return res.json();
 };
 
-// ─── Payments (VNPay Sandbox) ─────────────────────────────────────────────────
+// Payments (VNPay Sandbox)
 
 /**
- * Xác thực kết quả thanh toán từ VNPay Sandbox callback
- * @param {string} searchParams — window.location.search (chuỗi query param từ VNPay)
+ * Xac thuc ket qua thanh toan tu VNPay Sandbox callback
+ * @param {string} searchParams - window.location.search (chuoi query param tu VNPay)
  */
 export const verifyVNPayReturn = async (searchParams) => {
     const res = await fetch(apiUrl(`/api/v1/booking/payments/vnpay-return${searchParams}`));
@@ -132,7 +132,7 @@ export const verifyVNPayReturn = async (searchParams) => {
 };
 
 /**
- * Tạo URL thanh toán VNPay Sandbox cho một đơn vé
+ * Tao URL thanh toan VNPay Sandbox cho mot don ve
  * @param {string} bookingId
  */
 export const createVNPayUrl = async (bookingId) => {
@@ -158,10 +158,10 @@ export const createVNPayUrl = async (bookingId) => {
     return res.json();
 };
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 /**
- * Lấy 7 ngày từ hôm nay theo múi giờ Việt Nam GMT+7 (format YYYY-MM-DD)
+ * Lay 7 ngay tu hom nay theo mui gio Viet Nam GMT+7 (format YYYY-MM-DD)
  */
 export const getNext7Days = () => {
     const days = [];
@@ -174,7 +174,7 @@ export const getNext7Days = () => {
 };
 
 /**
- * Format ngày VN: "2026-09-15" → "T3, 15/09"
+ * Format ngay VN: "2026-09-15" -> "T3, 15/09"
  */
 export const formatDateVN = (dateStr) => {
     const d = /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ''))
@@ -188,13 +188,13 @@ export const formatDateVN = (dateStr) => {
 };
 
 /**
- * Format giá tiền VN
+ * Format gia tien VN
  */
 export const formatPrice = (amount) =>
     new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
 
 /**
- * Màu sắc và label cho loại ghế
+ * Mau sac va label cho loai ghe
  */
 export const SEAT_TYPE_CONFIG = {
     STANDARD: { label: 'Thường', color: '#4ade80', price: 85000 },

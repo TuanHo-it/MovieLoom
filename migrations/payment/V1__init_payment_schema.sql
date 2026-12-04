@@ -1,7 +1,5 @@
--- ==============================================================================
--- Payment Service (payment-service) — V1 Schema
+-- Payment Service (payment-service) - V1 Schema
 -- Target database: movieloom_payment_db / movieloom_payment_test_db
--- ==============================================================================
 
 CREATE TABLE IF NOT EXISTS `payment_transactions` (
   `id` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Mã giao dịch nội bộ (UUID hoặc PK)',

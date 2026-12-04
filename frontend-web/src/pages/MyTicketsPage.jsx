@@ -45,7 +45,7 @@ export default function MyTicketsPage() {
         setCancellingId(ticketId);
         try {
             await cancelTicket(ticketId);
-            // Cập nhật local state thay vì gọi lại API
+            // Cap nhat local state thay vi goi lai API
             setTickets(prev => prev.map(t =>
                 t.id === ticketId
                     ? { ...t, status: 'CANCELLED', paymentStatus: t.paymentStatus === 'PAID' ? 'PAID' : 'FAILED' }

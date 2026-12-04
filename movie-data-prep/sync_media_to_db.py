@@ -9,7 +9,7 @@ from tqdm import tqdm
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 
-# 1. Load chính xác đường dẫn file .env
+# 1. Load chinh xac duong dan file .env
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ENV_PATH = os.path.join(BASE_DIR, ".env")
 load_dotenv(dotenv_path=ENV_PATH)
@@ -22,7 +22,7 @@ if not TMDB_KEY:
 
 print(f"Loaded TMDB API Key: {TMDB_KEY[:6]}******")
 
-# 2. Cấu hình Database (Mặc định trỏ vào Movie Service DB trên cổng 3307)
+# 2. Cau hinh Database (Mac dinh tro vao Movie Service DB tren cong 3307)
 DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
 DB_PORT = int(os.getenv("DB_PORT", "3307"))
 DB_USER = os.getenv("DB_USER", "ml_movie")
@@ -39,7 +39,7 @@ conn = pymysql.connect(
     cursorclass=pymysql.cursors.DictCursor
 )
 
-# 3. Lấy danh sách phim cần cập nhật
+# 3. Lay danh sach phim can cap nhat
 with conn.cursor() as cursor:
     cursor.execute("SELECT id FROM movies")
     movie_ids = [row['id'] for row in cursor.fetchall()]
@@ -66,7 +66,7 @@ def fetch_media(movie_id):
         pass
     return ("", "", "", movie_id)
 
-# 4. Chạy đa luồng (25 workers) để fetch nhanh trong ~30-40s
+# 4. Chay da luong (25 workers) de fetch nhanh trong ~30-40s
 print("Fetching Poster, Backdrop and Trailer from TMDb...")
 results = []
 with ThreadPoolExecutor(max_workers=25) as executor:
@@ -74,7 +74,7 @@ with ThreadPoolExecutor(max_workers=25) as executor:
     for f in tqdm(as_completed(futures), total=len(futures), desc="Fetching Media"):
         results.append(f.result())
 
-# 5. Cập nhật thẳng vào MySQL
+# 5. Cap nhat thang vao MySQL
 print(f"Updating {len(results)} records in MySQL...")
 update_query = """
     UPDATE movies 

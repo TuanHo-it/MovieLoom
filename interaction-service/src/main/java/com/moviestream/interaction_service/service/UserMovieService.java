@@ -27,7 +27,7 @@ public class UserMovieService {
         this.movieFavoriteRepository = movieFavoriteRepository;
     }
 
-    // ── Watchlist ─────────────────────────────────────────────────────
+    // Watchlist
 
     public void addToWatchlist(Long userId, Long movieId) {
         if (!watchlistRepository.findByUserIdAndMovieId(userId, movieId).isPresent()) {
@@ -51,7 +51,7 @@ public class UserMovieService {
         return watchlistRepository.findByUserIdOrderByAddedAtDesc(userId);
     }
 
-    // ── Watch History ─────────────────────────────────────────────────
+    // Watch History
 
     public void markAsWatched(Long userId, Long movieId) {
         if (!watchHistoryRepository.findByUserIdAndMovieId(userId, movieId).isPresent()) {
@@ -75,7 +75,7 @@ public class UserMovieService {
         return watchHistoryRepository.findByUserIdOrderByWatchedAtDesc(userId);
     }
 
-    // ── Favorites (Phim yêu thích) ───────────────────────────────────
+    // Favorites (Phim yeu thich)
 
     public void addToFavorites(Long userId, Long movieId) {
         if (!movieFavoriteRepository.findByUserIdAndMovieId(userId, movieId).isPresent()) {

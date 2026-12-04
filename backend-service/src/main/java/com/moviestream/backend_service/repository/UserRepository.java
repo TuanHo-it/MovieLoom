@@ -13,7 +13,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmailIgnoreCase(String email);
 
-    // Admin: tìm user theo tên hoặc email
+    // Admin: tim user theo ten hoac email
     Page<User> findByFullNameContainingIgnoreCaseOrEmailContainingIgnoreCase(
             String fullName, String email, Pageable pageable);
 }

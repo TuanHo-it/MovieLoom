@@ -1,5 +1,5 @@
 /**
- * config/swagger.js — OpenAPI 3.0 Specification and Swagger UI for Payment Service (Port 8004)
+ * config/swagger.js - OpenAPI 3.0 Specification and Swagger UI for Payment Service (Port 8004)
  * Aligned with VNPay v2.1.0 (HMAC-SHA512), Financial Ledger Durability, Gateway routing and accurate schemas.
  * Includes read-only callback/webhook specifications with disabled Try-it-out.
  */

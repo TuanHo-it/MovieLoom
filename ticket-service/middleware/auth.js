@@ -1,9 +1,9 @@
 /**
- * middleware/auth.js — Authentication & Authorization Middleware for Ticket Service
+ * middleware/auth.js - Authentication & Authorization Middleware for Ticket Service
  *
- * Xác thực JWT độc lập chuẩn HMAC-SHA256.
- * Tuân thủ nghiêm ngặt: Bắt buộc exp, kiểm tra thuật toán HS256, nbf, iat,
- * loại bỏ hoàn toàn cơ chế impersonate qua internal header trên các endpoint người dùng.
+ * Xac thuc JWT doc lap chuan HMAC-SHA256.
+ * Tuan thu nghiem ngat: Bat buoc exp, kiem tra thuat toan HS256, nbf, iat,
+ * loai bo hoan toan co che impersonate qua internal header tren cac endpoint nguoi dung.
  */
 
 const crypto = require('crypto');
@@ -15,7 +15,7 @@ const ALLOWED_JWT_ALGORITHMS = Object.freeze({
 });
 
 /**
- * Giải mã và kiểm tra chữ ký số của token JWT
+ * Giai ma va kiem tra chu ky so cua token JWT
  */
 function verifyJwtToken(token) {
     if (!token || typeof token !== 'string') return null;
@@ -24,7 +24,7 @@ function verifyJwtToken(token) {
 
     const [headerB64, payloadB64, signatureB64] = parts;
 
-    // 1. Kiểm tra Header & Strict Algorithm Allowlist (HS256, HS512)
+    // 1. Kiem tra Header & Strict Algorithm Allowlist (HS256, HS512)
     let header;
     try {
         header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'));
@@ -41,7 +41,7 @@ function verifyJwtToken(token) {
 
     const hmacAlgorithm = ALLOWED_JWT_ALGORITHMS[header.alg];
 
-    // 2. Xác thực chữ ký số HMAC tương ứng với thuật toán trong allowlist
+    // 2. Xac thuc chu ky so HMAC tuong ung voi thuat toan trong allowlist
     if (!JWT_SECRET) return null;
     const hmac = crypto.createHmac(hmacAlgorithm, JWT_SECRET);
     const expectedSig = hmac.update(`${headerB64}.${payloadB64}`).digest('base64url');
@@ -51,7 +51,7 @@ function verifyJwtToken(token) {
     const expBuf = Buffer.from(expectedSig);
     if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
 
-    // 3. Giải mã Payload
+    // 3. Giai ma Payload
     let payload;
     try {
         payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
@@ -63,40 +63,40 @@ function verifyJwtToken(token) {
 
     const nowSec = Math.floor(Date.now() / 1000);
 
-    // 4. BẮT BUỘC có claim 'exp' và phải là số nguyên dương
+    // 4. BAT BUOC co claim 'exp' va phai la so nguyen duong
     if (payload.exp === undefined || payload.exp === null || typeof payload.exp !== 'number' || isNaN(payload.exp)) {
-        return null; // Từ chối token thiếu expiration claim
+        return null; // Tu choi token thieu expiration claim
     }
 
-    // Token hết hạn khi thời gian hiện tại >= exp (bao gồm cả trường hợp bằng)
+    // Token het han khi thoi gian hien tai >= exp (bao gom ca truong hop bang)
     if (nowSec >= payload.exp) {
-        return null; // Token đã hết hạn
+        return null; // Token da het han
     }
 
-    // Kiểm tra 'nbf' (Not Before) nếu có
+    // Kiem tra 'nbf' (Not Before) neu co
     if (payload.nbf !== undefined && typeof payload.nbf === 'number' && nowSec < payload.nbf) {
-        return null; // Token chưa đến thời điểm hiệu lực
+        return null; // Token chua den thoi diem hieu luc
     }
 
-    // Kiểm tra 'iat' (Issued At): không thể phát hành trong tương lai (cho phép clock skew 60s)
+    // Kiem tra 'iat' (Issued At): khong the phat hanh trong tuong lai (cho phep clock skew 60s)
     if (payload.iat !== undefined && typeof payload.iat === 'number' && payload.iat > nowSec + 60) {
-        return null; // iat bất hợp lệ
+        return null; // iat bat hop le
     }
 
-    // 5. Kiểm tra định danh: sub hoặc userId không được rỗng
+    // 5. Kiem tra dinh danh: sub hoac userId khong duoc rong
     const sub = typeof payload.sub === 'string' ? payload.sub.trim() : '';
     const userId = payload.userId != null ? String(payload.userId).trim() : sub;
     if (!userId && !sub) {
-        return null; // Thiếu thông tin định danh chủ thể
+        return null; // Thieu thong tin dinh danh chu the
     }
 
-    // 6. Kiểm tra Role nghiêm ngặt (chỉ cho phép kiểu chuỗi hợp lệ: USER hoặc ADMIN)
+    // 6. Kiem tra Role nghiem ngat (chi cho phep kieu chuoi hop le: USER hoac ADMIN)
     if (payload.role !== undefined && typeof payload.role !== 'string') {
-        return null; // Role sai kiểu dữ liệu
+        return null; // Role sai kieu du lieu
     }
     const roleUpper = (typeof payload.role === 'string') ? payload.role.trim().toUpperCase() : 'USER';
     if (roleUpper !== 'USER' && roleUpper !== 'ADMIN') {
-        return null; // Role không nằm trong allowlist
+        return null; // Role khong nam trong allowlist
     }
 
     return {
@@ -108,8 +108,8 @@ function verifyJwtToken(token) {
 }
 
 /**
- * Middleware xác thực danh tính người dùng từ Bearer JWT
- * TUYỆT ĐỐI KHÔNG tin tưởng X-User-* header từ client hoặc internal secret
+ * Middleware xac thuc danh tinh nguoi dung tu Bearer JWT
+ * TUYET DOI KHONG tin tuong X-User-* header tu client hoac internal secret
  */
 function authenticate(req, res, next) {
     req.user = null;
@@ -132,7 +132,7 @@ function authenticate(req, res, next) {
         }
     }
 
-    // Kiểm tra cờ service nội bộ (chỉ dùng để ghi nhận log dịch vụ, KHÔNG cấp quyền user)
+    // Kiem tra co service noi bo (chi dung de ghi nhan log dich vu, KHONG cap quyen user)
     const internalSecret = req.headers['x-internal-secret'];
     if (internalSecret && INTERNAL_SECRET && internalSecret === INTERNAL_SECRET) {
         req.isInternalService = true;
@@ -142,7 +142,7 @@ function authenticate(req, res, next) {
 }
 
 /**
- * Middleware bắt buộc phải đăng nhập bằng JWT hợp lệ
+ * Middleware bat buoc phai dang nhap bang JWT hop le
  */
 function requireAuth(req, res, next) {
     if (!req.user) {
@@ -156,7 +156,7 @@ function requireAuth(req, res, next) {
 }
 
 /**
- * Middleware bắt buộc quyền quản trị (ADMIN) được xác thực từ chữ ký JWT
+ * Middleware bat buoc quyen quan tri (ADMIN) duoc xac thuc tu chu ky JWT
  */
 function requireAdmin(req, res, next) {
     if (!req.user) {

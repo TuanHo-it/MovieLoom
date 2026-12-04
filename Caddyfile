@@ -1,8 +1,6 @@
-# ==============================================================================
-# MovieLoom — Caddy Automatic HTTPS Reverse Proxy (Let's Encrypt / ZeroSSL)
-# Tự động cấp phát & gia hạn chứng chỉ SSL miễn phí cho DOMAIN_NAME,
-# tự động chuyển hướng HTTP (80) -> HTTPS (443) và hỗ trợ HTTP/2 + HTTP/3.
-# ==============================================================================
+# MovieLoom - Caddy Automatic HTTPS Reverse Proxy (Let's Encrypt / ZeroSSL)
+# Tu dong cap phat & gia han chung chi SSL mien phi cho DOMAIN_NAME,
+# tu dong chuyen huong HTTP (80) -> HTTPS (443) va ho tro HTTP/2 + HTTP/3.
 
 {$DOMAIN_NAME:localhost} {
     encode zstd gzip

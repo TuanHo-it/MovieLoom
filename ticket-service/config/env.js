@@ -1,9 +1,9 @@
 /**
- * config/env.js — Centralized environment configuration and security validator
+ * config/env.js - Centralized environment configuration and security validator
  *
- * Loại bỏ toàn bộ hardcoded secret fallback.
- * Bắt buộc validate các biến môi trường nhạy cảm khi khởi động ứng dụng (Fail-fast).
- * Bắt buộc cách ly database kiểm thử độc lập (TEST_DB_NAME).
+ * Loai bo toan bo hardcoded secret fallback.
+ * Bat buoc validate cac bien moi truong nhay cam khi khoi dong ung dung (Fail-fast).
+ * Bat buoc cach ly database kiem thu doc lap (TEST_DB_NAME).
  */
 
 const path = require('path');
@@ -13,7 +13,7 @@ require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 
 const NODE_ENV = process.env.NODE_ENV || 'development';
 
-// ─── 1. JWT Configuration ────────────────────────────────────────────────────
+// 1. JWT Configuration
 const JWT_SECRET = process.env.JWT_SECRET || process.env.AUTH_JWT_SECRET;
 if (!JWT_SECRET && NODE_ENV !== 'test') {
     throw new Error('[SECURITY FATAL] Cấu hình JWT_SECRET chưa được thiết lập. Server từ chối khởi động.');
@@ -22,10 +22,10 @@ if (JWT_SECRET && Buffer.byteLength(JWT_SECRET, 'utf8') < 32 && NODE_ENV !== 'te
     throw new Error('[SECURITY FATAL] JWT_SECRET phải có độ dài tối thiểu 32 bytes (256 bits) cho thuật toán HMAC-SHA256.');
 }
 
-// ─── 2. Internal Service Secret ──────────────────────────────────────────────
+// 2. Internal Service Secret
 const INTERNAL_SECRET = process.env.INTERNAL_SECRET || process.env.CF_INTERNAL_SECRET;
 
-// ─── 3. Database Configuration & Isolation ───────────────────────────────────
+// 3. Database Configuration & Isolation
 const DB_HOST = process.env.DB_HOST || '127.0.0.1';
 const DB_PORT = parseInt(process.env.DB_PORT || '3306', 10);
 const DB_USER = NODE_ENV === 'test'
@@ -38,7 +38,7 @@ if (DB_PASSWORD === undefined && NODE_ENV !== 'test') {
     throw new Error('[SECURITY FATAL] Cấu hình DB_PASSWORD chưa được thiết lập. Server từ chối khởi động với mật khẩu mặc định.');
 }
 
-// Ràng buộc cách ly Database kiểm thử & loại bỏ silent fallback về movieloom_db
+// Rang buoc cach ly Database kiem thu & loai bo silent fallback ve movieloom_db
 let DB_NAME;
 if (NODE_ENV === 'test') {
     const testDbName = (process.env.TICKET_TEST_DB_NAME || process.env.TEST_DB_NAME || '').trim();
@@ -58,7 +58,7 @@ if (NODE_ENV === 'test') {
     DB_NAME = configuredDb || 'movieloom_ticket_db';
 }
 
-// ─── 4. VNPay Configuration ──────────────────────────────────────────────────
+// 4. VNPay Configuration
 const VNPAY_TMN_CODE = process.env.VNPAY_TMN_CODE;
 const VNPAY_HASH_SECRET = process.env.VNPAY_HASH_SECRET || process.env.VPNAY_HASH_SECRET;
 if ((!VNPAY_TMN_CODE || !VNPAY_HASH_SECRET) && NODE_ENV !== 'test') {
@@ -67,7 +67,7 @@ if ((!VNPAY_TMN_CODE || !VNPAY_HASH_SECRET) && NODE_ENV !== 'test') {
 const VNPAY_API_URL = process.env.VNPAY_API_URL || 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
 const VNPAY_RETURN_URL = process.env.VNPAY_RETURN_URL || 'http://localhost:5173/payment-return';
 
-// Danh sách Return URL hợp lệ (Allowlist — hỗ trợ VNPAY_RETURN_URL, PUBLIC_ORIGIN và ALLOWED_RETURN_URLS trên Azure/Cloud)
+// Danh sach Return URL hop le (Allowlist - ho tro VNPAY_RETURN_URL, PUBLIC_ORIGIN va ALLOWED_RETURN_URLS tren Azure/Cloud)
 const PUBLIC_ORIGIN = (process.env.PUBLIC_ORIGIN || '').trim().replace(/\/$/, '');
 const EXTRA_RETURN_URLS = (process.env.ALLOWED_RETURN_URLS || '')
     .split(',')
@@ -103,7 +103,7 @@ const DB_SSL = String(process.env.DB_SSL || 'false').trim().toLowerCase() === 't
 const DB_SSL_REJECT_UNAUTHORIZED = String(process.env.DB_SSL_REJECT_UNAUTHORIZED || 'true').trim().toLowerCase() !== 'false';
 
 /**
- * Kiểm tra tính hợp lệ của Return URL bằng URL parser chính xác (origin + pathname)
+ * Kiem tra tinh hop le cua Return URL bang URL parser chinh xac (origin + pathname)
  */
 function isValidReturnUrl(urlStr) {
     if (!urlStr || typeof urlStr !== 'string') return false;

@@ -1,13 +1,13 @@
 /**
- * services/showtimeService.js — Authoritative Showtime, Seat Validation & Pricing Service
+ * services/showtimeService.js - Authoritative Showtime, Seat Validation & Pricing Service
  *
- * Single Source of Truth cho Suất chiếu, Phòng chiếu, Sơ đồ ghế và Giá vé.
- * Loại bỏ hoàn toàn fallback dựa trên client.
+ * Single Source of Truth cho Suat chieu, Phong chieu, So do ghe va Gia ve.
+ * Loai bo hoan toan fallback dua tren client.
  */
 
 const cinemas = require('../data/cinemas');
 
-// Các khung giờ chiếu hợp lệ theo loại phòng
+// Cac khung gio chieu hop le theo loai phong
 const VALID_SLOTS = {
     IMAX: ['10:00', '13:00', '16:30', '20:00'],
     VIP: ['11:30', '14:30', '18:00', '21:00'],
@@ -15,7 +15,7 @@ const VALID_SLOTS = {
 };
 
 /**
- * Lấy ngày hôm nay định dạng YYYY-MM-DD theo múi giờ Việt Nam GMT+7
+ * Lay ngay hom nay dinh dang YYYY-MM-DD theo mui gio Viet Nam GMT+7
  */
 function getTodayVN() {
     const vnDate = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
@@ -24,7 +24,7 @@ function getTodayVN() {
 }
 
 /**
- * Lấy giờ hiện tại HH:mm theo múi giờ Việt Nam GMT+7
+ * Lay gio hien tai HH:mm theo mui gio Viet Nam GMT+7
  */
 function getCurrentTimeVN() {
     const vnDate = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
@@ -33,17 +33,17 @@ function getCurrentTimeVN() {
 }
 
 /**
- * Phân tích và tra cứu chi tiết suất chiếu từ showtimeId
- * Cấu trúc chuẩn: st_${cinemaId}_${hallId}_${movieId}_${dateStr}_${slotRaw}
+ * Phan tich va tra cuu chi tiet suat chieu tu showtimeId
+ * Cau truc chuan: st_${cinemaId}_${hallId}_${movieId}_${dateStr}_${slotRaw}
  */
 function lookupShowtime(showtimeId) {
     if (!showtimeId || typeof showtimeId !== 'string' || !showtimeId.startsWith('st_')) {
         return { error: 'Mã suất chiếu không hợp lệ hoặc không đúng định dạng', status: 400 };
     }
 
-    const clean = showtimeId.slice(3); // Bỏ 'st_'
+    const clean = showtimeId.slice(3); // Bo 'st_'
 
-    // 1. Tìm rạp chiếu tương ứng
+    // 1. Tim rap chieu tuong ung
     const cinema = cinemas.find(c => clean.startsWith(`${c.id}_`));
     if (!cinema) {
         return { error: 'Không tìm thấy rạp chiếu tương ứng với suất chiếu này', status: 404 };
@@ -51,7 +51,7 @@ function lookupShowtime(showtimeId) {
 
     const afterCinema = clean.slice(cinema.id.length + 1);
 
-    // 2. Tìm phòng chiếu tương ứng
+    // 2. Tim phong chieu tuong ung
     const hall = cinema.halls.find(h => afterCinema.startsWith(`${h.id}_`));
     if (!hall) {
         return { error: 'Không tìm thấy phòng chiếu tương ứng trong rạp', status: 404 };
@@ -73,13 +73,13 @@ function lookupShowtime(showtimeId) {
 
     const slot = `${slotRaw.slice(0, 2)}:${slotRaw.slice(2)}`;
 
-    // 3. Kiểm tra khung giờ chiếu có thuộc danh mục mở bán của phòng chiếu không
+    // 3. Kiem tra khung gio chieu co thuoc danh muc mo ban cua phong chieu khong
     const allowedSlots = VALID_SLOTS[hall.type] || VALID_SLOTS.STANDARD;
     if (!allowedSlots.includes(slot)) {
         return { error: `Khung giờ chiếu ${slot} không nằm trong lịch chiếu mở bán của phòng ${hall.name}`, status: 400 };
     }
 
-    // 4. Kiểm tra thời gian: Suất chiếu không được ở trong quá khứ
+    // 4. Kiem tra thoi gian: Suat chieu khong duoc o trong qua khu
     const today = getTodayVN();
     if (dateStr < today) {
         return { error: `Suất chiếu ngày ${dateStr} đã kết thúc trong quá khứ, không thể đặt vé`, status: 400 };
@@ -92,7 +92,7 @@ function lookupShowtime(showtimeId) {
         }
     }
 
-    // Tính endTime (2 tiếng sau startTime)
+    // Tinh endTime (2 tieng sau startTime)
     const [h, m] = slot.split(':').map(Number);
     const endH = (h + 2) % 24;
     const endTime = `${String(endH).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
@@ -117,7 +117,7 @@ function lookupShowtime(showtimeId) {
 }
 
 /**
- * Xác thực danh sách ghế và tính toán đơn giá Server-side chính xác
+ * Xac thuc danh sach ghe va tinh toan don gia Server-side chinh xac
  */
 function validateAndPriceSeats(showtime, requestedSeats, clientTotalAmount) {
     if (!Array.isArray(requestedSeats) || requestedSeats.length === 0) {
@@ -128,7 +128,7 @@ function validateAndPriceSeats(showtime, requestedSeats, clientTotalAmount) {
         return { error: 'Mỗi lần đặt vé chỉ được chọn tối đa 8 ghế', status: 400 };
     }
 
-    // 1. Kiểm tra ghế trùng lặp trong request
+    // 1. Kiem tra ghe trung lap trong request
     const seatCodeSet = new Set();
     for (const s of requestedSeats) {
         if (!s || !s.code || typeof s.code !== 'string') {
@@ -144,7 +144,7 @@ function validateAndPriceSeats(showtime, requestedSeats, clientTotalAmount) {
     let calculatedTotal = 0;
     const validatedSeats = [];
 
-    // 2. Xác thực từng ghế dựa trên layout chuẩn của phòng chiếu
+    // 2. Xac thuc tung ghe dua tren layout chuan cua phong chieu
     for (const seat of requestedSeats) {
         const code = String(seat.code).trim().toUpperCase();
         const match = code.match(/^([A-Z])([1-9]\d*)$/);
@@ -156,7 +156,7 @@ function validateAndPriceSeats(showtime, requestedSeats, clientTotalAmount) {
         const colNum = parseInt(match[2], 10);
         const rowIndex = rowLetter.charCodeAt(0) - 65; // A -> 0, B -> 1 ...
 
-        // Kiểm tra giới hạn hàng
+        // Kiem tra gioi han hang
         if (rowIndex < 0 || rowIndex >= showtime.rows) {
             const maxRowLetter = String.fromCharCode(65 + showtime.rows - 1);
             return {
@@ -165,7 +165,7 @@ function validateAndPriceSeats(showtime, requestedSeats, clientTotalAmount) {
             };
         }
 
-        // Kiểm tra giới hạn cột
+        // Kiem tra gioi han cot
         if (colNum < 1 || colNum > showtime.cols) {
             return {
                 error: `Ghế [${code}] không hợp lệ: Số cột '${colNum}' vượt quá số cột tối đa của phòng chiếu (${showtime.cols} ghế/hàng)`,
@@ -173,7 +173,7 @@ function validateAndPriceSeats(showtime, requestedSeats, clientTotalAmount) {
             };
         }
 
-        // 3. Tính toán loại ghế và đơn giá Server-side chính thức
+        // 3. Tinh toan loai ghe va don gia Server-side chinh thuc
         let canonicalType = 'STANDARD';
         let canonicalPrice = showtime.price;
 
@@ -190,7 +190,7 @@ function validateAndPriceSeats(showtime, requestedSeats, clientTotalAmount) {
             canonicalType = 'PREMIUM';
             canonicalPrice = 110000;
         } else {
-            // Phòng STANDARD
+            // Phong STANDARD
             if (rowIndex === showtime.rows - 1) {
                 canonicalType = 'SWEETBOX';
                 canonicalPrice = 150000;
@@ -203,7 +203,7 @@ function validateAndPriceSeats(showtime, requestedSeats, clientTotalAmount) {
             }
         }
 
-        // 4. Phát hiện can thiệp giá hoặc loại ghế từ client (Price Tampering Protection)
+        // 4. Phat hien can thiep gia hoac loai ghe tu client (Price Tampering Protection)
         if (seat.type && String(seat.type).toUpperCase() !== canonicalType) {
             return {
                 error: `Loại ghế [${code}] không khớp cấu hình phòng (hệ thống: ${canonicalType}, client gửi: ${seat.type})`,
@@ -226,7 +226,7 @@ function validateAndPriceSeats(showtime, requestedSeats, clientTotalAmount) {
         });
     }
 
-    // 5. Kiểm tra tổng tiền
+    // 5. Kiem tra tong tien
     if (clientTotalAmount !== undefined && Number(clientTotalAmount) !== calculatedTotal) {
         return {
             error: `Tổng tiền thanh toán không khớp với bảng giá hệ thống (hệ thống: ${calculatedTotal} VND, client: ${clientTotalAmount} VND)`,

@@ -14,7 +14,7 @@ import { getPosterUrl, getBackdropOrYoutubeThumbnail, parseGenres } from "../uti
 import { apiUrl } from "../config/api";
 
 
-/* ─────────── Constants ─────────── */
+/* Constants */
 const GENRE_METADATA = {
   "all": { label: "Tất cả" },
   "Action": { label: "Hành Động" },
@@ -49,7 +49,7 @@ const SORT_OPTIONS = [
   { id: "title", label: "Tên Phim (A-Z)" }
 ];
 
-/* ─────────── Accessibility hook ─────────── */
+/* Accessibility hook */
 function useReducedMotion() {
   const [reduced, setReduced] = useState(
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -63,8 +63,8 @@ function useReducedMotion() {
   return reduced;
 }
 
-/* ─────────── Shared style objects ─────────── */
-// Cards start at opacity:0 via CSS animation fill-mode:both — no JS frame gap
+/* Shared style objects */
+// Cards start at opacity:0 via CSS animation fill-mode:both - no JS frame gap
 const CARD_BASE = {
   background: "rgba(13,17,23,0.88)",
   border: "1px solid rgba(255,255,255,0.06)",
@@ -89,7 +89,7 @@ const GLASS_PANEL = {
   boxShadow: "0 32px 64px rgba(0,0,0,0.65)",
 };
 
-/* ─────────── Component ─────────── */
+/* Component */
 export default function MoviesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -129,7 +129,7 @@ export default function MoviesPage() {
   const headerRef = useRef(null);
   const pageSize = viewMode === "widescreen" ? 12 : 18;
 
-  /* ── Parallax orb (transform only — no expensive props) ── */
+  /* Parallax orb (transform only - no expensive props) */
   useEffect(() => {
     if (reducedMotion || !orbRef.current) return;
     const onScroll = () => gsap.set(orbRef.current, { y: window.scrollY * 0.35 });
@@ -137,7 +137,7 @@ export default function MoviesPage() {
     return () => window.removeEventListener("scroll", onScroll);
   }, [reducedMotion]);
 
-  /* ── Header entrance ── */
+  /* Header entrance */
   useEffect(() => {
     if (reducedMotion || !headerRef.current) return;
     gsap.fromTo(headerRef.current,
@@ -146,9 +146,9 @@ export default function MoviesPage() {
     );
   }, [reducedMotion]);
 
-  // NOTE: stagger is handled via CSS animationDelay per card — no GSAP needed here.
+  // NOTE: stagger is handled via CSS animationDelay per card - no GSAP needed here.
 
-  /* ── Sync URL → state ── */
+  /* Sync URL -> state */
   useEffect(() => {
     const qParam = searchParams.get("q") || searchParams.get("keyword") || "";
     const gParam = searchParams.get("genre") || "all";
@@ -162,7 +162,7 @@ export default function MoviesPage() {
     setPage(isNaN(pageParam) ? 0 : pageParam); setViewMode(viewParam);
   }, [searchParams]);
 
-  /* ── Close dropdown on outside click ── */
+  /* Close dropdown on outside click */
   useEffect(() => {
     const h = (e) => {
       if (sortDropdownRef.current && !sortDropdownRef.current.contains(e.target))
@@ -172,7 +172,7 @@ export default function MoviesPage() {
     return () => document.removeEventListener("mousedown", h);
   }, []);
 
-  /* ── Fetch genres ── */
+  /* Fetch genres */
   useEffect(() => {
     fetch(apiUrl("/api/v1/movies/genres"))
       .then(r => r.ok ? r.json() : null)
@@ -190,7 +190,7 @@ export default function MoviesPage() {
     setSearchParams(params);
   };
 
-  /* ── Fetch movies ── */
+  /* Fetch movies */
   useEffect(() => {
     let live = true;
     setLoading(true); setError(null);
@@ -219,7 +219,7 @@ export default function MoviesPage() {
     return () => { live = false; };
   }, [keyword, selectedGenre, selectedStatus, sortBy, order, page, pageSize]);
 
-  /* ── Handlers ── */
+  /* Handlers */
   const handleSearchSubmit = (e) => { e.preventDefault(); setKeyword(searchInput); setPage(0); updateUrlParams({ q: searchInput.trim(), page: 0 }); };
   const handleClearSearch = () => { setSearchInput(""); setKeyword(""); setPage(0); updateUrlParams({ q: "", page: 0 }); };
   const handleGenreSelect = (g) => { setSelectedGenre(g); setIsGenreDrawerOpen(false); setPage(0); updateUrlParams({ genre: g, page: 0 }); };
@@ -247,7 +247,7 @@ export default function MoviesPage() {
     sortBy !== "popularity" || order !== "desc" || page !== 0
   );
 
-  /* ── Card hover helpers — only transition transform & shadow, never filter ── */
+  /* Card hover helpers - only transition transform & shadow, never filter */
   const cardIn = (e) => {
     if (reducedMotion) return;
     e.currentTarget.style.transform = "translateY(-8px) scale(1.02)";
@@ -273,29 +273,29 @@ export default function MoviesPage() {
   const btnIn = (e) => { e.currentTarget.style.background = "rgba(255,255,255,0.08)"; e.currentTarget.style.color = "white"; };
   const btnOut = (e) => { e.currentTarget.style.background = "rgba(255,255,255,0.03)"; e.currentTarget.style.color = "rgba(148,163,184,1)"; };
 
-  /* ─────────────────── JSX ─────────────────── */
+  /* JSX */
   return (
     <div
       className="noise-bg min-h-screen text-slate-100 font-sans selection:bg-[#ffb800] selection:text-[#07090E] overflow-x-hidden"
       style={{
         background: [
-          // Top: purple-violet bloom — rạp phim, vũ trụ
+          // Top: purple-violet bloom - rap phim, vu tru
           "radial-gradient(ellipse 180% 50% at 50% -8%, hsl(265,45%,14%) 0%, transparent 65%)",
           // Mid-left: indigo wash
           "radial-gradient(ellipse 70% 55% at -8% 50%, hsl(240,40%,10%) 0%, transparent 60%)",
-          // Bottom-right: warm amber ember — ánh đèn rạp
+          // Bottom-right: warm amber ember - anh den rap
           "radial-gradient(ellipse 65% 45% at 108% 95%, hsl(32,50%,10%) 0%, transparent 60%)",
-          // Base: midnight navy — không full đen như trước
+          // Base: midnight navy - khong full den nhu truoc
           "linear-gradient(180deg, hsl(226,28%,7%) 0%, hsl(223,24%,6%) 60%, hsl(220,20%,5%) 100%)",
         ].join(","),
-        // fixed = gradient render theo VIEWPORT, không phải document height
-        // → màu luôn thấy ở đúng vị trí dù scroll đến đâu
+        // fixed = gradient render theo VIEWPORT, khong phai document height
+        // -> mau luon thay o dung vi tri du scroll den dau
         backgroundAttachment: "fixed",
       }}
     >
       <Navbar />
 
-      {/* ── HEADER ── */}
+      {/* HEADER */}
       <section
         ref={headerRef}
         className="relative border-b border-white/[0.06] pt-10 pb-8 px-4 sm:px-8 lg:px-12 overflow-hidden"
@@ -349,7 +349,7 @@ export default function MoviesPage() {
         </div>
       </section>
 
-      {/* ── FILTER BAR — Glassmorphism ── */}
+      {/* FILTER BAR - Glassmorphism */}
       <section
         className="sticky top-16 z-30 border-b border-white/[0.06] py-3 px-4 sm:px-8 lg:px-12"
         style={{ background: "rgba(12,9,26,0.55)", backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", boxShadow: "0 4px 32px rgba(0,0,0,0.25)" }}
@@ -467,7 +467,7 @@ export default function MoviesPage() {
         )}
       </section>
 
-      {/* ── MAIN CONTENT ── */}
+      {/* MAIN CONTENT */}
       <main className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-8">
         {loading ? (
           viewMode === "grid"
@@ -492,7 +492,7 @@ export default function MoviesPage() {
         ) : (
           <div ref={gridRef}>
             {viewMode === "grid" ? (
-              /* ── Poster Grid ── */
+              /* Poster Grid */
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
                 {movies.map((movie, index) => {
                   const poster = getPosterUrl(movie.posterPath || movie.poster_path, "w342");
@@ -507,7 +507,7 @@ export default function MoviesPage() {
                       className="movie-card group relative flex flex-col overflow-hidden rounded-xl cursor-pointer"
                       style={{
                         ...CARD_BASE,
-                        // CSS animation handles stagger — browser applies before paint, no flash
+                        // CSS animation handles stagger - browser applies before paint, no flash
                         animation: reducedMotion
                           ? "none"
                           : `cardIn 0.45s cubic-bezier(0.16,1,0.3,1) ${index * 0.055}s both`,
@@ -554,7 +554,7 @@ export default function MoviesPage() {
                 })}
               </div>
             ) : (
-              /* ── Widescreen Grid ── */
+              /* Widescreen Grid */
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {movies.map((movie, index) => {
                   const backdrop = getBackdropOrYoutubeThumbnail(movie);
@@ -622,7 +622,7 @@ export default function MoviesPage() {
           </div>
         )}
 
-        {/* ── Pagination ── */}
+        {/* Pagination */}
         {!loading && totalPages > 1 && (
           <nav className="flex flex-wrap items-center justify-center gap-1.5 pt-8 pb-12 font-mono text-xs">
             {[
@@ -675,7 +675,7 @@ export default function MoviesPage() {
         )}
       </main>
 
-      {/* ── GENRE MODAL — Glassmorphism ── */}
+      {/* GENRE MODAL - Glassmorphism */}
       {isGenreDrawerOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
           style={{ background: "rgba(0,0,0,0.72)", backdropFilter: "blur(16px)" }}
@@ -709,7 +709,7 @@ export default function MoviesPage() {
         </div>
       )}
 
-      {/* ── TRAILER MODAL — Glassmorphism ── */}
+      {/* TRAILER MODAL - Glassmorphism */}
       {trailerMovie && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
           style={{ background: "rgba(0,0,0,0.88)", backdropFilter: "blur(24px)" }}

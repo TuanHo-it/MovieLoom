@@ -55,12 +55,10 @@ export default function HeroBanner({ movies = [], onSelectMovie, onOpenTrailer }
   return (
     <div className="w-full bg-[#000000] text-white px-4 sm:px-8 lg:px-12 pt-20 pb-6 sm:pt-24 sm:pb-8 font-sans select-none">
       <div className="max-w-7xl mx-auto flex flex-col lg:flex-row gap-6 items-stretch">
-        {/* 
-            CỘT TRÁI: MAIN TRAILER SPOTLIGHT (68%)
-            */}
+        {/* COT TRAI: MAIN TRAILER SPOTLIGHT (68%) */}
         <div className="w-full lg:w-[68%] relative rounded-2xl overflow-hidden bg-[#101014] border border-white/10 group aspect-[16/9] shadow-2xl flex flex-col justify-end shrink-0">
 
-          {/* Ảnh nền Backdrop */}
+          {/* Anh nen Backdrop */}
           <img
             src={getBackdropOrYoutubeThumbnail(currentMovie)}
             alt={currentMovie.title}
@@ -78,11 +76,11 @@ export default function HeroBanner({ movies = [], onSelectMovie, onOpenTrailer }
             className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
           />
 
-          {/* Lớp Gradient */}
+          {/* Lop Gradient */}
           <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
           <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-transparent to-transparent" />
 
-          {/* Nút điều hướng Carousel */}
+          {/* Nut dieu huong Carousel */}
           <button
             onClick={handlePrev}
             className="absolute left-3 top-1/2 -translate-y-1/2 p-3 rounded-xl bg-black/60 hover:bg-black/90 border border-white/20 text-white backdrop-blur-md transition-all duration-200 hover:scale-110 cursor-pointer z-20"
@@ -96,10 +94,10 @@ export default function HeroBanner({ movies = [], onSelectMovie, onOpenTrailer }
             <ChevronRight size={22} />
           </button>
 
-          {/* Khối Thông Tin & Poster nổi */}
+          {/* Khoi Thong Tin & Poster noi */}
           <div className="relative z-10 p-4 sm:p-6 flex items-end gap-4">
 
-            {/* Poster Thumbnail góc trái */}
+            {/* Poster Thumbnail goc trai */}
             <div
               className="relative shrink-0 w-16 sm:w-24 aspect-[2/3] rounded-xl overflow-hidden shadow-2xl border border-white/20 group/poster cursor-pointer"
               onClick={() => onSelectMovie && onSelectMovie(currentMovie)}
@@ -118,7 +116,7 @@ export default function HeroBanner({ movies = [], onSelectMovie, onOpenTrailer }
               </button>
             </div>
 
-            {/* Play Button & Tiêu đề */}
+            {/* Play Button & Tieu de */}
             <div className="flex-1 min-w-0 flex items-center gap-3.5">
               <button
                 onClick={() => onOpenTrailer && onOpenTrailer(currentMovie)}
@@ -147,9 +145,7 @@ export default function HeroBanner({ movies = [], onSelectMovie, onOpenTrailer }
           </div>
         </div>
 
-        {/* 
-            CỘT PHẢI: UP NEXT (32%)
-            */}
+        {/* COT PHAI: UP NEXT (32%) */}
         <div className="w-full lg:w-[32%] flex flex-col justify-between rounded-2xl bg-[#0d0d10] border border-white/10 p-4 shadow-xl shrink-0">
 
           {/* Header */}
@@ -163,7 +159,7 @@ export default function HeroBanner({ movies = [], onSelectMovie, onOpenTrailer }
             </span>
           </div>
 
-          {/* Danh sách trailers */}
+          {/* Danh sach trailers */}
           <div className="flex-1 flex flex-col justify-between gap-2.5 py-1">
             {displayList.slice(0, 3).map((item, idx) => (
               <div
@@ -174,7 +170,7 @@ export default function HeroBanner({ movies = [], onSelectMovie, onOpenTrailer }
                   : 'bg-[#121215]/80 border-white/5 hover:border-white/20 hover:bg-[#18181c]'
                   }`}
               >
-                {/* Poster dọc 2:3 */}
+                {/* Poster doc 2:3 */}
                 <div className="relative shrink-0 w-[58px] aspect-[2/3] rounded-lg overflow-hidden bg-black/60 border border-white/10 shadow-md">
                   <img
                     src={getPosterUrl(item.posterPath || item.poster_path, 'w185')}

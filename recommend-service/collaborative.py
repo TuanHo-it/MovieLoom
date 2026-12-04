@@ -44,10 +44,10 @@ class CollaborativeResponse(BaseModel):
 @dataclass(frozen=True)
 class CacheSnapshot:
     """
-    Snapshot dữ liệu cache bất biến (Deep Immutable Cache Snapshot).
-    Toàn bộ cấu trúc ratings_by_user, ratings_by_item và user_mean được bọc trong
-    MappingProxyType ở cả tầng ngoài lẫn các dictionary con bên trong.
-    Mọi hành vi cố tình gán đè thuộc tính hoặc sửa nested dict đều bị chặn bởi TypeError.
+    Snapshot du lieu cache bat bien (Deep Immutable Cache Snapshot).
+    Toan bo cau truc ratings_by_user, ratings_by_item va user_mean duoc boc trong
+    MappingProxyType o ca tang ngoai lan cac dictionary con ben trong.
+    Moi hanh vi co tinh gan de thuoc tinh hoac sua nested dict deu bi chan boi TypeError.
     """
     ratings_by_user: MappingProxyType
     ratings_by_item: MappingProxyType
@@ -65,7 +65,7 @@ _current_snapshot: CacheSnapshot = CacheSnapshot(
     loaded=False,
 )
 
-# Biến tương thích ngược ở cấp module (trỏ tới snapshot bất biến hiện hành)
+# Bien tuong thich nguoc o cap module (tro toi snapshot bat bien hien hanh)
 cached_ratings_by_user: MappingProxyType = _current_snapshot.ratings_by_user
 cached_ratings_by_item: MappingProxyType = _current_snapshot.ratings_by_item
 user_mean_ratings: MappingProxyType = _current_snapshot.user_mean_ratings
@@ -73,12 +73,12 @@ _cache_loaded: bool = False
 
 
 def get_snapshot() -> CacheSnapshot:
-    """Lấy snapshot cache hiện hành."""
+    """Lay snapshot cache hien hanh."""
     return _current_snapshot
 
 
 def calculate_user_means(ratings_by_user: Dict[int, Dict[int, float]]) -> Dict[int, float]:
-    """Tính trung bình rating của từng user."""
+    """Tinh trung binh rating cua tung user."""
     means: Dict[int, float] = {}
     for user_id, ratings in ratings_by_user.items():
         if ratings:
@@ -89,7 +89,7 @@ def calculate_user_means(ratings_by_user: Dict[int, Dict[int, float]]) -> Dict[i
 def _freeze_nested_ratings(
     raw_ratings: Dict[int, Dict[int, float]],
 ) -> MappingProxyType:
-    """Đóng băng dictionary hai chiều thành nested MappingProxyType bất biến."""
+    """Dong bang dictionary hai chieu thanh nested MappingProxyType bat bien."""
     frozen_map = {
         int(k): MappingProxyType({int(inner_k): float(v) for inner_k, v in (inner_dict or {}).items()})
         for k, inner_dict in (raw_ratings or {}).items()
@@ -102,7 +102,7 @@ def _publish_new_snapshot(
     new_ratings_by_item: Dict[int, Dict[int, float]],
     new_user_mean_ratings: Dict[int, float],
 ) -> CacheSnapshot:
-    """Công bố snapshot mới bằng Atomic Swap duy nhất và đóng băng toàn bộ cấu trúc dữ liệu."""
+    """Cong bo snapshot moi bang Atomic Swap duy nhat va dong bang toan bo cau truc du lieu."""
     global _current_snapshot, cached_ratings_by_user, cached_ratings_by_item, user_mean_ratings, _cache_loaded
 
     frozen_by_user = _freeze_nested_ratings(new_ratings_by_user)
@@ -115,10 +115,10 @@ def _publish_new_snapshot(
         user_mean_ratings=frozen_user_means,
         loaded=True,
     )
-    # ATOMIC SWAP trên một đối tượng duy nhất
+    # ATOMIC SWAP tren mot doi tuong duy nhat
     _current_snapshot = new_snapshot
 
-    # Đồng bộ các biến legacy
+    # Dong bo cac bien legacy
     cached_ratings_by_user = new_snapshot.ratings_by_user
     cached_ratings_by_item = new_snapshot.ratings_by_item
     user_mean_ratings = new_snapshot.user_mean_ratings
@@ -128,8 +128,8 @@ def _publish_new_snapshot(
 
 def set_cache_data(ratings_by_user_input: Dict[int, Dict[int, float]]) -> CacheSnapshot:
     """
-    Cập nhật nguyên tử (Atomic Snapshot Swap) toàn bộ cấu trúc cache từ dữ liệu đầu vào.
-    Xây dựng toàn bộ snapshot mới hoàn chỉnh trước khi công bố.
+    Cap nhat nguyen tu (Atomic Snapshot Swap) toan bo cau truc cache tu du lieu dau vao.
+    Xay dung toan bo snapshot moi hoan chinh truoc khi cong bo.
     """
     new_ratings_by_user: Dict[int, Dict[int, float]] = defaultdict(dict)
     new_ratings_by_item: Dict[int, Dict[int, float]] = defaultdict(dict)
@@ -149,7 +149,7 @@ def set_cache_data(ratings_by_user_input: Dict[int, Dict[int, float]]) -> CacheS
 
 
 def clear_cache_data() -> None:
-    """Làm sạch bộ nhớ cache (phục vụ kiểm thử cô lập)."""
+    """Lam sach bo nho cache (phuc vu kiem thu co lap)."""
     global _current_snapshot, cached_ratings_by_user, cached_ratings_by_item, user_mean_ratings, _cache_loaded
     empty_snapshot = CacheSnapshot(
         ratings_by_user=_EMPTY_PROXY,
@@ -165,7 +165,7 @@ def clear_cache_data() -> None:
 
 
 def is_cache_loaded(snapshot: Optional[CacheSnapshot] = None) -> bool:
-    """Kiểm tra cache đã được nạp dữ liệu hay chưa."""
+    """Kiem tra cache da duoc nap du lieu hay chua."""
     snap = snapshot if snapshot is not None else _current_snapshot
     return snap.loaded or bool(snap.ratings_by_user)
 
@@ -175,7 +175,7 @@ def get_user_mean_rating(
     default: float = 6.5,
     snapshot: Optional[CacheSnapshot] = None,
 ) -> float:
-    """Lấy điểm đánh giá trung bình của user từ snapshot cache (không bị stale reference)."""
+    """Lay diem danh gia trung binh cua user tu snapshot cache (khong bi stale reference)."""
     snap = snapshot if snapshot is not None else _current_snapshot
     return float(snap.user_mean_ratings.get(int(user_id), default))
 
@@ -184,7 +184,7 @@ def get_user_ratings_from_cache(
     user_id: int,
     snapshot: Optional[CacheSnapshot] = None,
 ) -> Dict[int, float]:
-    """Lấy bản sao ratings của user từ snapshot cache hiện hành."""
+    """Lay ban sao ratings cua user tu snapshot cache hien hanh."""
     snap = snapshot if snapshot is not None else _current_snapshot
     return dict(snap.ratings_by_user.get(int(user_id), {}))
     snap = snapshot if snapshot is not None else _current_snapshot
@@ -192,7 +192,7 @@ def get_user_ratings_from_cache(
 
 
 def _fetch_internal_json(url: str, secret: str, timeout: float = 5.0) -> Dict[str, Any]:
-    """Gọi Internal HTTP API có xác thực X-Internal-Secret và parse JSON trả về."""
+    """Goi Internal HTTP API co xac thuc X-Internal-Secret va parse JSON tra ve."""
     req = urllib.request.Request(
         url,
         headers={
@@ -212,8 +212,8 @@ def load_ratings_snapshot_from_api(
     page_size: int = 1000,
 ) -> bool:
     """
-    Kéo toàn bộ snapshot đánh giá theo cursor pagination từ Interaction Service Internal API
-    và thực hiện Atomic Snapshot Swap. Không truy vấn SQL trực tiếp sang DB khác.
+    Keo toan bo snapshot danh gia theo cursor pagination tu Interaction Service Internal API
+    va thuc hien Atomic Snapshot Swap. Khong truy van SQL truc tiep sang DB khac.
     """
     base_url = (interaction_url or os.getenv("INTERACTION_SERVICE_URL") or INTERACTION_SERVICE_URL).rstrip("/")
     secret = internal_secret if internal_secret is not None else (
@@ -295,7 +295,7 @@ def load_ratings_snapshot_from_api(
 
         new_user_mean_ratings = calculate_user_means(new_ratings_by_user)
 
-        # TRÁO ĐỔI NGUYÊN TỬ SNAPSHOT: Build hoàn tất rồi mới swap trong một bước
+        # Trao doi nguyen tu snapshot: Build hoan tat roi moi swap trong mot buoc
         snap = _publish_new_snapshot(new_ratings_by_user, new_ratings_by_item, new_user_mean_ratings)
         print(f"[SUCCESS] Đã load snapshot qua API gồm {len(snap.ratings_by_user)} users và {len(snap.ratings_by_item)} movies.")
         return True
@@ -306,19 +306,19 @@ def load_ratings_snapshot_from_api(
 
 def load_data_from_db(*_args: Any, **_kwargs: Any) -> bool:
     """
-    Entrypoint tương thích ngược cho CF refresh; ủy quyền hoàn toàn qua Internal API của interaction-service.
+    Entrypoint tuong thich nguoc cho CF refresh; uy quyen hoan toan qua Internal API cua interaction-service.
     """
     return load_ratings_snapshot_from_api()
 
 
 def ensure_cache_loaded(*_args: Any, **_kwargs: Any) -> None:
-    """Tự động nạp cache từ interaction-service lần đầu tiên nếu tiến trình hiện tại chưa nạp."""
+    """Tu dong nap cache tu interaction-service lan dau tien neu tien trinh hien tai chua nap."""
     if not is_cache_loaded():
         load_data_from_db()
 
 
 def start_refresh_scheduler(interval_minutes: int = 5) -> None:
-    """Khởi động BackgroundScheduler một lần duy nhất (không tạo trùng scheduler hoặc job)."""
+    """Khoi dong BackgroundScheduler mot lan duy nhat (khong tao trung scheduler hoac job)."""
     if scheduler.get_job(_SCHEDULER_JOB_ID) is None:
         scheduler.add_job(
             load_data_from_db,
@@ -333,14 +333,14 @@ def start_refresh_scheduler(interval_minutes: int = 5) -> None:
 
 
 def stop_refresh_scheduler() -> None:
-    """Tắt BackgroundScheduler an toàn khi đóng ứng dụng."""
+    """Tat BackgroundScheduler an toan khi dong ung dung."""
     if scheduler.running:
         scheduler.shutdown(wait=False)
         print("[INFO] Đã tắt Background Task và giải phóng bộ nhớ.")
 
 
 
-# CORE COLLABORATIVE FILTERING ALGORITHM (BẢO TOÀN NGUYÊN BẢN TOÁN HỌC)
+# Core collaborative filtering algorithm (Bao toan nguyen ban toan hoc)
 
 
 def item_similarity_adjusted_cosine(
@@ -349,14 +349,14 @@ def item_similarity_adjusted_cosine(
     snapshot: Optional[CacheSnapshot] = None,
 ) -> Tuple[float, Set[int]]:
     """
-    Tính độ tương đồng Adjusted Cosine giữa hai item từ cùng một snapshot cache nhất quán.
+    Tinh do tuong dong Adjusted Cosine giua hai item tu cung mot snapshot cache nhat quan.
     """
     snap = snapshot if snapshot is not None else _current_snapshot
 
     first_ratings = snap.ratings_by_item.get(first_item_id, {})
     second_ratings = snap.ratings_by_item.get(second_item_id, {})
 
-    # Tìm các user cùng đánh giá cả hai phim
+    # Tim cac user cung danh gia ca hai phim
     common_users = set(first_ratings).intersection(second_ratings)
 
     if len(common_users) < 2:
@@ -390,17 +390,17 @@ def recommend_item_based(
     snapshot: Optional[CacheSnapshot] = None,
 ) -> List[RecommendationItem]:
     """
-    Gợi ý Top-K phim theo Item-Based Collaborative Filtering.
-    Toàn bộ quá trình tính toán đọc nhất quán từ cùng một CacheSnapshot.
+    Goi y Top-K phim theo Item-Based Collaborative Filtering.
+    Toan bo qua trinh tinh toan doc nhat quan tu cung mot CacheSnapshot.
     """
-    # Khóa snapshot nhất quán từ đầu lượt tính toán
+    # Khoa snapshot nhat quan tu dau luot tinh toan
     snap = snapshot if snapshot is not None else _current_snapshot
 
     target_user_ratings = snap.ratings_by_user.get(user_id, {})
     if not target_user_ratings:
         return []
 
-    # Lọc ứng viên phim chưa được đánh giá bởi user hiện tại
+    # Loc ung vien phim chua duoc danh gia boi user hien tai
     all_movie_ids = set(snap.ratings_by_item)
     rated_movie_ids = set(target_user_ratings)
     candidate_movie_ids = all_movie_ids - rated_movie_ids
@@ -411,7 +411,7 @@ def recommend_item_based(
         weighted_score = 0.0
         similarity_total = 0.0
 
-        # Dùng set để lưu danh sách user duy nhất hỗ trợ sự tương đồng này
+        # Dung set de luu danh sach user duy nhat ho tro su tuong dong nay
         supporting_users: Set[int] = set()
 
         for rated_movie_id, user_score in target_user_ratings.items():
@@ -427,7 +427,7 @@ def recommend_item_based(
             weighted_score += similarity * user_score
             similarity_total += similarity
 
-            # Gộp các user chung vào set để tránh đếm trùng
+            # Gop cac user chung vao set de tranh dem trung
             supporting_users.update(common_users)
 
         if similarity_total == 0:

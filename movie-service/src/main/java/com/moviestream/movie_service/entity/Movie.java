@@ -83,13 +83,13 @@ public class Movie {
         this.createdAt = createdAt;
     }
 
-    // Tự động gán thời gian tạo khi insert
+    // Tu dong gan thoi gian tao khi insert
     @PrePersist
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();
     }
 
-    // 3. Getters và Setters
+    // 3. Getters va Setters
     public Long getId() {
         return id;
     }

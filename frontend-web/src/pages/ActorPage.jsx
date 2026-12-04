@@ -9,7 +9,7 @@ import { apiUrl } from '../config/api';
 
 const TMDB_KEY = import.meta.env.VITE_TMDB_API_KEY;
 
-// Lấy ảnh diễn viên từ TMDB API
+// Lay anh dien vien tu TMDB API
 async function fetchActorFromTMDB(actorName) {
   if (!TMDB_KEY || TMDB_KEY === 'your_tmdb_api_key_here') return null;
   try {
@@ -34,7 +34,7 @@ async function fetchActorFromTMDB(actorName) {
   }
 }
 
-// Helper tạo avatar initials khi không có ảnh
+// Helper tao avatar initials khi khong co anh
 function ActorInitials({ name, size = 'md' }) {
   const initials = name
     .split(' ')

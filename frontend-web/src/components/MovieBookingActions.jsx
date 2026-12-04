@@ -7,15 +7,15 @@ const MovieBookingActions = ({ movieId, movieTitle }) => {
     const [providers, setProviders] = useState(null);
     const links = generateBookingLinks(movieTitle);
 
-    // Gọi API TMDB để lấy danh sách nền tảng chiếu online (Netflix, Apple TV...)
+    // Goi API TMDB de lay danh sach nen tang chieu online (Netflix, Apple TV...)
     useEffect(() => {
         const fetchProviders = async () => {
             try {
-                // Lưu ý: Thay YOUR_TMDB_API_KEY bằng key thật của bạn
+                // Luu y: Thay YOUR_TMDB_API_KEY bang key that cua ban
                 const API_KEY = import.meta.env.TMDB_API_KEY;
                 const res = await axios.get(`https://api.themoviedb.org/3/movie/${movieId}/watch/providers?api_key=${API_KEY}`);
 
-                // Lấy dữ liệu provider tại Việt Nam (VN) hoặc mặc định US
+                // Lay du lieu provider tai Viet Nam (VN) hoac mac dinh US
                 const vnProviders = res.data.results?.VN || res.data.results?.US;
                 if (vnProviders && vnProviders.link) {
                     setProviders(vnProviders);
@@ -35,7 +35,7 @@ const MovieBookingActions = ({ movieId, movieTitle }) => {
             <h3 className="text-lg font-semibold text-gray-800 dark:text-white">Khám phá & Đặt vé</h3>
 
             <div className="flex flex-wrap gap-3">
-                {/* Nút Xem lịch chiếu / Tìm rạp */}
+                {/* Nut Xem lich chieu / Tim rap */}
                 <a
                     href={links.google}
                     target="_blank"
@@ -56,7 +56,7 @@ const MovieBookingActions = ({ movieId, movieTitle }) => {
                     CGV
                 </a>
 
-                {/* Render nút Xem Online nếu TMDB có trả về dữ liệu (Link từ JustWatch) */}
+                {/* Render nut Xem Online neu TMDB co tra ve du lieu (Link tu JustWatch) */}
                 {providers?.link && (
                     <a
                         href={providers.link}

@@ -86,7 +86,7 @@ export default function Navbar() {
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 h-16 flex items-center gap-4">
 
-        {/* ── Logo ── */}
+        {/* Logo */}
         <Link to="/" className="flex items-center gap-2 shrink-0 group mr-2">
           <div className="w-7 h-7 rounded-md bg-[#ffb800] flex items-center justify-center shrink-0">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" className="group-hover:scale-110 transition-transform">
@@ -102,7 +102,7 @@ export default function Navbar() {
           </span>
         </Link>
 
-        {/* ── Desktop nav links ── */}
+        {/* Desktop nav links */}
         <nav className="hidden lg:flex items-center gap-1 flex-1">
           {navLinks.map((link) => (
             <Link
@@ -121,10 +121,10 @@ export default function Navbar() {
           ))}
         </nav>
 
-        {/* ── Spacer (only on smaller screens where nav is hidden) ── */}
+        {/* Spacer (only on smaller screens where nav is hidden) */}
         <div className="flex-1 lg:hidden" />
 
-        {/* ── Search (expandable on mobile, always visible on md+) ── */}
+        {/* Search (expandable on mobile, always visible on md+) */}
         <div className="hidden md:block flex-none w-56 lg:w-64" ref={searchRef}>
           <form onSubmit={handleSearchSubmit} className="relative">
             <input
@@ -138,7 +138,7 @@ export default function Navbar() {
           </form>
         </div>
 
-        {/* ── Mobile search toggle ── */}
+        {/* Mobile search toggle */}
         <button
           className="md:hidden p-2 text-slate-400 hover:text-white transition"
           onClick={() => setSearchOpen(!searchOpen)}
@@ -146,10 +146,10 @@ export default function Navbar() {
           {searchOpen ? <X size={19} /> : <Search size={19} />}
         </button>
 
-        {/* ── Auth area ── */}
+        {/* Auth area */}
         <div className="flex items-center gap-2 shrink-0">
           {user ? (
-            /* Logged in — user avatar + dropdown */
+            /* Logged in - user avatar + dropdown */
             <div className="relative" ref={userRef}>
               <button
                 onClick={() => setUserMenuOpen(!userMenuOpen)}
@@ -232,7 +232,7 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* ── Mobile search bar (expandable) ── */}
+      {/* Mobile search bar (expandable) */}
       {searchOpen && (
         <div className="md:hidden px-4 pb-3 border-t border-white/[0.04]">
           <form onSubmit={handleSearchSubmit} className="relative mt-3">
@@ -249,7 +249,7 @@ export default function Navbar() {
         </div>
       )}
 
-      {/* ── Mobile nav drawer ── */}
+      {/* Mobile nav drawer */}
       {mobileOpen && (
         <div className="lg:hidden border-t border-white/[0.05] bg-[#07090E]/98 backdrop-blur-xl">
           <nav className="px-4 py-3 space-y-1">

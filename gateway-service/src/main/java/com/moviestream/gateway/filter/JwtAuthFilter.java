@@ -65,26 +65,26 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
         String path = normalizePath(request.getURI().getPath());
         HttpMethod method = request.getMethod();
 
-        // 0. Chặn toàn bộ Swagger UI và OpenAPI aggregation routes khi Swagger bị tắt
+        // 0. Chan toan bo Swagger UI va OpenAPI aggregation routes khi Swagger bi tat
         if (!swaggerEnabled && isSwaggerOrOpenApiPath(path)) {
             log.warn("[GATEWAY AUTH] Swagger/OpenAPI bị vô hiệu hóa trên môi trường hiện tại: {}", path);
             return errorResponse(exchange.getResponse(), HttpStatus.NOT_FOUND, "Swagger / OpenAPI documentation is disabled");
         }
 
-        // 1. Loại bỏ toàn bộ client-supplied identity headers để chống giả mạo danh tính
+        // 1. Loai bo toan bo client-supplied identity headers de chong gia mao danh tinh
         ServerHttpRequest.Builder requestBuilder = request.mutate();
         requestBuilder.headers(headers -> {
             headers.entrySet().removeIf(entry -> entry.getKey().toLowerCase().startsWith("x-user-"));
         });
 
-        // 2. Bỏ qua xác thực cho CORS Preflight request (OPTIONS)
+        // 2. Bo qua xac thuc cho CORS Preflight request (OPTIONS)
         if (CorsUtils.isPreFlightRequest(request) || HttpMethod.OPTIONS.equals(method)) {
             return chain.filter(exchange.mutate().request(requestBuilder.build()).build());
         }
 
         String authHeader = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
 
-        // 3. Xử lý Authorization Header nếu có
+        // 3. Xu ly Authorization Header neu co
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             String token = authHeader.substring(7).trim();
             if (token.isEmpty()) {
@@ -110,13 +110,13 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
             String fullName = claims.get("fullName", String.class);
             String normalizedRole = (role != null && !role.isBlank()) ? role.trim().toUpperCase() : "USER";
 
-            // Kiểm tra quyền Admin cho các route Admin
+            // Kiem tra quyen Admin cho cac route Admin
             if (isAdminPath(path) && !"ADMIN".equals(normalizedRole)) {
                 log.warn("[GATEWAY AUTH] Quyền truy cập bị từ chối cho {} (Role: {}): Cần quyền ADMIN trên {}", email, normalizedRole, path);
                 return errorResponse(exchange.getResponse(), HttpStatus.FORBIDDEN, "Bạn không có quyền truy cập quản trị");
             }
 
-            // Gắn trusted identity headers từ claims đã được xác minh bằng chữ ký số
+            // Gan trusted identity headers tu claims da duoc xac minh bang chu ky so
             requestBuilder.header("X-User-Email", email != null ? email : "");
             requestBuilder.header("X-User-Id", userId != null ? String.valueOf(userId) : "");
             requestBuilder.header("X-User-Role", normalizedRole);
@@ -125,21 +125,21 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
             return chain.filter(exchange.mutate().request(requestBuilder.build()).build());
         }
 
-        // 4. Kiểm tra endpoint yêu cầu đăng nhập nếu không có JWT
+        // 4. Kiem tra endpoint yeu cau dang nhap neu khong co JWT
         if (isProtectedPath(method, path)) {
             log.warn("[GATEWAY AUTH] Thiếu Authorization Header trên protected path: {} {}", method, path);
             return errorResponse(exchange.getResponse(), HttpStatus.UNAUTHORIZED, "Yêu cầu đăng nhập để truy cập tài nguyên này");
         }
 
-        // 5. Cho phép đi tiếp với request public (đã loại bỏ identity headers của client)
+        // 5. Cho phep di tiep voi request public (da loai bo identity headers cua client)
         return chain.filter(exchange.mutate().request(requestBuilder.build()).build());
     }
 
     private String normalizePath(String rawPath) {
         if (rawPath == null || rawPath.isBlank()) return "/";
-        // Chuẩn hóa multiple slashes thành single slash (chống bypass bằng //admin hoặc ///bookings)
+        // Chuan hoa multiple slashes thanh single slash (chong bypass bang //admin hoac ///bookings)
         String normalized = rawPath.replaceAll("/+", "/");
-        // Bỏ trailing slash nếu không phải root path (ví dụ /bookings/ -> /bookings)
+        // Bo trailing slash neu khong phai root path (vi du /bookings/ -> /bookings)
         if (normalized.length() > 1 && normalized.endsWith("/")) {
             normalized = normalized.substring(0, normalized.length() - 1);
         }
@@ -173,12 +173,12 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
     private boolean isProtectedPath(HttpMethod method, String path) {
         if (path == null) return false;
 
-        // Admin paths luôn yêu cầu xác thực và quyền ADMIN
+        // Admin paths luon yeu cau xac thuc va quyen ADMIN
         if (isAdminPath(path)) {
             return true;
         }
 
-        // VNPay return / IPN callbacks là public để cổng thanh toán hoặc browser redirect về
+        // VNPay return / IPN callbacks la public de cong thanh toan hoac browser redirect ve
         if (isVnPayCallback(path)) {
             return false;
         }
@@ -190,12 +190,12 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
             return true;
         }
 
-        // Collaborative filtering recommendations (cá nhân hóa theo user)
+        // Collaborative filtering recommendations (ca nhan hoa theo user)
         if (path.startsWith("/api/v1/collaborative/") || path.equals("/api/v1/collaborative")) {
             return true;
         }
 
-        // Ratings: GET xem đánh giá phim là public, đánh giá/sửa đánh giá là protected
+        // Ratings: GET xem danh gia phim la public, danh gia/sua danh gia la protected
         if (path.startsWith("/api/v1/ratings")) {
             if (HttpMethod.GET.equals(method) && path.startsWith("/api/v1/ratings/movie/")) {
                 return false;
@@ -203,14 +203,14 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
             return true;
         }
 
-        // Booking routes (cả direct routes lẫn backend proxy)
+        // Booking routes (ca direct routes lan backend proxy)
         if (path.startsWith("/bookings")
                 || path.startsWith("/api/v1/tickets/bookings")
                 || path.startsWith("/api/v1/booking/bookings")) {
             return true;
         }
 
-        // Payments routes (ngoại trừ VNPay callback đã lọc ở trên)
+        // Payments routes (ngoai tru VNPay callback da loc o tren)
         if (path.startsWith("/payments")
                 || path.startsWith("/api/v1/tickets/payments")
                 || path.startsWith("/api/v1/booking/payments")) {
@@ -241,6 +241,6 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
 
     @Override
     public int getOrder() {
-        return -10; // Chạy trước LoggingFilter
+        return -10; // Chay truoc LoggingFilter
     }
 }

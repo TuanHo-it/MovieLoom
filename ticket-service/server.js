@@ -1,9 +1,9 @@
 /**
- * server.js — Express.js Ticket Service
+ * server.js - Express.js Ticket Service
  * Port: 8002
  *
- * Cinema ticket vendor API cho MovieLoom tích hợp MySQL Persistence & VNPay Sandbox.
- * Hỗ trợ xác thực JWT độc lập chuẩn HMAC-SHA256 và RBAC.
+ * Cinema ticket vendor API cho MovieLoom tich hop MySQL Persistence & VNPay Sandbox.
+ * Ho tro xac thuc JWT doc lap chuan HMAC-SHA256 va RBAC.
  */
 
 const express = require('express');
@@ -24,7 +24,7 @@ const app = express();
 app.set('trust proxy', 1);
 const PORT = process.env.PORT || 8002;
 
-// ─── Middleware ───────────────────────────────────────────────────────────────
+// Middleware
 app.use(cors({
     origin: CORS_ORIGINS,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
@@ -41,7 +41,7 @@ app.use((req, res, next) => {
     next();
 });
 
-// ─── Routes ──────────────────────────────────────────────────────────────────
+// Routes
 app.get('/health', async (req, res) => {
     let dbStatus = 'CONNECTED';
     let dbError = null;
@@ -67,7 +67,7 @@ app.get('/health', async (req, res) => {
     });
 });
 
-// ─── Swagger / OpenAPI Documentation ─────────────────────────────────────────
+// Swagger / OpenAPI Documentation
 setupSwagger(app);
 
 app.use('/cinemas', cinemasRouter);
@@ -77,18 +77,18 @@ app.use('/payments', paymentsRouter);
 app.use('/admin', adminRouter);
 app.use('/internal', internalRouter);
 
-// ─── 404 Handler ─────────────────────────────────────────────────────────────
+// 404 Handler
 app.use((req, res) => {
     res.status(404).json({ error: `Endpoint không tồn tại: ${req.method} ${req.url}` });
 });
 
-// ─── Error Handler ────────────────────────────────────────────────────────────
+// Error Handler
 app.use((err, req, res, next) => {
     console.error('[ERROR]', err);
     res.status(500).json({ error: 'Lỗi server nội bộ', message: err.message });
 });
 
-// ─── Start Server & Khởi tạo Database ─────────────────────────────────────────
+// Start Server & Khoi tao Database
 async function startServer() {
     try {
         await initDatabase();

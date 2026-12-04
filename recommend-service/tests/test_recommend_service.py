@@ -1,11 +1,11 @@
 """
 recommend-service/tests/test_recommend_service.py
-Bộ kiểm thử tích hợp và đơn vị toàn diện cho Recommend Service (R2):
+Bo kiem thu tich hop va don vi toan dien cho Recommend Service (R2):
 1. Content-Based Filtering (content_based.py)
 2. Collaborative Filtering & Baseline Parity (collaborative.py)
 3. Hybrid Recommendation & Dynamic Alpha (hybrid.py)
 4. FastAPI Entrypoint & Endpoints Integration (main.py)
-5. Decoupling & Module Boundary Verification (Không phụ thuộc ai-service, không tải SentenceTransformer/Gemini)
+5. Decoupling & Module Boundary Verification (Khong phu thuoc ai-service, khong tai SentenceTransformer/Gemini)
 """
 
 import ast
@@ -23,7 +23,7 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 
-# Đảm bảo thư mục recommend-service nằm đầu sys.path
+# Dam bao thu muc recommend-service nam dau sys.path
 SERVICE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if SERVICE_DIR not in sys.path:
     sys.path.insert(0, SERVICE_DIR)
@@ -36,7 +36,7 @@ from content_based import ContentBasedContext, MovieNotFoundError
 
 
 def make_fixture_context(dim: int = 8) -> ContentBasedContext:
-    """Khởi tạo context giả lập 5 bộ phim với số chiều dim=8 để test nhanh."""
+    """Khoi tao context gia lap 5 bo phim voi so chieu dim=8 de test nhanh."""
     v1 = np.array([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0][:dim], dtype=np.float32)
     v2 = np.array([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0][:dim], dtype=np.float32)
     v3 = np.array([0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0][:dim], dtype=np.float32)
@@ -140,9 +140,7 @@ def make_fixture_context(dim: int = 8) -> ContentBasedContext:
     )
 
 
-# ==============================================================================
 # 1. CONTENT-BASED FILTERING TESTS
-# ==============================================================================
 
 class TestContentBasedFiltering(unittest.TestCase):
     def setUp(self):
@@ -258,9 +256,7 @@ class TestContentBasedFiltering(unittest.TestCase):
         self.assertEqual(rec_ids_exact[0], 18)
 
 
-# ==============================================================================
 # 2. COLLABORATIVE FILTERING TESTS
-# ==============================================================================
 
 class TestCollaborativeFiltering(unittest.TestCase):
     def setUp(self):
@@ -295,9 +291,7 @@ class TestCollaborativeFiltering(unittest.TestCase):
             snap.user_mean_ratings[1] = 1.0
 
 
-# ==============================================================================
 # 3. HYBRID RECOMMENDATION TESTS
-# ==============================================================================
 
 class TestHybridRecommendation(unittest.TestCase):
     def setUp(self):
@@ -331,21 +325,21 @@ class TestHybridRecommendation(unittest.TestCase):
 
     def test_hybrid_uses_real_cf_prediction_vs_user_mean_fallback(self):
         """
-        Xác minh Hybrid phân biệt rành mạch giữa CF predicted score thật và fallback user_mean.
-        1. Phim trong cf_scores nhận đúng CF prediction != user_mean.
-        2. Phim không trong cf_scores nhận đúng fallback user_mean.
+        Xac minh Hybrid phan biet ranh mach giua CF predicted score that va fallback user_mean.
+        1. Phim trong cf_scores nhan dung CF prediction != user_mean.
+        2. Phim khong trong cf_scores nhan dung fallback user_mean.
         3. cf_norm_score = (cf_pred - 1.0) / 9.0.
         4. hybrid_score = alpha_cb * cb_score + alpha_cf * cf_norm_score.
         """
-        # Cấu hình CF cache: Phim 101 và 102 tương đồng cao (Adjusted Cosine = 1.0)
+        # Cau hinh CF cache: Phim 101 va 102 tuong dong cao (Adjusted Cosine = 1.0)
         collaborative.set_cache_data({
             1: {101: 9.0, 102: 9.0, 105: 5.0},
             2: {101: 8.0, 102: 8.0, 105: 4.0},
-            # User mục tiêu (id=99) đánh giá 101=9.0 và 104=3.0 -> user_mean = (9+3)/2 = 6.0
+            # User muc tieu (id=99) danh gia 101=9.0 va 104=3.0 -> user_mean = (9+3)/2 = 6.0
             99: {101: 9.0, 104: 3.0},
         })
 
-        # Phim 102 có CF prediction cho user 99 là 9.0 (dựa trên tương đồng với 101)
+        # Phim 102 co CF prediction cho user 99 la 9.0 (dua tren tuong dong voi 101)
         cf_recs = collaborative.recommend_item_based(user_id=99, top_k=5)
         self.assertEqual(len(cf_recs), 1)
         self.assertEqual(cf_recs[0].movie_id, 102)
@@ -362,7 +356,7 @@ class TestHybridRecommendation(unittest.TestCase):
             self.assertEqual(res.cf_weight, 0.30)
             self.assertEqual(res.user_ratings_count, 2)
 
-            # 1. Tìm phim 102 (CÓ CF prediction = 9.0)
+            # 1. Tim phim 102 (CO CF prediction = 9.0)
             rec_102 = next((r for r in res.recommendations if r.id == 102), None)
             self.assertIsNotNone(rec_102, "Phim 102 phải có mặt trong kết quả Hybrid")
             self.assertEqual(rec_102.cf_predicted_score, 9.0, "Phim 102 phải nhận đúng điểm CF prediction = 9.0")
@@ -376,7 +370,7 @@ class TestHybridRecommendation(unittest.TestCase):
             self.assertFalse(rec_102.booking_boosted)
             self.assertEqual(rec_102.final_score, rec_102.hybrid_score)
 
-            # 2. Tìm phim khác (KHÔNG có CF prediction -> fallback user_mean = 6.0)
+            # 2. Tim phim khac (KHONG co CF prediction -> fallback user_mean = 6.0)
             rec_other = next((r for r in res.recommendations if r.id != 102), None)
             self.assertIsNotNone(rec_other)
             self.assertEqual(rec_other.cf_predicted_score, 6.0, "Phim không có CF prediction phải nhận đúng fallback user_mean = 6.0")
@@ -388,9 +382,7 @@ class TestHybridRecommendation(unittest.TestCase):
             self.assertAlmostEqual(rec_other.hybrid_score, expected_hybrid_other, places=4)
 
 
-# ==============================================================================
 # 4. FASTAPI APP ENDPOINTS & LIFECYCLE TESTS
-# ==============================================================================
 
 class TestRecommendServiceFastAPIApp(unittest.TestCase):
     def setUp(self):
@@ -420,24 +412,24 @@ class TestRecommendServiceFastAPIApp(unittest.TestCase):
         self.assertTrue(cf_res["cache_loaded"])
 
     def test_similar_movies_endpoint(self):
-        """TASK 2 (R2.1): Xác minh API contract của Similar Movies bảo toàn 100% field cũ và alias mới."""
+        """TASK 2 (R2.1): Xac minh API contract cua Similar Movies bao toan 100% field cu va alias moi."""
         res = recommend_main.get_similar_movies(movie_id=101, top_k=2)
         self.assertEqual(res["status"], "success")
         self.assertEqual(res["target_movie_id"], 101)
 
-        # 1. Các trường cũ bắt buộc trước R2 để không phá vỡ callers hiện hữu:
+        # 1. Cac truong cu bat buoc truoc R2 de khong pha vo callers hien huu:
         self.assertIn("target_title", res)
         self.assertEqual(res["target_title"], "Action Alpha")
         self.assertIn("total_candidates", res)
         self.assertEqual(res["total_candidates"], 2)
 
-        # 2. Các alias mới được duy trì tương thích:
+        # 2. Cac alias moi duoc duy tri tuong thich:
         self.assertIn("target_movie_title", res)
         self.assertEqual(res["target_movie_title"], "Action Alpha")
         self.assertIn("total_results", res)
         self.assertEqual(res["total_results"], 2)
 
-        # 3. Mảng kết quả và metadata chi tiết:
+        # 3. Mang ket qua va metadata chi tiet:
         self.assertEqual(len(res["similar_movies"]), 2)
         top1 = res["similar_movies"][0]
         self.assertEqual(top1["id"], 102)
@@ -450,11 +442,11 @@ class TestRecommendServiceFastAPIApp(unittest.TestCase):
             self.assertIn(expected_key, top1)
 
     def test_no_collab_alias_file_and_single_cf_source(self):
-        """TASK 1 (R2.1): Xác minh file collab.py đã bị xóa và chỉ tồn tại duy nhất collaborative.py."""
+        """TASK 1 (R2.1): Xac minh file collab.py da bi xoa va chi ton tai duy nhat collaborative.py."""
         collab_file_path = os.path.join(SERVICE_DIR, "collab.py")
         self.assertFalse(os.path.exists(collab_file_path), "File collab.py không được phép tồn tại trên đĩa.")
 
-        # Xác nhận main và hybrid đều import từ cùng một module collaborative
+        # Xac nhan main va hybrid deu import tu cung mot module collaborative
         self.assertIs(recommend_main.collaborative, collaborative)
         self.assertIs(hybrid.collaborative, collaborative)
         self.assertIs(recommend_main.collaborative.scheduler, collaborative.scheduler)
@@ -507,7 +499,7 @@ class TestRecommendServiceFastAPIApp(unittest.TestCase):
                 self.assertEqual(reload_res["total_movies"], 5)
 
     def test_strict_isolation_from_ai_service(self):
-        """Kiểm tra không import SentenceTransformer, không import google.genai, không import ai-service."""
+        """Kiem tra khong import SentenceTransformer, khong import google.genai, khong import ai-service."""
         rec_modules = [recommend_main, content_based, collaborative, hybrid]
         for mod in rec_modules:
             src = inspect.getsource(mod)
@@ -528,7 +520,7 @@ class TestRecommendServiceFastAPIApp(unittest.TestCase):
                     self.assertNotIn("pymysql", mod_name)
 
     def test_r4_cf_snapshot_paginated_api_and_preserve_on_error(self):
-        """R4.DB-1: CF refresh kéo snapshot phân trang qua Internal API và giữ snapshot cũ nếu API lỗi."""
+        """R4.DB-1: CF refresh keo snapshot phan trang qua Internal API va giu snapshot cu neu API loi."""
         pages = [
             {
                 "items": [
@@ -567,7 +559,7 @@ class TestRecommendServiceFastAPIApp(unittest.TestCase):
         self.assertEqual(snap.ratings_by_user[10][101], 9.0)
         self.assertEqual(snap.ratings_by_user[11][103], 9.0)
 
-        # Khi API tạm thời lỗi -> không xóa snapshot đang có
+        # Khi API tam thoi loi -> khong xoa snapshot dang co
         with patch.object(collaborative, "_fetch_internal_json", side_effect=RuntimeError("connection refused")):
             ok_fail = collaborative.load_ratings_snapshot_from_api(
                 interaction_url="http://interaction-service:8083",
@@ -577,13 +569,13 @@ class TestRecommendServiceFastAPIApp(unittest.TestCase):
         self.assertEqual(collaborative.get_snapshot().ratings_by_user[10][101], 9.0)
 
     def test_r4_fix3_pagination_edge_cases_and_recovery(self):
-        """FIX 3: Ngăn chặn partial snapshot publication khi pagination gặp lỗi và xác minh fail-closed."""
-        # 0. Thiết lập snapshot ban đầu làm baseline
+        """FIX 3: Ngan chan partial snapshot publication khi pagination gap loi va xac minh fail-closed."""
+        # 0. Thiet lap snapshot ban dau lam baseline
         collaborative.set_cache_data({99: {901: 7.5}})
         baseline_snap = collaborative.get_snapshot()
         self.assertEqual(baseline_snap.ratings_by_user[99][901], 7.5)
 
-        # 1. hasMore=True nhưng items rỗng -> Không publish, giữ snapshot cũ
+        # 1. hasMore=True nhung items rong -> Khong publish, giu snapshot cu
         empty_items_page = {"items": [], "nextAfterId": 10, "hasMore": True}
         with patch.object(collaborative, "_fetch_internal_json", return_value=empty_items_page):
             ok = collaborative.load_ratings_snapshot_from_api(
@@ -593,7 +585,7 @@ class TestRecommendServiceFastAPIApp(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(collaborative.get_snapshot().ratings_by_user[99][901], 7.5)
 
-        # 2. hasMore=True nhưng nextAfterId không tăng (stalled/regressed cursor) -> Không publish
+        # 2. hasMore=True nhung nextAfterId khong tang (stalled/regressed cursor) -> Khong publish
         stalled_cursor_page = {
             "items": [{"userId": 88, "movieId": 801, "score": 9}],
             "nextAfterId": 0,
@@ -607,7 +599,7 @@ class TestRecommendServiceFastAPIApp(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(collaborative.get_snapshot().ratings_by_user[99][901], 7.5)
 
-        # 3. HTTP response sai định dạng (không phải dict hoặc items không phải list) -> Không publish
+        # 3. HTTP response sai dinh dang (khong phai dict hoac items khong phai list) -> Khong publish
         with patch.object(collaborative, "_fetch_internal_json", return_value={"items": "invalid_not_a_list", "hasMore": False}):
             ok = collaborative.load_ratings_snapshot_from_api(
                 interaction_url="http://interaction-service:8083",
@@ -616,7 +608,7 @@ class TestRecommendServiceFastAPIApp(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(collaborative.get_snapshot().ratings_by_user[99][901], 7.5)
 
-        # 3b. Thiếu trường hasMore -> Bắt buộc có hasMore -> Không publish, trả False, giữ snapshot cũ
+        # 3b. Thieu truong hasMore -> Bat buoc co hasMore -> Khong publish, tra False, giu snapshot cu
         with patch.object(
             collaborative,
             "_fetch_internal_json",
@@ -629,7 +621,7 @@ class TestRecommendServiceFastAPIApp(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(collaborative.get_snapshot().ratings_by_user[99][901], 7.5)
 
-        # 3c. hasMore không phải kiểu boolean (ví dụ string "false" hoặc int 1) -> Không publish, trả False, giữ snapshot cũ
+        # 3c. hasMore khong phai kieu boolean (vi du string "false" hoac int 1) -> Khong publish, tra False, giu snapshot cu
         with patch.object(
             collaborative,
             "_fetch_internal_json",
@@ -654,7 +646,7 @@ class TestRecommendServiceFastAPIApp(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(collaborative.get_snapshot().ratings_by_user[99][901], 7.5)
 
-        # 4. Exceed page limit: mock loop vượt max_pages với hasMore=True -> Không publish
+        # 4. Exceed page limit: mock loop vuot max_pages voi hasMore=True -> Khong publish
         def infinite_pages(url, secret, timeout=10.0):
             # parse current afterId
             from urllib.parse import parse_qs, urlparse
@@ -666,7 +658,7 @@ class TestRecommendServiceFastAPIApp(unittest.TestCase):
                 "hasMore": True,
             }
 
-        # Giả lập với mock max_pages nhỏ (bằng cách patch range hoặc gọi)
+        # Gia lap voi mock max_pages nho (bang cach patch range hoac goi)
         with patch("collaborative.range", return_value=range(3), create=True), patch.object(
             collaborative, "_fetch_internal_json", side_effect=infinite_pages
         ):
@@ -677,7 +669,7 @@ class TestRecommendServiceFastAPIApp(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(collaborative.get_snapshot().ratings_by_user[99][901], 7.5)
 
-        # 5. Phục hồi thành công ở lần refresh hợp lệ tiếp theo
+        # 5. Phuc hoi thanh cong o lan refresh hop le tiep theo
         valid_page = {
             "items": [
                 {"userId": 200, "movieId": 201, "score": 9.5},
@@ -696,7 +688,7 @@ class TestRecommendServiceFastAPIApp(unittest.TestCase):
         self.assertEqual(new_snap.ratings_by_user[200][201], 9.5)
 
     def test_r4_hybrid_api_decoupling_booking_boost_and_fallbacks(self):
-        """R4.DB-1: Hybrid lấy ratings + bookings (legacy email mapping) qua Internal APIs và fallback an toàn."""
+        """R4.DB-1: Hybrid lay ratings + bookings (legacy email mapping) qua Internal APIs va fallback an toan."""
         collaborative.set_cache_data({7: {101: 9.0}})
 
         def fake_fetch(url, secret, timeout=5.0):
@@ -718,24 +710,24 @@ class TestRecommendServiceFastAPIApp(unittest.TestCase):
         self.assertEqual(res.status, "success")
         self.assertEqual(res.user_ratings_count, 1)
         self.assertEqual(res.user_bookings_count, 1)
-        # Phim 104 có thể loại Drama trùng với phim đã đặt vé 103 (Drama Romance) -> được Booking Boost (+20%)
+        # Phim 104 co the loai Drama trung voi phim da dat ve 103 (Drama Romance) -> duoc Booking Boost (+20%)
         rec_104 = next((r for r in res.recommendations if r.id == 104), None)
         self.assertIsNotNone(rec_104)
         self.assertTrue(rec_104.booking_boosted)
         self.assertAlmostEqual(rec_104.final_score, rec_104.hybrid_score * 1.20, places=3)
 
-        # Fallback khi cả Interaction, Identity, Ticket tạm thời unreachable -> không trả rỗng, không 500
+        # Fallback khi ca Interaction, Identity, Ticket tam thoi unreachable -> khong tra rong, khong 500
         with patch.object(collaborative, "INTERNAL_SECRET", "sec-r4"), patch.object(
             collaborative, "_fetch_internal_json", side_effect=RuntimeError("upstream down")
         ):
             res_fb = hybrid.generate_hybrid_recommendations(user_id=7, top_k=5, context=self.ctx)
         self.assertEqual(res_fb.status, "success")
-        self.assertEqual(res_fb.user_ratings_count, 1)  # Lấy từ CF snapshot fallback
+        self.assertEqual(res_fb.user_ratings_count, 1)  # Lay tu CF snapshot fallback
         self.assertEqual(res_fb.user_bookings_count, 0)
         self.assertGreater(len(res_fb.recommendations), 0)
 
     def test_load_artifacts_normalizes_nan_release_date(self):
-        """Xác nhận load_artifacts chuẩn hóa release_date = float('nan') hoặc None thành chuỗi rỗng ''."""
+        """Xac nhan load_artifacts chuan hoa release_date = float('nan') hoac None thanh chuoi rong ''."""
         with tempfile.TemporaryDirectory() as tmpdir:
             v_path = os.path.join(tmpdir, "movie_vectors.npy")
             m_path = os.path.join(tmpdir, "movies_metadata.pkl")

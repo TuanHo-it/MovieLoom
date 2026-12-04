@@ -35,7 +35,7 @@ export default function CollaborativeRecommendationRow() {
                 const data = await response.json();
                 if (cancelled) return;
 
-                // Bóc tách dữ liệu từ API trả về
+                // Boc tach du lieu tu API tra ve
                 const recommendedMovies = (data.recommendations || [])
                     .map(item => ({
                         ...item.movie,
@@ -60,7 +60,7 @@ export default function CollaborativeRecommendationRow() {
         };
     }, []);
 
-    // Nếu đang tải hoặc không có phim nào được gợi ý (user mới chưa có rating) thì ẩn component
+    // Neu dang tai hoac khong co phim nao duoc goi y (user moi chua co rating) thi an component
     if (loading || movies.length === 0) {
         return null;
     }

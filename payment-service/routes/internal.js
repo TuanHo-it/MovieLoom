@@ -1,5 +1,5 @@
 /**
- * routes/internal.js — Internal Routes for Payment Service
+ * routes/internal.js - Internal Routes for Payment Service
  * All endpoints require valid X-Internal-Secret.
  */
 

@@ -1,7 +1,5 @@
--- ==============================================================================
--- Ticket Service (ticket-service) — V1 Schema
+-- Ticket Service (ticket-service) - V1 Schema
 -- Target database: movieloom_ticket_db / movieloom_ticket_test_db
--- ==============================================================================
 
 CREATE TABLE IF NOT EXISTS `bookings` (
   `id` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Mã đặt vé duy nhất',

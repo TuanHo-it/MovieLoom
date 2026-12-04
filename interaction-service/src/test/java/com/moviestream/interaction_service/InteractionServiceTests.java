@@ -84,7 +84,7 @@ class InteractionServiceTests {
         userMovieController = new UserMovieController(userMovieService, movieServiceClient, jwtService);
     }
 
-    // ─── Movie Rating Tests ──────────────────────────────────────────────────
+    // Movie Rating Tests
 
     @Test
     @DisplayName("Chấm điểm phim thành công (Điểm 1-10) và tính đúng điểm trung bình")
@@ -137,7 +137,7 @@ class InteractionServiceTests {
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(10.0, response.getBody().averageScore());
-        assertEquals(1L, response.getBody().ratingCount()); // Không tạo bản ghi trùng
+        assertEquals(1L, response.getBody().ratingCount()); // Khong tao ban ghi trung
         assertEquals(10, response.getBody().myScore());
     }
 
@@ -160,7 +160,7 @@ class InteractionServiceTests {
         assertNull(queryResponse.getBody().myScore());
     }
 
-    // ─── Watchlist & Favorites Tests ─────────────────────────────────────────
+    // Watchlist & Favorites Tests
 
     @Test
     @DisplayName("Quản lý Watchlist: Thêm, kiểm tra, truy vấn danh sách và xóa")
@@ -169,21 +169,21 @@ class InteractionServiceTests {
         request.addHeader("X-User-Id", "25");
         Authentication auth = createAuth("user25@test.com");
 
-        // 1. Thêm vào Watchlist (hỗ trợ cả Integer và Long trong JSON body)
+        // 1. Them vao Watchlist (ho tro ca Integer va Long trong JSON body)
         Map<String, Object> addReq = Map.of("movieId", 501);
         userMovieController.addToWatchlist(addReq, request, auth);
 
-        // 2. Kiểm tra inWatchlist
+        // 2. Kiem tra inWatchlist
         ResponseEntity<Map<String, Boolean>> check = userMovieController.checkInWatchlist(501L, request, auth);
         assertTrue(check.getBody().get("inWatchlist"));
 
-        // 3. Lấy danh sách Watchlist (được enrich MovieDTO từ movie-service)
+        // 3. Lay danh sach Watchlist (duoc enrich MovieDTO tu movie-service)
         movieServiceClient.seedMovie(501L, "Avatar 2");
         ResponseEntity<List<MovieDTO>> list = userMovieController.getWatchlist(request, auth);
         assertEquals(1, list.getBody().size());
         assertEquals("Avatar 2", list.getBody().get(0).getTitle());
 
-        // 4. Xóa khỏi Watchlist
+        // 4. Xoa khoi Watchlist
         Map<String, Object> removeReq = Map.of("movieId", 501L);
         userMovieController.removeFromWatchlist(removeReq, request, auth);
         ResponseEntity<Map<String, Boolean>> checkAfter = userMovieController.checkInWatchlist(501L, request, auth);
@@ -315,7 +315,7 @@ class InteractionServiceTests {
 
         MovieServiceClient realClient = new MovieServiceClient(stubRestTemplate, "http://localhost:8082");
 
-        // 1. Phim không tồn tại (404) -> movieExists trả false và MovieRatingService từ chối lưu điểm
+        // 1. Phim khong ton tai (404) -> movieExists tra false va MovieRatingService tu choi luu diem
         assertFalse(realClient.movieExists(999999L));
         MovieRatingService strictRatingService = new MovieRatingService(ratingRepository, realClient);
         assertThrows(
@@ -323,14 +323,14 @@ class InteractionServiceTests {
                 () -> strictRatingService.rateMovie(10L, 999999L, 8)
         );
 
-        // 2. Mất kết nối mạng tạm thời -> movieExists fallback trả true để không chặn người dùng
+        // 2. Mat ket noi mang tam thoi -> movieExists fallback tra true de khong chan nguoi dung
         assertTrue(realClient.movieExists(888888L));
 
-        // 3. Phim tồn tại hợp lệ -> trả true
+        // 3. Phim ton tai hop le -> tra true
         assertTrue(realClient.movieExists(100L));
     }
 
-    // ─── Helpers & Stubs ────────────────────────────────────────────────────
+    // Helpers & Stubs
 
     private Authentication createAuth(String email) {
         return new UsernamePasswordAuthenticationToken(email, null, List.of());

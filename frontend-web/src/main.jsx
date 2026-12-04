@@ -4,8 +4,8 @@ import axios from 'axios'
 import './index.css'
 import App from './App.jsx'
 
-// Chỉ gắn header bỏ qua cảnh báo ngrok cho request nội bộ (hoặc domain ngrok),
-// không gắn vào API bên thứ ba (như api.themoviedb.org) để tránh lỗi CORS preflight.
+// Chi gan header bo qua canh bao ngrok cho request noi bo (hoac domain ngrok),
+// khong gan vao API ben thu ba (nhu api.themoviedb.org) de tranh loi CORS preflight.
 function isInternalOrNgrokUrl(urlStr) {
   if (!urlStr || typeof urlStr !== 'string') return false;
   if (urlStr.startsWith('/')) return true;
