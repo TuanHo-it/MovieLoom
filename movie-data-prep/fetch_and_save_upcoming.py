@@ -21,11 +21,7 @@ DB_NAME = (os.getenv("DB_NAME") or os.getenv("MOVIE_DB_NAME") or "movieloom_movi
 
 
 def build_safe_engine():
-    """
-    Khởi tạo SQLAlchemy Engine an toàn khi mật khẩu chứa ký tự đặc biệt (như '@').
-    Nếu người dùng khai báo DB_URL thô có chứa nhiều dấu '@' (vd: user:pass@123@127.0.0.1),
-    tự động tách theo dấu '@' cuối cùng và mã hóa URL cho mật khẩu.
-    """
+    """Tao SQLAlchemy Engine va ma hoa URL neu mat khau chua ky tu dac biet."""
     raw_url = (os.getenv("DB_URL") or "").strip()
     if raw_url and "://" in raw_url:
         scheme, rest = raw_url.split("://", 1)
@@ -80,15 +76,15 @@ def get_movie_details(movie_id):
     
     data = res.json()
     
-    # 1. The loai
+    # Lay the loai
     genres = " ".join([g.get("name", "") for g in data.get("genres", [])])
     
-    # 2. Dao dien & Dien vien chinh
+    # Lay dao dien va dien vien chinh
     credits = data.get("credits", {})
     director = next((c.get("name") for c in credits.get("crew", []) if c.get("job") == "Director"), "Dang cap nhat")
     top_cast = ", ".join([c.get("name") for c in credits.get("cast", [])[:3]]) or "Dang cap nhat"
     
-    # 3. Trailer Youtube Key
+    # Lay ma trailer YouTube
     trailer_key = ""
     for v in data.get("videos", {}).get("results", []):
         if v.get("site") == "YouTube" and v.get("type") in ["Trailer", "Teaser"]:
@@ -144,7 +140,7 @@ def main():
     if not processed:
         return
 
-    # [2/3] Luu truc tiep vao MySQL
+    # Luu danh sach phim vao MySQL
     print("\n[2/3] Dang luu vao bang `movies` cua MySQL...")
     engine = build_safe_engine()
     
@@ -172,10 +168,9 @@ def main():
 
     print(" Hoan tat! Da luu toan bo phim Upcoming thuc te vao MySQL Database.")
     
-    # [3/3] Đồng bộ tự động sang AI để tạo Vector
+    # Dong bo du lieu sang AI Service de tao vector
     print("\n[3/3] Dang dong bo du lieu sang AI Engine (FastAPI) de tao Vector...")
     try:
-        # Gửi mảng `processed` dưới dạng JSON tới endpoint /api/v1/movies/sync
         sync_headers = {"X-Internal-Secret": CF_INTERNAL_SECRET} if CF_INTERNAL_SECRET else {}
         ai_res = requests.post(AI_SYNC_URL, json=processed, headers=sync_headers, timeout=60)
         

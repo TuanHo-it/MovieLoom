@@ -39,9 +39,7 @@ public class MovieServiceClient {
         }
     }
 
-    /**
-     * Lấy danh sách phim theo mảng IDs bằng 1 HTTP call (chống N+1 query)
-     */
+    // Lay danh sach phim theo nhieu ID trong 1 lan goi de tranh N+1
     public List<MovieDTO> getMoviesByIds(List<Long> movieIds) {
         if (movieIds == null || movieIds.isEmpty()) {
             return Collections.emptyList();
@@ -59,7 +57,7 @@ public class MovieServiceClient {
             );
             return response.getBody() != null ? response.getBody() : Collections.emptyList();
         } catch (Exception e) {
-            // Fallback: gọi từng id nếu batch endpoint tạm thời gặp sự cố
+            // Goi tung phim neu endpoint batch tam thoi loi
             return movieIds.stream()
                     .map(this::getMovieById)
                     .filter(java.util.Objects::nonNull)
@@ -78,7 +76,7 @@ public class MovieServiceClient {
         } catch (HttpClientErrorException.NotFound e) {
             return false;
         } catch (ResourceAccessException e) {
-            return true; // Fallback: allow rating if movie service is unreachable
+            return true; // Cho phep danh gia neu movie-service tam mat ket noi
         } catch (Exception e) {
             return false;
         }

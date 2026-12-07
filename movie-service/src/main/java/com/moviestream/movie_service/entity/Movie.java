@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 public class Movie {
 
     @Id
-    private Long id; // TMDB ID
+    private Long id; // Ma phim TMDB
 
     @Column(nullable = false)
     private String title;
@@ -83,13 +83,12 @@ public class Movie {
         this.createdAt = createdAt;
     }
 
-    // Tự động gán thời gian tạo khi insert
+    // Tu dong gan thoi gian tao khi them moi
     @PrePersist
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();
     }
 
-    // 3. Getters và Setters
     public Long getId() {
         return id;
     }

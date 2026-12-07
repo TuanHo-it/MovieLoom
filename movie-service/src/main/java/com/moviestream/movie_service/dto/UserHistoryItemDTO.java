@@ -3,7 +3,7 @@ package com.moviestream.movie_service.dto;
 public class UserHistoryItemDTO {
     private Integer movieId;
     private String title;
-    private String action; // "like", "wa
+    private String action; // Hanh dong nhu like hoac watch
 
     public Integer getMovieId() {
         return movieId;

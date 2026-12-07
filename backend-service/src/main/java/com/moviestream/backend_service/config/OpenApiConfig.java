@@ -16,10 +16,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-/**
- * OpenAPI 3.0 Configuration for MovieLoom Identity Service.
- * Centralizes API info, Bearer JWT security scheme and default Gateway server routing.
- */
+// Cau hinh OpenAPI va xac thuc Bearer JWT cho Identity Service
 @Configuration
 public class OpenApiConfig {
 
@@ -73,7 +70,7 @@ public class OpenApiConfig {
             String className = handlerMethod.getBeanType().getSimpleName();
             String methodName = handlerMethod.getMethod().getName();
 
-            // Bổ sung và chuẩn hóa Tiếng Việt cho summary và description nếu chưa có
+            // Bo sung summary va description tieng Viet neu chua co
             String[] doc = IDENTITY_DOCS.get(className + "." + methodName);
             if (doc != null) {
                 if (operation.getSummary() == null || operation.getSummary().isBlank()) {
@@ -85,27 +82,27 @@ public class OpenApiConfig {
             }
 
             if ("AuthController".equals(className)) {
-                // Endpoint công khai: đăng ký, đăng nhập
+                // Endpoint cong khai: dang ky, dang nhap
                 operation.setSecurity(Collections.emptyList());
             } else if ("BookingProxyController".equals(className)) {
-                // Tra cứu rạp, suất chiếu, sơ đồ ghế và callback return là public
+                // Tra cuu rap, suat chieu, so do ghe va callback thanh toan khong can dang nhap
                 if ("getCinemas".equals(methodName) || "getCinemaById".equals(methodName)
                         || "getShowtimes".equals(methodName) || "getSeats".equals(methodName)
                         || "handlePaymentReturn".equals(methodName)) {
                     operation.setSecurity(Collections.emptyList());
                 } else {
-                    // Đặt vé, xem vé cá nhân, hủy vé, tạo url thanh toán yêu cầu JWT
+                    // Dat ve, xem ve, huy ve va tao URL thanh toan yeu cau JWT
                     operation.setSecurity(List.of(new SecurityRequirement().addList("bearerAuth")));
                 }
             } else if (className.startsWith("Admin")) {
-                // Endpoint quản trị: yêu cầu quyền ADMIN
+                // Endpoint quan tri yeu cau quyen ADMIN
                 operation.setSecurity(List.of(new SecurityRequirement().addList("bearerAuth")));
                 String currentDesc = operation.getDescription() != null ? operation.getDescription() : "";
                 if (!currentDesc.contains("Yêu cầu quyền ADMIN")) {
                     operation.setDescription((currentDesc.isEmpty() ? "" : currentDesc + " ") + "[Yêu cầu quyền ADMIN]");
                 }
             } else {
-                // Endpoint người dùng thông thường: yêu cầu đăng nhập
+                // Endpoint nguoi dung yeu cau dang nhap
                 operation.setSecurity(List.of(new SecurityRequirement().addList("bearerAuth")));
             }
             return operation;

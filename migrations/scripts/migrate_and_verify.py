@@ -1,19 +1,4 @@
-"""
-migrations/scripts/migrate_and_verify.py
-Safe Schema Migration, Data Copy & Multi-Dimensional Verification Tool (R4.DB-3).
-
-Operational & Safety Rules:
-- NEVER modifies, truncates, or drops the source database (movieloom_db) during forward migration.
-- Reads credentials strictly from environment variables (never hardcodes secrets).
-- Preserves all Primary Keys, DECIMAL precision, JSON payloads, timestamps, and AUTO_INCREMENT.
-- Operational Write Freeze Required: Forward-sync (--sync) and reverse-sync (--reverse-sync) MUST NOT
-  be executed against databases actively serving client traffic without an operational write freeze
-  (Gateway Maintenance Mode or stopped upstream writer services) and dedicated architectural approval.
-- Transaction Scope: Each table migration executes within its own transactional verification boundary
-  with automatic rollback (conn.rollback()) on checksum mismatch. Because MySQL DDL statements
-  (e.g., ALTER TABLE ... AUTO_INCREMENT) cause implicit commits and operations span multiple logical
-  databases, the multi-database migration as a whole is NOT a single global atomic distributed transaction.
-"""
+"""Cong cu migrate schema, dong bo du lieu va kiem tra checksum giua cac database."""
 
 import argparse
 import hashlib
@@ -174,7 +159,7 @@ def normalize_val(val: Any) -> Any:
     if hasattr(val, "isoformat"):
         return val.isoformat()
     if isinstance(val, str):
-        # Canonicalize JSON strings if column is JSON
+        # Chuan hoa chuoi JSON truoc khi bam
         if (val.startswith("[") and val.endswith("]")) or (val.startswith("{") and val.endswith("}")):
             try:
                 return json.dumps(json.loads(val), sort_keys=True, ensure_ascii=False)
@@ -245,13 +230,7 @@ def migrate_table(
     source_table: Optional[str] = None,
     phase: Optional[str] = None,
 ) -> int:
-    """
-    Migrate or synchronize a single table.
-    phase:
-      - None: full standard flow (delete, insert, update, verify, commit, auto_inc)
-      - 'delete_only': only perform reconciliation deletes (used for child-first delete order)
-      - 'upsert_only': only perform insert and update operations (used for parent-first insert order)
-    """
+    """Migrate hoac dong bo mot bang theo phase (None, delete_only, upsert_only)."""
     src_table = source_table or table_name
     tgt_table = table_name
 
@@ -265,7 +244,7 @@ def migrate_table(
         cur.execute(f"SELECT COUNT(*) AS cnt FROM `{source_db}`.`{src_table}`")
         source_cnt = int(cur.fetchone()["cnt"])
 
-        # Case 1: Target is clean/empty -> Full Initial Copy
+        # Bang dich trong thi sao chep toan bo du lieu
         if existing_cnt == 0:
             if phase == "delete_only":
                 return 0
@@ -280,7 +259,7 @@ def migrate_table(
             else:
                 inserted = 0
 
-            # Verify row counts, PK sets, and SHA-256 checksum BEFORE committing DML to guarantee safety
+            # Kiem tra so dong, khoa chinh va SHA-256 truoc khi commit
             src_cnt, src_pks, src_hash = table_digest_and_pks(conn, source_db, src_table, pk_col, cols)
             post_tgt_cnt, post_tgt_pks, post_tgt_hash = table_digest_and_pks(conn, target_db, tgt_table, pk_col, cols)
             if post_tgt_cnt != src_cnt or post_tgt_pks != src_pks or post_tgt_hash != src_hash:
@@ -299,7 +278,7 @@ def migrate_table(
             print(f"  [FULL-COPY] {source_db}.{src_table} -> {target_db}.{tgt_table}: {inserted} rows")
             return inserted
 
-        # Case 2: Target already has rows -> Verify if 100% in sync
+        # Kiem tra bang dich da khop hoan toan voi nguon chua
         src_cnt, src_pks, src_hash = table_digest_and_pks(conn, source_db, src_table, pk_col, cols)
         tgt_cnt, tgt_pks, tgt_hash = table_digest_and_pks(conn, target_db, tgt_table, pk_col, cols)
 
@@ -307,7 +286,7 @@ def migrate_table(
             print(f"  [IN-SYNC] {target_db}.{tgt_table} is already 100% identical to source ({existing_cnt} rows, SHA-256 verified).")
             return existing_cnt
 
-        # Target has rows but does NOT match source
+        # Bang dich da co du lieu nhung khong khop nguon
         if not allow_sync:
             raise RuntimeError(
                 f"FAIL-CLOSED: Target table `{target_db}`.`{tgt_table}` has {existing_cnt} rows "
@@ -316,7 +295,7 @@ def migrate_table(
                 f"Re-run with --sync to execute safe incremental synchronization, or use fresh target databases."
             )
 
-        # Case 3: Incremental Synchronization (Option B)
+        # Dong bo tang dan giua bang nguon va bang dich
         col_list = ", ".join(f"`{c}`" for c in cols)
         cur.execute(f"SELECT {col_list} FROM `{source_db}`.`{src_table}` ORDER BY `{pk_col}` ASC")
         src_rows = {row[pk_col]: (row, row_to_digest(row, cols)) for row in cur.fetchall()}
@@ -331,7 +310,7 @@ def migrate_table(
         to_delete_pks = [pk for pk in tgt_pk_set if pk not in src_pk_set]
         to_update_pks = [pk for pk in src_pk_set if pk in tgt_pk_set and src_rows[pk][1] != tgt_rows[pk][1]]
 
-        # Phase: Delete Only (used for child-first delete order)
+        # Chi xoa cac ban ghi du thua (dung cho bang con truoc bang cha)
         if phase == "delete_only":
             if to_delete_pks and reconcile_deletes:
                 delete_sql = f"DELETE FROM `{target_db}`.`{tgt_table}` WHERE `{pk_col}` = %s"
@@ -339,23 +318,22 @@ def migrate_table(
                 cur.executemany(delete_sql, delete_batch)
             return len(to_delete_pks)
 
-        # Standard or Upsert Only Phase
         print(f"  [SYNC-START] Synchronizing `{source_db}`.`{src_table}` -> `{target_db}`.`{tgt_table}`...")
 
-        # 1. Reconcile deleted records (if not already performed in delete_only phase)
+        # Xoa cac ban ghi khong con o nguon
         if phase is None and to_delete_pks and reconcile_deletes:
             delete_sql = f"DELETE FROM `{target_db}`.`{tgt_table}` WHERE `{pk_col}` = %s"
             delete_batch = [[pk] for pk in sorted(to_delete_pks)]
             cur.executemany(delete_sql, delete_batch)
 
-        # 2. Insert new records (parent records inserted first when called in dependency order)
+        # Them cac ban ghi moi tu nguon
         if to_insert_pks:
             placeholders = ", ".join(["%s"] * len(cols))
             insert_sql = f"INSERT INTO `{target_db}`.`{tgt_table}` ({col_list}) VALUES ({placeholders})"
             insert_batch = [[src_rows[pk][0][c] for c in cols] for pk in sorted(to_insert_pks)]
             cur.executemany(insert_sql, insert_batch)
 
-        # 3. Update modified records
+        # Cap nhat cac ban ghi co thay doi
         if to_update_pks:
             update_cols = [c for c in cols if c != pk_col]
             set_clause = ", ".join(f"`{c}` = %s" for c in update_cols)
@@ -363,7 +341,7 @@ def migrate_table(
             update_batch = [[src_rows[pk][0][c] for c in update_cols] + [pk] for pk in sorted(to_update_pks)]
             cur.executemany(update_sql, update_batch)
 
-        # Re-verify post-sync parity BEFORE commit to guarantee safe rollback on mismatch
+        # Doi chieu lai checksum truoc khi commit de rollback neu lech
         post_tgt_cnt, post_tgt_pks, post_tgt_hash = table_digest_and_pks(conn, target_db, tgt_table, pk_col, cols)
         if post_tgt_cnt != src_cnt or post_tgt_pks != src_pks or post_tgt_hash != src_hash:
             conn.rollback()
@@ -373,11 +351,9 @@ def migrate_table(
                 f"Transaction rolled back safely to prevent data corruption."
             )
 
-        # Parity verified 100%! Commit DML operations
         conn.commit()
 
-        # 4. Synchronize AUTO_INCREMENT (in MySQL, ALTER TABLE causes an implicit commit;
-        # thus DML verification and commit are strictly completed beforehand).
+        # Dong bo AUTO_INCREMENT sau khi commit vi ALTER TABLE tu dong commit
         if auto_inc:
             _sync_auto_increment(cur, source_db, target_db, src_table, tgt_table, pk_col)
 
@@ -425,7 +401,7 @@ def verify_all(conn: pymysql.Connection, source_db: str, target_dbs: Dict[str, s
                 "status": "PASS" if ok else "FAIL",
             }
 
-    # Monetary & state breakdown checks
+    # Kiem tra tong tien va phan bo trang thai don ve
     with conn.cursor() as cur:
         def booking_sums(db: str) -> Dict[str, Any]:
             cur.execute(
@@ -474,7 +450,7 @@ def verify_all(conn: pymysql.Connection, source_db: str, target_dbs: Dict[str, s
             "status": "PASS" if monetary_match else "FAIL",
         }
 
-        # Integrity / Orphan checks
+        # Kiem tra ban ghi mo coi giua cac bang
         ticket_db = target_dbs["ticket"]
         identity_db = target_dbs["identity"]
         movie_db = target_dbs["movie"]
@@ -522,7 +498,7 @@ def verify_all(conn: pymysql.Connection, source_db: str, target_dbs: Dict[str, s
             "orphan_payment_bookings": orphan_payment_bookings,
         }
 
-        # In-flight inventory
+        # Thong ke giao dich va don ve dang cho xu ly
         cur.execute(f"SELECT COUNT(*) AS cnt FROM `{ticket_db}`.`bookings` WHERE status = 'PENDING_PAYMENT'")
         pending_bookings = int(cur.fetchone()["cnt"])
         cur.execute(f"SELECT COUNT(*) AS cnt FROM `{payment_db}`.`payment_transactions` WHERE status = 'INITIATED'")
@@ -564,10 +540,7 @@ def validate_target_databases(source_db: str, target_dbs: Dict[str, str]) -> Non
 
 
 def check_target_databases_idle(conn: pymysql.Connection, target_dbs: Dict[str, str]) -> None:
-    """
-    Xác minh target databases không có client connections từ runtime users đang phục vụ người dùng.
-    Ngăn chặn forward sync vào target databases đang hoạt động phục vụ khách hàng.
-    """
+    """Kiem tra cac database dich khong co ket noi dang hoat dong truoc khi sync."""
     runtime_users = {"ml_identity", "ml_movie", "ml_interaction", "ml_ticket", "ml_payment"}
     with conn.cursor() as cur:
         cur.execute("SHOW PROCESSLIST")
@@ -609,7 +582,7 @@ def main() -> int:
         for svc, cfg in SERVICE_SCHEMAS.items()
     }
 
-    # Strict isolation and source-target safety check
+    # Kiem tra database dich khong trung nguon va khong trung nhau
     validate_target_databases(SOURCE_DB, target_dbs)
 
     if args.sync and not args.confirm_pre_cutover and os.getenv("CONFIRM_PRE_CUTOVER") != "true":
@@ -622,7 +595,6 @@ def main() -> int:
     conn = get_connection()
     try:
         if args.sync:
-            # Check that no client runtime user is actively querying target databases
             check_target_databases_idle(conn, target_dbs)
 
         if args.apply_schema:
@@ -646,11 +618,9 @@ def main() -> int:
                 target_db = target_dbs[svc]
                 tables = cfg["tables"]
 
-                # If synchronizing a schema with foreign keys (e.g. ticket: booking_seats -> bookings),
-                # execute reconciliation deletes in reverse dependency order (child before parent),
-                # and execute inserts/updates in forward dependency order (parent before child).
+                # Voi schema co khoa ngoai: xoa bang con truoc, chen/cap nhat bang cha truoc
                 if args.sync and reconcile_deletes and len(tables) > 1:
-                    # Phase 1: Delete phase in reverse order (child first)
+                    # Xoa theo thu tu nguoc (bang con truoc)
                     for t in reversed(tables):
                         migrate_table(
                             conn,
@@ -663,7 +633,7 @@ def main() -> int:
                             reconcile_deletes=True,
                             phase="delete_only",
                         )
-                    # Phase 2: Upsert phase in forward order (parent first)
+                    # Chen va cap nhat theo thu tu thuan (bang cha truoc)
                     for t in tables:
                         migrate_table(
                             conn,
@@ -703,7 +673,7 @@ def main() -> int:
                 tables = cfg["tables"]
 
                 if reconcile_deletes and len(tables) > 1:
-                    # Phase 1: Delete phase in reverse order (child first)
+                    # Xoa theo thu tu nguoc (bang con truoc)
                     for t in reversed(tables):
                         migrate_table(
                             conn,
@@ -716,7 +686,7 @@ def main() -> int:
                             reconcile_deletes=True,
                             phase="delete_only",
                         )
-                    # Phase 2: Upsert phase in forward order (parent first)
+                    # Chen va cap nhat theo thu tu thuan (bang cha truoc)
                     for t in tables:
                         migrate_table(
                             conn,

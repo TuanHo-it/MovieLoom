@@ -2,7 +2,6 @@
 
 Hệ thống đặt vé xem phim và gợi ý phim được xây dựng theo kiến trúc Microservices với API Gateway đóng vai trò làm điểm truy cập tập trung.
 
----
 
 ## 1. Bảng Cổng Dịch Vụ & Công Nghệ
 
@@ -19,14 +18,15 @@ Hệ thống đặt vé xem phim và gợi ý phim được xây dựng theo ki�
 | **AI Core Service** | `8000` | Python FastAPI, Gemini AI | Chatbot tư vấn phim, tìm kiếm ngữ nghĩa, trích xuất thực thể |
 | **MySQL Database** | `3307` | MySQL 8.4 Docker | Cơ sở dữ liệu chính (`movieloom_db`) |
 
----
 
 ## 2. Khởi Chạy Nhanh (Docker Compose — Khuyên Dùng)
 
-Khởi chạy toàn bộ 10 containers chỉ với 1 câu lệnh:
+Trong mã nguồn đã có sẵn file `.env` cấu hình cho môi trường local. Khởi chạy toàn bộ hệ thống với Docker Compose:
 
 ```powershell
-docker compose up -d
+# Chỉ chạy lệnh Copy-Item bên dưới nếu chưa có file .env:
+# Copy-Item .env.example .env
+docker compose up -d --build
 ```
 
 Kiểm tra trạng thái các container:
@@ -49,17 +49,15 @@ docker compose down
 cp .env.azure.example .env && chmod 600 .env
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
-Xem chi tiết cấu hình máy ảo, Swap, Firewall NSG và HTTPS tại `docs/AZURE_DEPLOYMENT_GUIDE.md`.
 
----
 
 ## 3. Khởi Chạy Thủ Công Từng Dịch Vụ (Development Mode)
 
 Nếu muốn chạy từng service riêng biệt để debug hoặc phát triển:
 
-### Bước 1: Khởi động CSDL MySQL (Port 3307)
+### Bước 1: Khởi động CSDL MySQL (Port 3307) và khởi tạo 5 database
 ```powershell
-docker compose up -d mysql
+docker compose up -d mysql db-init
 ```
 
 ### Bước 2: Python Services (AI Core & Recommendation)
@@ -118,7 +116,6 @@ npm install
 npm run dev
 ```
 
----
 
 ## 4. Tài Liệu API & Kiểm Thử Trực Tiếp (Swagger UI)
 
@@ -130,7 +127,6 @@ Hệ thống tích hợp cổng tài liệu API tập trung (Centralized Portal)
   1. Gọi API `POST /api/v1/auth/login` để lấy `accessToken`.
   2. Bấm nút **Authorize** ở đầu trang, nhập `Bearer <token>` để kiểm thử các API bảo vệ.
 
----
 
 ## 5. Chạy Kiểm Thử Tự Động (Automated Tests)
 

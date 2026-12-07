@@ -1,40 +1,24 @@
-/**
- * routes/payments.js — Compatibility Adapter & Reverse Proxy for Payment Microservice
- *
- * Sau R3.2 cutover:
- * Toàn bộ nghiệp vụ xử lý thanh toán VNPay Sandbox, thẩm tra chữ ký HMAC-SHA512,
- * và lưu trữ giao dịch được chuyển giao độc quyền cho payment-service (Port 8004).
- *
- * File này đóng vai trò Compatibility Adapter:
- * - Tiếp nhận các request gửi tới Ticket Service (/payments/*) từ các client cũ
- * - Chuyển tiếp (forward) an toàn sang payment-service:8004
- * - Đảm bảo không còn hai processor độc lập cùng ghi dữ liệu vào CSDL
- */
+// Chuyen tiep cac request /payments/* sang payment-service (port 8004)
 
 const express = require('express');
 const router = express.Router();
 
-/**
- * Lấy URL của Payment Microservice từ cấu hình môi trường
- */
 function getPaymentServiceUrl() {
     return process.env.PAYMENT_SERVICE_URL || 'http://127.0.0.1:8004';
 }
 
-/**
- * Compatibility Reverse Proxy: Forward all incoming /payments requests to payment-service
- */
+// Chuyen tiep toan bo request thanh toan sang payment-service
 router.all('*', async (req, res) => {
     const paymentServiceBase = getPaymentServiceUrl();
     const targetUrl = new URL(`/payments${req.url}`, paymentServiceBase);
 
     try {
         const headers = { ...req.headers };
-        // Loại bỏ hop-by-hop headers
+        // Bo cac header hop-by-hop
         delete headers.host;
         delete headers['content-length'];
 
-        // Đính kèm client IP thực tế
+        // Dinh kem IP client
         headers['x-forwarded-for'] = req.headers['x-forwarded-for'] || req.socket.remoteAddress || '127.0.0.1';
 
         const fetchOptions = {

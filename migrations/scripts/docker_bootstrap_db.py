@@ -1,16 +1,4 @@
-"""
-migrations/scripts/docker_bootstrap_db.py
-Idempotent First-Boot Database Provisioner & Seed Migrator for Docker Compose / MS Azure.
-
-Responsibilities:
-1. Wait for MySQL TCP readiness (supports optional TLS via DB_SSL=true for Azure MySQL Flexible Server).
-2. Create the 5 isolated service databases (and optional *_test_db when PROVISION_TEST_DBS=true).
-3. Provision/synchronize least-privilege DML runtime accounts (unless SKIP_USER_PROVISIONING=true).
-4. Apply idempotent V1__init_*_schema.sql DDL across all 5 isolated databases.
-5. On fresh deployments where target tables are empty (0 rows) and monolithic seed DB (movieloom_db)
-   is present from data.sql, copy & SHA-256-verify seed data and synchronize AUTO_INCREMENT.
-   On subsequent restarts where target tables already contain data, preserve live data untouched.
-"""
+"""Khoi tao database, tai khoan, schema va nap du lieu mau khi chay Docker."""
 
 import os
 import sys

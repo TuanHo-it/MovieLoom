@@ -1,7 +1,4 @@
-/**
- * routes/internal.js — Internal Routes for Payment Service
- * All endpoints require valid X-Internal-Secret.
- */
+// Cac route noi bo cua Payment Service, yeu cau X-Internal-Secret
 
 const express = require('express');
 const router = express.Router();
@@ -11,9 +8,6 @@ const { createPaymentUrl } = require('../services/paymentService');
 
 router.use(requireInternalSecret);
 
-/**
- * GET /internal/transactions/:id
- */
 router.get('/transactions/:id', async (req, res) => {
     try {
         const [rows] = await pool.query('SELECT * FROM payment_transactions WHERE id = ?', [req.params.id]);
@@ -26,9 +20,6 @@ router.get('/transactions/:id', async (req, res) => {
     }
 });
 
-/**
- * GET /internal/transactions/by-booking/:bookingId
- */
 router.get('/transactions/by-booking/:bookingId', async (req, res) => {
     try {
         const [rows] = await pool.query('SELECT * FROM payment_transactions WHERE booking_id = ? ORDER BY created_at DESC', [req.params.bookingId]);
@@ -38,10 +29,7 @@ router.get('/transactions/by-booking/:bookingId', async (req, res) => {
     }
 });
 
-/**
- * POST /internal/payments/create-url
- * Allows internal services (e.g. Ticket Service) to request a payment URL directly
- */
+// Cho phep dich vu noi bo tao URL thanh toan
 router.post('/payments/create-url', async (req, res) => {
     const { bookingId, returnUrl, bankCode, userId, email, role = 'USER' } = req.body;
     try {

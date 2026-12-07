@@ -1,22 +1,4 @@
-/**
- * migrations/tests/run_full_rehearsal_e2e.js
- * Full End-to-End Deployment Rehearsal Suite across live Docker Staging Stack.
- *
- * Verifies:
- * 1. Register & Login on real Identity Service (Spring Boot) via Gateway
- * 2. Real JJWT-issued HS512 token verification (secret 64 bytes)
- * 3. User profile retrieval via Gateway
- * 4. Movie catalog browsing & keyword search via Gateway
- * 5. Ratings, Favorites, Watchlist interactions via Gateway
- * 6. Hybrid & Collaborative recommendation via Gateway
- * 7. Cinema & Showtime selection
- * 8. Ticket booking creation with Identity HS512 token (Gateway -> Ticket Service)
- * 9. Payment URL generation with Identity HS512 token (Gateway -> Payment Service)
- * 10. Signed simulated VNPay return callback
- * 11. Booking status transition to CONFIRMED / PAID
- * 12. Direct MySQL payment ledger verification (movieloom_payment_db)
- * 13. Admin statistics verification
- */
+// Kiem thu E2E toan bo luong dang ky, dat ve va thanh toan qua Gateway
 
 const assert = require('node:assert/strict');
 const crypto = require('crypto');
@@ -71,7 +53,7 @@ async function runRehearsal() {
     const testPassword = 'Password@123';
     const testFullName = `Staging Rehearsal User ${timestamp}`;
 
-    // ─── 1. Register new user ──────────────────────────────────────────────
+    // Dang ky tai khoan moi
     console.log('[1/13] Registering new user via Gateway (/api/v1/auth/register)...');
     const regRes = await request(`${GATEWAY_URL}/api/v1/auth/register`, {
         method: 'POST',
@@ -85,7 +67,7 @@ async function runRehearsal() {
     assert.equal(regRes.status, 201, `Register failed: ${JSON.stringify(regRes.data)}`);
     console.log(`  ✅ Registered: ${testEmail} (User ID: ${regRes.data.user ? regRes.data.user.id : regRes.data.id || 'Created'})`);
 
-    // ─── 2. Login & inspect real Identity JWT ──────────────────────────────
+    // Dang nhap va kiem tra JWT
     console.log('\n[2/13] Logging in via Gateway to obtain Identity Service JWT (/api/v1/auth/login)...');
     const loginRes = await request(`${GATEWAY_URL}/api/v1/auth/login`, {
         method: 'POST',
@@ -99,7 +81,7 @@ async function runRehearsal() {
     const token = loginRes.data.token || (loginRes.data.data && loginRes.data.data.token);
     assert.ok(token, 'Missing JWT token in login response');
 
-    // Decode JWT Header to verify HS512 from 64-byte secret
+    // Giai ma JWT de kiem tra thuat toan HS512
     const [headerB64, payloadB64] = token.split('.');
     const header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'));
     const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
@@ -115,7 +97,7 @@ async function runRehearsal() {
         'Authorization': `Bearer ${token}`,
     };
 
-    // ─── 3. User profile verification ──────────────────────────────────────
+    // Kiem tra thong tin ho so nguoi dung
     console.log('\n[3/13] Verifying user profile via Gateway (/api/v1/user/me)...');
     const profileRes = await request(`${GATEWAY_URL}/api/v1/user/me`, {
         method: 'GET',
@@ -125,16 +107,16 @@ async function runRehearsal() {
     const userId = profileRes.data.id || payload.userId || 10;
     console.log(`  ✅ Profile OK: ID=${userId}, Email=${profileRes.data.email}`);
 
-    // ─── 4. Movie Catalog & Search ─────────────────────────────────────────
+    // Kiem tra danh sach va tim kiem phim
     console.log('\n[4/13] Testing Movie Catalog & Search via Gateway (/api/v1/movies)...');
     const catRes = await request(`${GATEWAY_URL}/api/v1/movies?page=0&size=5`);
     assert.equal(catRes.status, 200, `Catalog failed: ${JSON.stringify(catRes.data)}`);
     const searchRes = await request(`${GATEWAY_URL}/api/v1/movies?keyword=Fight`);
     assert.equal(searchRes.status, 200, `Search failed: ${JSON.stringify(searchRes.data)}`);
-    const targetMovieId = 550; // Fight Club
+    const targetMovieId = 550; // Phim Fight Club
     console.log(`  ✅ Catalog & Search OK (Found target movie ID: ${targetMovieId})`);
 
-    // ─── 5. Ratings, Favorites, Watchlist ──────────────────────────────────
+    // Kiem tra danh gia, yeu thich va danh sach xem sau
     console.log('\n[5/13] Testing User Interactions via Gateway (/ratings, /favorites, /watchlist)...');
     const rateRes = await request(`${GATEWAY_URL}/api/v1/ratings/movie/${targetMovieId}`, {
         method: 'PUT',
@@ -158,7 +140,7 @@ async function runRehearsal() {
     assert.equal(watchRes.status, 200, `Watchlist failed: ${JSON.stringify(watchRes.data)}`);
     console.log(`  ✅ Rated 9/10, added to Favorites and Watchlist for Movie ID ${targetMovieId}`);
 
-    // ─── 6. Recommendation Service ─────────────────────────────────────────
+    // Kiem tra API goi y phim
     console.log('\n[6/13] Testing Hybrid & Collaborative Recommendation (/api/v1/recommend/hybrid)...');
     const recRes = await request(`${GATEWAY_URL}/api/v1/recommend/hybrid`, {
         method: 'POST',
@@ -171,7 +153,7 @@ async function runRehearsal() {
     assert.equal(recRes.status, 200, `Recommend failed: ${JSON.stringify(recRes.data)}`);
     console.log(`  ✅ Hybrid Recommendation OK: Algorithm=${recRes.data.algorithm}, Items=${recRes.data.recommendations ? recRes.data.recommendations.length : 0}`);
 
-    // ─── 7. Cinema & Showtime Selection ────────────────────────────────────
+    // Lay danh sach rap, suat chieu va ghe trong
     console.log('\n[7/13] Fetching Cinema & Showtime details (/cinemas, /showtimes)...');
     const cinemaRes = await request(`${GATEWAY_URL}/cinemas`);
     assert.equal(cinemaRes.status, 200);
@@ -185,7 +167,7 @@ async function runRehearsal() {
     assert.ok(availableSeat, 'No available STANDARD seat found');
     console.log(`  ✅ Found Available Seat: ${availableSeat.code} (${availableSeat.type}, Price: ${availableSeat.price})`);
 
-    // ─── 8. Ticket Booking Creation with Identity HS512 JWT ────────────────
+    // Tao don dat ve bang JWT HS512
     console.log('\n[8/13] Creating Ticket Booking with Identity HS512 JWT (POST /bookings)...');
     const bookingPayload = {
         showtimeId: showtimeId,
@@ -202,7 +184,7 @@ async function runRehearsal() {
     assert.ok(bookingId, 'Missing bookingId in response');
     console.log(`  ✅ Booking Created: ID=${bookingId}, Seat=${availableSeat.code}, Status=${bookRes.data.status || 'PENDING_PAYMENT'}`);
 
-    // ─── 9. VNPay Payment URL Generation ───────────────────────────────────
+    // Tao duong dan thanh toan VNPay
     console.log('\n[9/13] Generating VNPay Payment URL with HS512 JWT (POST /payments/create-url)...');
     const payUrlRes = await request(`${GATEWAY_URL}/payments/create-url`, {
         method: 'POST',
@@ -219,11 +201,11 @@ async function runRehearsal() {
     console.log(`  ✅ Payment URL Generated: TxnRef=${txnRef}`);
     console.log(`     Gateway -> Payment Service verification of HS512 token: PASS`);
 
-    // ─── 10. Signed Simulated VNPay Return Callback ────────────────────────
+    // Gia lap callback tra ve tu VNPay co chu ky
     console.log('\n[10/13] Simulating Signed VNPay Return Callback (GET /payments/vnpay-return)...');
     const simulatedTxnNo = String(Date.now());
     const vnpParams = {
-        vnp_Amount: '8500000', // 85,000 VND * 100
+        vnp_Amount: '8500000', // 85000 VND nhan 100
         vnp_BankCode: 'NCB',
         vnp_BankTranNo: `VNP_REHEARSAL_${timestamp}`,
         vnp_CardType: 'ATM',
@@ -241,7 +223,7 @@ async function runRehearsal() {
     assert.equal(returnRes.status, 200, `VNPay Return failed: ${JSON.stringify(returnRes.data)}`);
     console.log(`  ✅ VNPay Callback Processed: ResponseCode=00, TransactionStatus=00`);
 
-    // ─── 11. Booking Confirmation Verification ─────────────────────────────
+    // Kiem tra trang thai don ve sau thanh toan
     console.log('\n[11/13] Checking Booking Status via Gateway (GET /bookings/:id)...');
     const checkBookingRes = await request(`${GATEWAY_URL}/bookings/${bookingId}`, {
         method: 'GET',
@@ -252,7 +234,7 @@ async function runRehearsal() {
     assert.equal(checkBookingRes.data.paymentStatus, 'PAID', `Expected paymentStatus PAID, got ${checkBookingRes.data.paymentStatus}`);
     console.log(`  ✅ Booking Verified: Status=${checkBookingRes.data.status}, PaymentStatus=${checkBookingRes.data.paymentStatus}`);
 
-    // ─── 12. Direct MySQL Payment Ledger Verification ──────────────────────
+    // Kiem tra ban ghi giao dich trong database thanh toan
     console.log('\n[12/13] Directly Querying movieloom_payment_db to verify Ledger Integrity...');
     const pool = await mysql.createPool({
         host: DB_HOST,
@@ -278,9 +260,9 @@ async function runRehearsal() {
         await pool.end();
     }
 
-    // ─── 13. Admin Dashboard Statistics ────────────────────────────────────
+    // Kiem tra thong ke quan tri
     console.log('\n[13/13] Verifying Admin Dashboard Access & Metrics...');
-    // Create admin JWT with 64-byte key for admin user
+    // Tao JWT quan tri voi khoa 64 byte
     const adminPayload = {
         sub: 'admin@movieloom.com',
         userId: 2,

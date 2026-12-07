@@ -44,7 +44,7 @@ public class UserMovieController {
         this.jwtService = jwtService;
     }
 
-    // ── Watchlist ─────────────────────────────────────────────────────
+    // Quan ly danh sach xem sau
 
     @PostMapping("/watchlist/add")
     public ResponseEntity<?> addToWatchlist(@RequestBody Map<String, Object> request, HttpServletRequest servletRequest, Authentication auth) {
@@ -78,7 +78,7 @@ public class UserMovieController {
         return ResponseEntity.ok(Map.of("inWatchlist", inWatchlist));
     }
 
-    // ── Watch History ─────────────────────────────────────────────────
+    // Quan ly lich su xem phim
 
     @PostMapping("/watch-history/mark")
     public ResponseEntity<?> markAsWatched(@RequestBody Map<String, Object> request, HttpServletRequest servletRequest, Authentication auth) {
@@ -112,7 +112,7 @@ public class UserMovieController {
         return ResponseEntity.ok(Map.of("inWatchHistory", inWatchHistory));
     }
 
-    // ── Favorites (Phim yêu thích) ───────────────────────────────────
+    // Quan ly phim yeu thich
 
     @PostMapping("/favorites/add")
     public ResponseEntity<?> addToFavorites(@RequestBody Map<String, Object> request, HttpServletRequest servletRequest, Authentication auth) {
@@ -145,8 +145,6 @@ public class UserMovieController {
         boolean inFavorites = userMovieService.isInFavorites(userId, movieId);
         return ResponseEntity.ok(Map.of("inFavorites", inFavorites));
     }
-
-    // ── Helpers ───────────────────────────────────────────────────────
 
     private Long extractMovieId(Map<String, ?> request) {
         if (request == null) {

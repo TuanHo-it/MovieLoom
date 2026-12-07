@@ -1,9 +1,4 @@
-/**
- * routes/internal.js — Internal Microservices Communication Router for Ticket Service
- *
- * Endpoints for inter-service communication (e.g. Payment Service <-> Ticket Service).
- * All endpoints strictly require valid X-Internal-Secret authentication.
- */
+// Router noi bo cho giao tiep giua cac microservice
 
 const express = require('express');
 const router = express.Router();
@@ -11,9 +6,7 @@ const { pool } = require('../db');
 const { INTERNAL_SECRET } = require('../config/env');
 const { mapBookingRow } = require('./bookings');
 
-/**
- * Middleware: Verify X-Internal-Secret (Fail-Closed)
- */
+// Xac thuc X-Internal-Secret cho request noi bo
 function requireInternalSecret(req, res, next) {
     const incomingSecret = req.headers['x-internal-secret'];
     if (!incomingSecret || !INTERNAL_SECRET || incomingSecret !== INTERNAL_SECRET) {
@@ -28,11 +21,7 @@ function requireInternalSecret(req, res, next) {
 
 router.use(requireInternalSecret);
 
-/**
- * GET /internal/bookings/confirmed-movies?userId=...&email=...
- * Retrieve confirmed movie IDs for Recommendation Service Booking Affinity Boost.
- * Supports legacy bookings keyed by either numeric userId or email.
- */
+// Lay danh sach movieId da dat thanh cong cho Recommendation Service
 router.get('/bookings/confirmed-movies', async (req, res) => {
     const rawUserId = req.query.userId ? String(req.query.userId).trim() : '';
     const rawEmail = req.query.email ? String(req.query.email).trim() : '';
@@ -66,10 +55,7 @@ router.get('/bookings/confirmed-movies', async (req, res) => {
     }
 });
 
-/**
- * GET /internal/bookings/:id
- * Retrieve authoritative booking details for Payment Service validation
- */
+// Lay chi tiet don ve cho Payment Service xac thuc
 router.get('/bookings/:id', async (req, res) => {
     const { id } = req.params;
     try {
@@ -88,11 +74,7 @@ router.get('/bookings/:id', async (req, res) => {
     }
 });
 
-/**
- * POST /internal/bookings/:id/confirm-payment
- * Atomic payment result confirmation from Payment Service
- * Updates both bookings and booking_seats in a single database transaction.
- */
+// Xac nhan ket qua thanh toan tu Payment Service trong 1 transaction
 router.post('/bookings/:id/confirm-payment', async (req, res) => {
     const { id } = req.params;
     const {
@@ -121,7 +103,7 @@ router.post('/bookings/:id/confirm-payment', async (req, res) => {
 
         const currentBooking = rows[0];
 
-        // 1. Idempotency Check: Đơn đã thanh toán trước đó
+        // Tra ve ngay neu don da thanh toan truoc do
         if (currentBooking.payment_status === 'PAID') {
             await conn.rollback();
             inTransaction = false;
@@ -133,7 +115,7 @@ router.post('/bookings/:id/confirm-payment', async (req, res) => {
             });
         }
 
-        // 2. State Machine: Không kích hoạt lại vé đã hủy
+        // Khong xac nhan lai don ve da huy
         if (currentBooking.status === 'CANCELLED') {
             await conn.rollback();
             inTransaction = false;
@@ -143,7 +125,7 @@ router.post('/bookings/:id/confirm-payment', async (req, res) => {
             });
         }
 
-        // 3. Amount Verification
+        // Kiem tra doi khop so tien
         if (totalAmount !== undefined && totalAmount !== null) {
             const expected = Math.round(Number(currentBooking.total_amount));
             const received = Math.round(Number(totalAmount));
@@ -157,11 +139,11 @@ router.post('/bookings/:id/confirm-payment', async (req, res) => {
             }
         }
 
-        // 4. Atomic Updates according to payment status
+        // Cap nhat trang thai don ve va ghe
         const effectivePaymentTime = paymentTime ? new Date(paymentTime) : new Date();
 
         if (paymentStatus === 'PAID' && bookingStatus === 'CONFIRMED') {
-            // Check transaction uniqueness if txn number is provided
+            // Kiem tra ma giao dich khong trung voi don khac
             if (paymentTransactionNo && paymentTransactionNo !== '0') {
                 const [dupRows] = await conn.query(
                     'SELECT id FROM bookings WHERE payment_transaction_no = ? AND id != ?',
@@ -202,7 +184,7 @@ router.post('/bookings/:id/confirm-payment', async (req, res) => {
                 message: 'Đã cập nhật trạng thái đơn vé và ghế sang CONFIRMED / PAID thành công.',
             });
         } else if (paymentStatus === 'FAILED' && bookingStatus === 'CANCELLED') {
-            // Hủy đơn và giải phóng ghế
+            // Huy don va giai phong ghe
             const cancelledAt = effectivePaymentTime;
             await conn.query(
                 `UPDATE bookings

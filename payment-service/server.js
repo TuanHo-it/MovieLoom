@@ -1,11 +1,4 @@
-/**
- * server.js — Express.js Payment Service
- * Port: 8004
- *
- * VNPay Sandbox payment microservice for MovieLoom.
- * Handles payment URL creation, callback verification, HMAC-SHA512 signing,
- * payment transactions persistence, and inter-service synchronization.
- */
+// Dich vu thanh toan VNPay chay bang Express
 
 const express = require('express');
 const cors = require('cors');
@@ -20,7 +13,6 @@ const { setupSwagger } = require('./config/swagger');
 const app = express();
 app.set('trust proxy', 1);
 
-// ─── Middleware ───────────────────────────────────────────────────────────────
 app.use(cors({
     origin: CORS_ORIGINS,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
@@ -30,14 +22,14 @@ app.use(cors({
 app.use(express.json());
 app.use(authenticate);
 
-// Request logger
+// Ghi log request
 app.use((req, res, next) => {
     const now = new Date().toISOString();
     console.log(`[PAYMENT-SERVICE ${now}] ${req.method} ${req.url}`);
     next();
 });
 
-// ─── Health Check Endpoint ───────────────────────────────────────────────────
+// Kiem tra trang thai dich vu va DB
 app.get('/health', async (req, res) => {
     let dbStatus = 'CONNECTED';
     let dbError = null;
@@ -68,25 +60,21 @@ app.get('/health', async (req, res) => {
     });
 });
 
-// ─── Swagger / OpenAPI Documentation ─────────────────────────────────────────
 setupSwagger(app);
 
-// ─── Routes ──────────────────────────────────────────────────────────────────
 app.use('/payments', paymentsRouter);
 app.use('/internal', internalRouter);
 
-// ─── 404 Handler ─────────────────────────────────────────────────────────────
 app.use((req, res) => {
     res.status(404).json({ error: `Endpoint không tồn tại trên Payment Service: ${req.method} ${req.url}` });
 });
 
-// ─── Error Handler ────────────────────────────────────────────────────────────
 app.use((err, req, res, next) => {
     console.error('[PAYMENT-SERVICE UNCAUGHT ERROR]', err);
     res.status(500).json({ error: 'Lỗi server nội bộ', message: err.message });
 });
 
-// ─── Server Startup & Periodic Reconciliation ────────────────────────────────
+// Khoi dong server va chay doi soat dinh ky
 let reconciliationInterval = null;
 
 async function startServer() {
@@ -110,7 +98,7 @@ async function startServer() {
                 console.log('');
             });
 
-            // Định kỳ 60 giây chạy đối soát phục hồi các đơn vé bị mất kết nối sang Ticket Service
+            // Chay doi soat moi 60 giay de dong bo lai cac don ve chua cap nhat
             reconciliationInterval = setInterval(() => {
                 reconcilePendingTransactions().catch(() => {});
             }, 60000);

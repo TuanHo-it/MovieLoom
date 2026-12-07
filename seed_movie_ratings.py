@@ -16,70 +16,70 @@ DB_NAME = os.getenv("DB_NAME", "movieloom_db")
 CF_REFRESH_URL = os.getenv("CF_REFRESH_URL", "http://localhost:8001/api/v1/cf/refresh")
 
 MOCK_RATINGS = [
-    # User 1: abcd@gmail.com (Khoa học viễn tưởng & Siêu anh hùng DC/Marvel)
+    # User 1: abcd@gmail.com (Khoa hoc vien tuong & Sieu anh hung DC/Marvel)
     (1, 157336, 10, "Interstellar"),
     (1, 27205, 10, "Inception"),
     (1, 155, 9, "The Dark Knight"),
     (1, 19995, 8, "Avatar"),
     (1, 12, 4, "Finding Nemo"),
 
-    # User 2: admin@movieloom.com (Hoạt hình & Gia đình Pixar/Disney)
+    # User 2: admin@movieloom.com (Hoat hinh & Gia dinh Pixar/Disney)
     (2, 12, 10, "Finding Nemo"),
     (2, 862, 9, "Toy Story"),
     (2, 14160, 10, "Up"),
     (2, 150540, 9, "Inside Out"),
     (2, 155, 3, "The Dark Knight"),
 
-    # User 3: abc@gmail.com (Hành động, Viễn tưởng & Phiêu lưu)
+    # User 3: abc@gmail.com (Hanh dong, Vien tuong & Phieu luu)
     (3, 27205, 9, "Inception"),
     (3, 19995, 9, "Avatar"),
     (3, 24428, 8, "The Avengers"),
     (3, 1726, 8, "Iron Man"),
     (3, 12, 4, "Finding Nemo"),
 
-    # User 4: test@moviestream.com (Phim kinh điển, Tâm lý & Kiệt tác điện ảnh)
+    # User 4: test@moviestream.com (Phim kinh dien, Tam ly & Kiet tac dien anh)
     (4, 278, 10, "The Shawshank Redemption"),
     (4, 238, 10, "The Godfather"),
     (4, 13, 9, "Forrest Gump"),
     (4, 550, 9, "Fight Club"),
     (4, 12, 4, "Finding Nemo"),
 
-    # User 5: watchlist-test@moviestream.com (Sử thi huyền ảo & Phiêu lưu)
+    # User 5: watchlist-test@moviestream.com (Su thi huyen ao & Phieu luu)
     (5, 120, 10, "The Lord of the Rings: The Fellowship of the Ring"),
     (5, 121, 10, "The Lord of the Rings: The Two Towers"),
     (5, 122, 10, "The Lord of the Rings: The Return of the King"),
     (5, 22, 9, "Pirates of the Caribbean: The Curse of the Black Pearl"),
     (5, 155, 4, "The Dark Knight"),
 
-    # User 6: abc1@gmail.com (Cầu nối Viễn tưởng & Kinh điển)
+    # User 6: abc1@gmail.com (Cau noi Vien tuong & Kinh dien)
     (6, 157336, 10, "Interstellar"),
     (6, 278, 9, "The Shawshank Redemption"),
     (6, 238, 9, "The Godfather"),
     (6, 13, 8, "Forrest Gump"),
     (6, 862, 3, "Toy Story"),
 
-    # User 7: abc2@gmail.com (Cầu nối Marvel & Viễn tưởng)
+    # User 7: abc2@gmail.com (Cau noi Marvel & Vien tuong)
     (7, 19995, 9, "Avatar"),
     (7, 24428, 9, "The Avengers"),
     (7, 1726, 9, "Iron Man"),
     (7, 155, 8, "The Dark Knight"),
     (7, 13, 4, "Forrest Gump"),
 
-    # User 8: abc3@gmail.com (Cầu nối Hành động & Phiêu lưu Sử thi)
+    # User 8: abc3@gmail.com (Cau noi Hanh dong & Phieu luu Su thi)
     (8, 120, 9, "The Lord of the Rings: The Fellowship of the Ring"),
     (8, 121, 9, "The Lord of the Rings: The Two Towers"),
     (8, 1726, 9, "Iron Man"),
     (8, 118340, 8, "Guardians of the Galaxy"),
     (8, 14160, 4, "Up"),
 
-    # User 9: abc4@gmail.com (Cầu nối Hoạt hình Pixar & Phiêu lưu Huyền ảo)
+    # User 9: abc4@gmail.com (Cau noi Hoat hinh Pixar & Phieu luu Huyen ao)
     (9, 12, 9, "Finding Nemo"),
     (9, 862, 9, "Toy Story"),
     (9, 14160, 8, "Up"),
     (9, 120, 8, "The Lord of the Rings: The Fellowship of the Ring"),
     (9, 155, 4, "The Dark Knight"),
 
-    # User 10: abc5@gmail.com (Cầu nối Phim kinh điển & Siêu anh hùng)
+    # User 10: abc5@gmail.com (Cau noi Phim kinh dien & Sieu anh hung)
     (10, 278, 9, "The Shawshank Redemption"),
     (10, 550, 9, "Fight Club"),
     (10, 271110, 8, "Captain America: Civil War"),
@@ -115,7 +115,7 @@ def seed_ratings():
             conn.commit()
             print(f"-> Hoàn tất nạp {inserted_count} mock ratings vào bảng 'movie_ratings'!")
 
-            # Thống kê số lượng đánh giá theo từng user
+            # Thong ke so luong danh gia theo tung user
             cursor.execute("""
                 SELECT u.id, u.email, COUNT(r.id) as rating_count, ROUND(AVG(r.score), 2) as avg_score
                 FROM users u
@@ -133,7 +133,7 @@ def seed_ratings():
     finally:
         conn.close()
 
-    # Làm mới cache của Collaborative Filtering Service nếu đang chạy
+    # Lam moi cache cua Collaborative Filtering Service neu dang chay
     try:
         res = requests.post(CF_REFRESH_URL, timeout=3)
         if res.status_code == 200:

@@ -1,8 +1,4 @@
-/**
- * services/ticketClient.js — HTTP Client for Ticket Service Inter-Service Communication
- *
- * Connects to Ticket Service (default: http://localhost:8002) using X-Internal-Secret authentication.
- */
+// HTTP client giao tiep voi Ticket Service qua khoa noi bo
 
 const { TICKET_SERVICE_URL, INTERNAL_SECRET } = require('../config/env');
 
@@ -12,9 +8,7 @@ class TicketClient {
         this.secret = secret;
     }
 
-    /**
-     * Tra cứu thông tin đơn vé chính xác từ Ticket Service
-     */
+    // Lay thong tin don ve tu Ticket Service
     async getBooking(bookingId) {
         const url = `${this.baseUrl}/internal/bookings/${encodeURIComponent(bookingId)}`;
         try {
@@ -47,9 +41,7 @@ class TicketClient {
         }
     }
 
-    /**
-     * Thông báo kết quả thanh toán cho Ticket Service để cập nhật đơn vé và ghế
-     */
+    // Gui ket qua thanh toan sang Ticket Service
     async confirmPayment(bookingId, paymentData) {
         const url = `${this.baseUrl}/internal/bookings/${encodeURIComponent(bookingId)}/confirm-payment`;
         try {

@@ -116,7 +116,7 @@ def prove_cf_math(target_user_id: int, top_k: int = 5):
     print(f"   Đối tượng khảo sát: USER ID {target_user_id} | Email: {user_email}")
     print("=" * 88)
 
-    # 1. BƯỚC 1: ĐIỂM TRUNG BÌNH USER
+    # 1. Buoc 1: Diem trung binh user
     print(f"\n📌 BƯỚC 1: ĐIỂM ĐÁNH GIÁ TRUNG BÌNH CỦA USER MỤC TIÊU (\u0304r_u):")
     formula_str = " + ".join([f"{s:.0f}" for s in target_ratings.values()])
     print(f"   \u0304r_{target_user_id} = ({formula_str}) / {len(target_ratings)} = {user_mean:.2f} điểm.")
@@ -126,7 +126,7 @@ def prove_cf_math(target_user_id: int, top_k: int = 5):
         diff = score - user_mean
         print(f"   - Phim [{mid:>6}] {title:<38} : {score:>4.1f}đ  (Độ lệch: {diff:>+5.2f} so với \u0304r_{target_user_id})")
 
-    # 2. BƯỚC 2: TÌM TẬP ỨNG VIÊN
+    # 2. Buoc 2: Tim tap ung vien
     all_movies = set(ratings_by_item)
     candidates = all_movies - set(target_ratings)
     print(f"\n📌 BƯỚC 2: XÁC ĐỊNH TẬP PHIM ỨNG VIÊN (CANDIDATE MOVIES):")
@@ -134,7 +134,7 @@ def prove_cf_math(target_user_id: int, top_k: int = 5):
     print(f"   - Số phim User {target_user_id} đã xem & đánh giá      : {len(target_ratings)} phim")
     print(f"   - Số phim ứng viên cần dự đoán điểm     : {len(candidates)} phim")
 
-    # 3. BƯỚC 3: TÍNH ĐỘ TƯƠNG ĐỒNG VÀ DỰ ĐOÁN ĐIỂM
+    # 3. Buoc 3: Tinh do tuong dong va du doan diem
     cand_results = []
     for cid in candidates:
         weighted_score = 0.0
@@ -201,7 +201,7 @@ def prove_cf_math(target_user_id: int, top_k: int = 5):
         print(f"      • Predicted Score     = {cand['weighted_score']:.4f} / {cand['similarity_total']:.4f} = {cand['pred_score']:.4f} ⭐")
         print(f"      • Similarity Support  = {cand['support_count']} user chung tham gia chứng minh")
 
-    # 4. BƯỚC 4: BẢNG TỔNG KẾT
+    # 4. Buoc 4: Bang tong ket
     print("\n" + "=" * 88)
     print(f"🏆 BẢNG TỔNG KẾT TOP {len(top_picks)} GỢI Ý ĐƯỢC CHỌN (RANKING OUTPUT)")
     print("=" * 88)

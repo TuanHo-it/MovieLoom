@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Noise texture overlay */
+/* Hieu ung nhieu nen */
 .noise-bg {
   position: relative;
 }
@@ -18,7 +18,7 @@
   will-change: transform;
 }
 
-/* Horizontal scroll fade edges */
+/* Lam mo hai mep khi cuon ngang */
 .scroll-fade {
   -webkit-mask-image: linear-gradient(to right, transparent 0%, black 28px, black calc(100% - 28px), transparent 100%);
   mask-image: linear-gradient(to right, transparent 0%, black 28px, black calc(100% - 28px), transparent 100%);
@@ -65,7 +65,7 @@
   }
 }
 
-/* Custom Cinema Scrollbar */
+/* Tuy chinh thanh cuon */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

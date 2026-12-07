@@ -14,7 +14,6 @@ import { getPosterUrl, getBackdropOrYoutubeThumbnail, parseGenres } from "../uti
 import { apiUrl } from "../config/api";
 
 
-/* ─────────── Constants ─────────── */
 const GENRE_METADATA = {
   "all": { label: "Tất cả" },
   "Action": { label: "Hành Động" },
@@ -49,7 +48,7 @@ const SORT_OPTIONS = [
   { id: "title", label: "Tên Phim (A-Z)" }
 ];
 
-/* ─────────── Accessibility hook ─────────── */
+// Kiem tra tuy chon giam hieu ung chuyen dong cua he thong
 function useReducedMotion() {
   const [reduced, setReduced] = useState(
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -63,8 +62,7 @@ function useReducedMotion() {
   return reduced;
 }
 
-/* ─────────── Shared style objects ─────────── */
-// Cards start at opacity:0 via CSS animation fill-mode:both — no JS frame gap
+// Style dung chung cho card va panel
 const CARD_BASE = {
   background: "rgba(13,17,23,0.88)",
   border: "1px solid rgba(255,255,255,0.06)",
@@ -89,7 +87,6 @@ const GLASS_PANEL = {
   boxShadow: "0 32px 64px rgba(0,0,0,0.65)",
 };
 
-/* ─────────── Component ─────────── */
 export default function MoviesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -129,7 +126,7 @@ export default function MoviesPage() {
   const headerRef = useRef(null);
   const pageSize = viewMode === "widescreen" ? 12 : 18;
 
-  /* ── Parallax orb (transform only — no expensive props) ── */
+  // Hieu ung parallax cho nen anh sang
   useEffect(() => {
     if (reducedMotion || !orbRef.current) return;
     const onScroll = () => gsap.set(orbRef.current, { y: window.scrollY * 0.35 });
@@ -137,7 +134,7 @@ export default function MoviesPage() {
     return () => window.removeEventListener("scroll", onScroll);
   }, [reducedMotion]);
 
-  /* ── Header entrance ── */
+  // Hieu ung hien thi phan dau trang
   useEffect(() => {
     if (reducedMotion || !headerRef.current) return;
     gsap.fromTo(headerRef.current,
@@ -146,9 +143,7 @@ export default function MoviesPage() {
     );
   }, [reducedMotion]);
 
-  // NOTE: stagger is handled via CSS animationDelay per card — no GSAP needed here.
-
-  /* ── Sync URL → state ── */
+  // Dong bo tham so URL vao state
   useEffect(() => {
     const qParam = searchParams.get("q") || searchParams.get("keyword") || "";
     const gParam = searchParams.get("genre") || "all";
@@ -162,7 +157,7 @@ export default function MoviesPage() {
     setPage(isNaN(pageParam) ? 0 : pageParam); setViewMode(viewParam);
   }, [searchParams]);
 
-  /* ── Close dropdown on outside click ── */
+  // Dong menu sap xep khi bam ra ngoai
   useEffect(() => {
     const h = (e) => {
       if (sortDropdownRef.current && !sortDropdownRef.current.contains(e.target))
@@ -172,7 +167,6 @@ export default function MoviesPage() {
     return () => document.removeEventListener("mousedown", h);
   }, []);
 
-  /* ── Fetch genres ── */
   useEffect(() => {
     fetch(apiUrl("/api/v1/movies/genres"))
       .then(r => r.ok ? r.json() : null)
@@ -190,7 +184,7 @@ export default function MoviesPage() {
     setSearchParams(params);
   };
 
-  /* ── Fetch movies ── */
+  // Tai danh sach phim theo bo loc hien tai
   useEffect(() => {
     let live = true;
     setLoading(true); setError(null);
@@ -219,7 +213,6 @@ export default function MoviesPage() {
     return () => { live = false; };
   }, [keyword, selectedGenre, selectedStatus, sortBy, order, page, pageSize]);
 
-  /* ── Handlers ── */
   const handleSearchSubmit = (e) => { e.preventDefault(); setKeyword(searchInput); setPage(0); updateUrlParams({ q: searchInput.trim(), page: 0 }); };
   const handleClearSearch = () => { setSearchInput(""); setKeyword(""); setPage(0); updateUrlParams({ q: "", page: 0 }); };
   const handleGenreSelect = (g) => { setSelectedGenre(g); setIsGenreDrawerOpen(false); setPage(0); updateUrlParams({ genre: g, page: 0 }); };
@@ -247,7 +240,7 @@ export default function MoviesPage() {
     sortBy !== "popularity" || order !== "desc" || page !== 0
   );
 
-  /* ── Card hover helpers — only transition transform & shadow, never filter ── */
+  // Hieu ung hover cho the phim va nut bam
   const cardIn = (e) => {
     if (reducedMotion) return;
     e.currentTarget.style.transform = "translateY(-8px) scale(1.02)";
@@ -273,35 +266,28 @@ export default function MoviesPage() {
   const btnIn = (e) => { e.currentTarget.style.background = "rgba(255,255,255,0.08)"; e.currentTarget.style.color = "white"; };
   const btnOut = (e) => { e.currentTarget.style.background = "rgba(255,255,255,0.03)"; e.currentTarget.style.color = "rgba(148,163,184,1)"; };
 
-  /* ─────────────────── JSX ─────────────────── */
   return (
     <div
       className="noise-bg min-h-screen text-slate-100 font-sans selection:bg-[#ffb800] selection:text-[#07090E] overflow-x-hidden"
       style={{
         background: [
-          // Top: purple-violet bloom — rạp phim, vũ trụ
           "radial-gradient(ellipse 180% 50% at 50% -8%, hsl(265,45%,14%) 0%, transparent 65%)",
-          // Mid-left: indigo wash
           "radial-gradient(ellipse 70% 55% at -8% 50%, hsl(240,40%,10%) 0%, transparent 60%)",
-          // Bottom-right: warm amber ember — ánh đèn rạp
           "radial-gradient(ellipse 65% 45% at 108% 95%, hsl(32,50%,10%) 0%, transparent 60%)",
-          // Base: midnight navy — không full đen như trước
           "linear-gradient(180deg, hsl(226,28%,7%) 0%, hsl(223,24%,6%) 60%, hsl(220,20%,5%) 100%)",
         ].join(","),
-        // fixed = gradient render theo VIEWPORT, không phải document height
-        // → màu luôn thấy ở đúng vị trí dù scroll đến đâu
+        // Giu nen gradient co dinh theo khung nhin khi cuon trang
         backgroundAttachment: "fixed",
       }}
     >
       <Navbar />
 
-      {/* ── HEADER ── */}
+      {/* Phan dau trang va tim kiem */}
       <section
         ref={headerRef}
         className="relative border-b border-white/[0.06] pt-10 pb-8 px-4 sm:px-8 lg:px-12 overflow-hidden"
         style={{ opacity: reducedMotion ? 1 : 0 }}
       >
-        {/* Parallax ambient orb */}
         <div ref={orbRef} className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[700px] h-[260px] rounded-full"
           style={{ background: "radial-gradient(ellipse at center, hsla(43,100%,50%,0.13) 0%, transparent 70%)", filter: "blur(60px)", willChange: "transform" }}
         />
@@ -326,7 +312,7 @@ export default function MoviesPage() {
 
           </div>
 
-          {/* Glass search bar */}
+          {/* Thanh tim kiem */}
           <div className="w-full md:w-80 lg:w-96 shrink-0">
             <form onSubmit={handleSearchSubmit} className="relative">
               <input
@@ -349,7 +335,7 @@ export default function MoviesPage() {
         </div>
       </section>
 
-      {/* ── FILTER BAR — Glassmorphism ── */}
+      {/* Thanh loc va sap xep */}
       <section
         className="sticky top-16 z-30 border-b border-white/[0.06] py-3 px-4 sm:px-8 lg:px-12"
         style={{ background: "rgba(12,9,26,0.55)", backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", boxShadow: "0 4px 32px rgba(0,0,0,0.25)" }}
@@ -357,7 +343,6 @@ export default function MoviesPage() {
         <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-3">
 
           <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar">
-            {/* Status */}
             <div className="flex items-center gap-1 p-1 rounded-lg shrink-0" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
               {[{ id: "all", label: "Tất cả" }, { id: "released", label: "Đang chiếu" }, { id: "upcoming", label: "Sắp chiếu" }].map((s) => (
                 <button key={s.id} type="button" onClick={() => handleStatusSelect(s.id)}
@@ -369,7 +354,6 @@ export default function MoviesPage() {
 
             <div className="h-4 w-px bg-white/10 shrink-0 hidden sm:block" />
 
-            {/* Genre pills */}
             <div className="flex items-center gap-1.5">
               {TOP_GENRES.map((gKey) => {
                 const isSel = selectedGenre.toLowerCase() === gKey.toLowerCase();
@@ -391,7 +375,6 @@ export default function MoviesPage() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0 justify-between lg:justify-end">
-            {/* Sort */}
             <div className="relative" ref={sortDropdownRef}>
               <button type="button" onClick={() => setIsSortDropdownOpen(!isSortDropdownOpen)}
                 className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 cursor-pointer"
@@ -419,7 +402,6 @@ export default function MoviesPage() {
               )}
             </div>
 
-            {/* Order */}
             <button type="button" onClick={handleToggleOrder} className="p-1.5 rounded-lg text-slate-400 cursor-pointer" style={BTN_GHOST} title={order === "desc" ? "Giảm dần" : "Tăng dần"}
               onMouseEnter={(e) => { e.currentTarget.style.color = "white"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.20)"; }}
               onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(148,163,184,1)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.08)"; }}
@@ -427,7 +409,6 @@ export default function MoviesPage() {
               {order === "desc" ? <ArrowDownWideNarrow size={14} /> : <ArrowUpWideNarrow size={14} />}
             </button>
 
-            {/* View mode */}
             <div className="flex items-center gap-0.5 p-1 rounded-lg" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
               {[{ mode: "grid", Icon: LayoutGrid, title: "Dạng lưới" }, { mode: "widescreen", Icon: StretchHorizontal, title: "Dạng toàn cảnh" }].map(({ mode, Icon, title }) => (
                 <button key={mode} type="button" onClick={() => handleToggleView(mode)} title={title}
@@ -467,7 +448,7 @@ export default function MoviesPage() {
         )}
       </section>
 
-      {/* ── MAIN CONTENT ── */}
+      {/* Danh sach phim */}
       <main className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-8">
         {loading ? (
           viewMode === "grid"
@@ -492,7 +473,7 @@ export default function MoviesPage() {
         ) : (
           <div ref={gridRef}>
             {viewMode === "grid" ? (
-              /* ── Poster Grid ── */
+              /* Hien thi dang luoi poster */
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
                 {movies.map((movie, index) => {
                   const poster = getPosterUrl(movie.posterPath || movie.poster_path, "w342");
@@ -507,7 +488,7 @@ export default function MoviesPage() {
                       className="movie-card group relative flex flex-col overflow-hidden rounded-xl cursor-pointer"
                       style={{
                         ...CARD_BASE,
-                        // CSS animation handles stagger — browser applies before paint, no flash
+                        // Dung CSS animation de hien thi lan luot tung the phim
                         animation: reducedMotion
                           ? "none"
                           : `cardIn 0.45s cubic-bezier(0.16,1,0.3,1) ${index * 0.055}s both`,
@@ -554,7 +535,7 @@ export default function MoviesPage() {
                 })}
               </div>
             ) : (
-              /* ── Widescreen Grid ── */
+              /* Hien thi dang toan canh */
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {movies.map((movie, index) => {
                   const backdrop = getBackdropOrYoutubeThumbnail(movie);
@@ -622,7 +603,7 @@ export default function MoviesPage() {
           </div>
         )}
 
-        {/* ── Pagination ── */}
+        {/* Phan trang */}
         {!loading && totalPages > 1 && (
           <nav className="flex flex-wrap items-center justify-center gap-1.5 pt-8 pb-12 font-mono text-xs">
             {[
@@ -675,7 +656,7 @@ export default function MoviesPage() {
         )}
       </main>
 
-      {/* ── GENRE MODAL — Glassmorphism ── */}
+      {/* Hop thoai chon the loai */}
       {isGenreDrawerOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
           style={{ background: "rgba(0,0,0,0.72)", backdropFilter: "blur(16px)" }}
@@ -709,7 +690,7 @@ export default function MoviesPage() {
         </div>
       )}
 
-      {/* ── TRAILER MODAL — Glassmorphism ── */}
+      {/* Hop thoai xem trailer */}
       {trailerMovie && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
           style={{ background: "rgba(0,0,0,0.88)", backdropFilter: "blur(24px)" }}

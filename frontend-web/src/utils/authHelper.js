@@ -1,7 +1,3 @@
-/**
- * Utility functions for authentication and token management
- */
-
 export function isTokenExpired(token) {
   if (!token || typeof token !== 'string') return true;
   try {
@@ -17,7 +13,7 @@ export function isTokenExpired(token) {
     );
     const payload = JSON.parse(jsonPayload);
     if (!payload.exp) return false;
-    // Buffer by 5 seconds to prevent edge cases
+    // Tru hao 5 giay de tranh het han sat nut
     return Date.now() >= (payload.exp * 1000) - 5000;
   } catch {
     return true;

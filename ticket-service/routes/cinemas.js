@@ -2,12 +2,7 @@ const express = require('express');
 const router = express.Router();
 const cinemas = require('../data/cinemas');
 
-/**
- * GET /cinemas
- * Query params: ?movieId=xxx&city=Hà+Nội
- * Trả về danh sách rạp (tất cả hoặc lọc theo city).
- * movieId dùng để xác nhận rạp có đang chiếu phim đó không (hiện tại: mock = tất cả rạp đều chiếu)
- */
+// Lay danh sach rap, ho tro loc theo thanh pho
 router.get('/', (req, res) => {
     const { city } = req.query;
 
@@ -33,10 +28,7 @@ router.get('/', (req, res) => {
     });
 });
 
-/**
- * GET /cinemas/:id
- * Trả về chi tiết 1 rạp kèm danh sách halls
- */
+// Lay chi tiet 1 rap kem danh sach phong chieu
 router.get('/:id', (req, res) => {
     const cinema = cinemas.find(c => c.id === req.params.id);
     if (!cinema) {

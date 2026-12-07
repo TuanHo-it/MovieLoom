@@ -45,7 +45,7 @@ def load_temporal_ratings():
     finally:
         conn.close()
 
-    # 1. Khử trùng lặp: Nếu 1 user đánh giá cùng 1 phim nhiều lần, giữ lại bản ghi mới nhất
+    # 1. Khu trung lap: Neu 1 user danh gia cung 1 phim nhieu lan, giu lai ban ghi moi nhat
     latest_ratings = {}
     for u, m, s, t in rows:
         latest_ratings[(int(u), int(m))] = (float(s), t)
@@ -54,7 +54,7 @@ def load_temporal_ratings():
     for (u, m), (s, t) in latest_ratings.items():
         user_history[u].append((m, s, t))
 
-    # Sắp xếp lịch sử của từng user tăng dần theo created_at
+    # Sap xep lich su cua tung user tang dan theo created_at
     for u in user_history:
         user_history[u].sort(key=lambda x: x[2])
 
@@ -69,10 +69,10 @@ def dcg_at_k(relevance_scores, k):
 
 def ndcg_at_k(recommended_ids, test_items, k, rel_threshold=7.0):
     """
-    Thống nhất định nghĩa Relevance giữa NDCG và Precision/Recall/HitRate/MAP:
-    - Nếu s < rel_threshold: rel = 0.0 (không tính là item thích hợp)
-    - Nếu s >= rel_threshold: rel = s - rel_threshold + 1.0 (7->1, 8->2, 9->3, 10->4)
-    - Ideal DCG chỉ tính trên các item thực sự thỏa mãn s >= rel_threshold.
+    Thong nhat dinh nghia Relevance giua NDCG va Precision/Recall/HitRate/MAP:
+    - Neu s < rel_threshold: rel = 0.0 (khong tinh la item thich hop)
+    - Neu s >= rel_threshold: rel = s - rel_threshold + 1.0 (7->1, 8->2, 9->3, 10->4)
+    - Ideal DCG chi tinh tren cac item thuc su thoa man s >= rel_threshold.
     """
     actual_rels = []
     for mid in recommended_ids[:k]:
@@ -85,7 +85,7 @@ def ndcg_at_k(recommended_ids, test_items, k, rel_threshold=7.0):
 
     dcg = dcg_at_k(actual_rels, k)
 
-    # Ideal ranking: chỉ lấy các tác phẩm người dùng thực sự thích (score >= rel_threshold)
+    # Ideal ranking: chi lay cac tac pham nguoi dung thuc su thich (score >= rel_threshold)
     ideal_rels = sorted(
         [s - rel_threshold + 1.0 for s in test_items.values() if s >= rel_threshold],
         reverse=True
@@ -107,7 +107,7 @@ def run_temporal_evaluation(train_ratio=0.8, threshold=7.0):
     print(f"   Chỉ số mục tiêu: NDCG@K, Precision@K, Recall@K, Hit Rate@K, MAP@K, MAE, RMSE")
     print("=" * 88)
 
-    # 1. Phân chia tập dữ liệu theo thời gian (created_at) cho từng user
+    # 1. Phan chia tap du lieu theo thoi gian (created_at) cho tung user
     train_ratings = []
     test_ratings_by_user = {}
     test_flat = []
@@ -122,18 +122,18 @@ def run_temporal_evaluation(train_ratio=0.8, threshold=7.0):
     print(f"-> Tập Train (Quá khứ trước mốc T) : {len(train_ratings)} ratings ({len(train_ratings)/total_ratings*100:.1f}%)")
     print(f"-> Tập Test  (Tương lai sau mốc T)  : {len(test_flat)} ratings ({len(test_flat)/total_ratings*100:.1f}%)")
 
-    # 2. Xây dựng ma trận rating trên tập Huấn luyện
+    # 2. Xay dung ma tran rating tren tap Huan luyen
     train_ratings_by_user = defaultdict(dict)
     train_ratings_by_item = defaultdict(dict)
     for u, m, s in train_ratings:
         train_ratings_by_user[u][m] = s
         train_ratings_by_item[m][u] = s
 
-    # Chống rò rỉ dữ liệu: Tính toán hoàn toàn trên tập Train
+    # Chong ro ri du lieu: Tinh toan hoan toan tren tap Train
     user_means = {u: sum(r.values()) / len(r) for u, r in train_ratings_by_user.items() if r}
     global_mean = sum(s for _, _, s in train_ratings) / len(train_ratings) if train_ratings else 6.5
 
-    # Caching tương đồng Item-Item Adjusted Cosine
+    # Caching tuong dong Item-Item Adjusted Cosine
     sim_cache = {}
 
     def item_similarity_adjusted_cosine(first_id, second_id):
@@ -164,7 +164,7 @@ def run_temporal_evaluation(train_ratio=0.8, threshold=7.0):
         sim_cache[pair] = res
         return res
 
-    # 4. Hàm gợi ý chuẩn tương tự collaborative_service.py
+    # 4. Ham goi y chuan tuong tu collaborative_service.py
     catalog_movies = set(movie_titles.keys())
 
     def recommend_for_user(uid, top_k=10):
@@ -172,7 +172,7 @@ def run_temporal_evaluation(train_ratio=0.8, threshold=7.0):
         if not u_ratings:
             return []
         
-        # Ứng viên là các phim trong catalog chưa được xem trong train
+        # Ung vien la cac phim trong catalog chua duoc xem trong train
         candidates = catalog_movies - set(u_ratings.keys())
 
         candidate_scores = []
@@ -194,7 +194,7 @@ def run_temporal_evaluation(train_ratio=0.8, threshold=7.0):
         candidate_scores.sort(key=lambda x: x[1], reverse=True)
         return candidate_scores[:top_k]
 
-    # 5. Đo lường xếp hạng Top-K (NDCG, Precision, Recall, Hit Rate, MAP)
+    # 5. Do luong xep hang Top-K (NDCG, Precision, Recall, Hit Rate, MAP)
     k_values = [3, 5, 10]
     metrics = {k: {"ndcg": [], "precision": [], "recall": [], "hit_rate": [], "map": []} for k in k_values}
     recommended_unique_items = set()
@@ -240,7 +240,7 @@ def run_temporal_evaluation(train_ratio=0.8, threshold=7.0):
             metrics[k]["map"].append(map_k)
             metrics[k]["ndcg"].append(ndcg_k)
 
-    # 6. Đo lường sai số dự đoán điểm số (MAE & RMSE)
+    # 6. Do luong sai so du doan diem so (MAE & RMSE)
     abs_errors = []
     sq_errors = []
     cf_covered_count = 0

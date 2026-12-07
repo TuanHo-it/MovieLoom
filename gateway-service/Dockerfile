@@ -1,20 +1,20 @@
-# ─── Stage 1: Build Application ───
+# Giai doan 1: Build ung dung
 FROM maven:3.9.9-eclipse-temurin-21 AS builder
 WORKDIR /build
 
 COPY pom.xml .
 COPY src ./src
 
-# Compile and package application inside container
+# Bien dich va dong goi ung dung
 RUN --mount=type=cache,target=/root/.m2 \
     mvn clean package -DskipTests && \
     cp target/*-SNAPSHOT.jar /build/app.jar
 
-# ─── Stage 2: Minimal Runtime ───
+# Giai doan 2: Moi truong chay toi gian
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
-# Non-root user for security
+# Tao user non-root de tang bao mat
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 
 COPY --from=builder /build/app.jar app.jar

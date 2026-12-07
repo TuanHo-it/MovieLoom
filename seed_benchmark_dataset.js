@@ -169,7 +169,7 @@ async function seedDatabase(numUsers = 100, minRatings = 28, maxRatings = 36) {
         });
         console.log(`[DB] Kết nối MySQL thành công tại ${DB_HOST}:${DB_PORT}`);
 
-        // 1. Đồng bộ users
+        // 1. Dong bo users
         const userInsert = `
             INSERT INTO users (id, email, full_name, password, role, created_at)
             VALUES (?, ?, ?, '$2a$10$DUMMY_BENCHMARK_HASH', 'USER', NOW(6))
@@ -182,7 +182,7 @@ async function seedDatabase(numUsers = 100, minRatings = 28, maxRatings = 36) {
         }
         console.log('[1/3] Đã đồng bộ tài khoản người dùng (users table).');
 
-        // 2. Nạp ratings
+        // 2. Nap ratings
         await conn.query('DELETE FROM movie_ratings WHERE user_id > 0');
         const ratingInsert = `
             INSERT INTO movie_ratings (user_id, movie_id, score, created_at, updated_at)
@@ -191,7 +191,7 @@ async function seedDatabase(numUsers = 100, minRatings = 28, maxRatings = 36) {
         await conn.query(ratingInsert, [ratingsData]);
         console.log(`[2/3] Đã nạp thành công ${ratingsData.length} ratings vào bảng 'movie_ratings'!`);
 
-        // 3. Nạp bookings
+        // 3. Nap bookings
         await conn.query("DELETE FROM bookings WHERE qr_code LIKE 'QR_BENCHMARK_%' OR id LIKE 'BK_BENCHMARK_%'");
         const bookingInsert = `
             INSERT INTO bookings (

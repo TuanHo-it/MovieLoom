@@ -6,7 +6,7 @@ class MovieServiceApplicationTests {
 
     @Test
     void contextLoads() {
-        // Simple sanity test
+        // Kiem tra co ban
     }
 }
 

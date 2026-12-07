@@ -1,7 +1,4 @@
-/**
- * config/swagger.js — OpenAPI 3.0 Specification and Swagger UI for Ticket Service (Port 8002)
- * Aligned with actual database schema, Server-side Pricing, MySQL Named Lock and Gateway routing.
- */
+// Cau hinh OpenAPI 3.0 va Swagger UI cho Ticket Service
 
 const ticketOpenApiSpec = {
     openapi: '3.0.3',

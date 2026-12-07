@@ -83,9 +83,9 @@ export default function ActorAvatarRow({ topCast }) {
   );
 }
 
-// ── Single avatar card ─────────────────────────────────────────────────────
+// The hien thi avatar dien vien
 function ActorAvatarCard({ name, onClick }) {
-  const [imgUrl, setImgUrl] = useState(undefined); // undefined = fetching
+  const [imgUrl, setImgUrl] = useState(undefined); // undefined la dang tai
 
   useEffect(() => {
     let alive = true;
@@ -100,10 +100,8 @@ function ActorAvatarCard({ name, onClick }) {
       title={name}
       className="flex flex-col items-center gap-2 group cursor-pointer w-16 sm:w-[72px]"
     >
-      {/* Circle */}
       <div className="w-12 h-12 sm:w-[60px] sm:h-[60px] rounded-full overflow-hidden shrink-0 border border-white/10 group-hover:border-[#ffb800]/60 group-hover:shadow-lg group-hover:shadow-[#ffb800]/10 transition-all duration-200">
         {imgUrl === undefined ? (
-          /* skeleton */
           <div className="w-full h-full bg-white/[0.06] animate-pulse" />
         ) : imgUrl ? (
           <img
@@ -112,7 +110,7 @@ function ActorAvatarCard({ name, onClick }) {
             className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
           />
         ) : (
-          /* initials fallback */
+          /* Hien thi chu cai dau khi khong co anh */
           <div
             className="w-full h-full flex items-center justify-center text-white text-sm font-bold"
             style={{ background: getInitialsColor(name) }}
@@ -122,7 +120,6 @@ function ActorAvatarCard({ name, onClick }) {
         )}
       </div>
 
-      {/* Name */}
       <span className="text-[10px] sm:text-xs text-slate-400 group-hover:text-[#ffd34d] transition-colors text-center line-clamp-2 leading-tight font-medium w-full">
         {name}
       </span>

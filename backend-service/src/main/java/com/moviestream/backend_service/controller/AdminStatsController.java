@@ -41,12 +41,11 @@ public class AdminStatsController {
         this.interactionServiceUrl = (interactionServiceUrl != null && !interactionServiceUrl.isBlank()) ? interactionServiceUrl : "http://localhost:8083";
     }
 
-    // GET /api/v1/admin/stats
     @GetMapping("/stats")
     public ResponseEntity<AdminStatsDTO> getStats() {
         long totalUsers = userRepository.count();
 
-        // 1. Fetch Movie stats from movie-service (Port 8082)
+        // Lay thong ke phim tu movie-service
         long totalMovies = 0;
         List<MovieDTO> recentMovies = Collections.emptyList();
         try {
@@ -75,10 +74,10 @@ public class AdminStatsController {
                 }
             }
         } catch (Exception ignored) {
-            // Graceful fallback nếu movie service chưa sẵn sàng
+            // Bo qua neu movie-service chua san sang
         }
 
-        // 2. Fetch Rating stats from interaction-service (Port 8083)
+        // Lay thong ke danh gia tu interaction-service
         long totalRatings = 0;
         try {
             Map<?, ?> ratingStats = restTemplate.getForObject(interactionServiceUrl + "/api/v1/ratings/stats/count", Map.class);
@@ -86,10 +85,10 @@ public class AdminStatsController {
                 totalRatings = n.longValue();
             }
         } catch (Exception ignored) {
-            // Graceful fallback nếu interaction service chưa sẵn sàng
+            // Bo qua neu interaction-service chua san sang
         }
 
-        // 3. Fetch Booking stats from ticket-service (Port 8002)
+        // Lay thong ke dat ve tu ticket-service
         long totalBookings = 0;
         long totalRevenue = 0;
         try {
@@ -103,7 +102,7 @@ public class AdminStatsController {
                 }
             }
         } catch (Exception ignored) {
-            // Graceful fallback nếu ticket service chưa khởi động
+            // Bo qua neu ticket-service chua san sang
         }
 
         AdminStatsDTO stats = new AdminStatsDTO(totalMovies, totalUsers, totalRatings, totalBookings, totalRevenue, recentMovies);

@@ -1,18 +1,4 @@
-"""
-ai-service/recommend/content_based.py
-Thuật toán Content-Based Filtering (CB) độc lập cho MovieLoom.
-
-Bao gồm:
-1. Biểu diễn nội dung phim từ Movie Embeddings (SentenceTransformer MiniLM-L12-v2 + Metadata).
-2. Độ tương đồng nội dung giữa hai phim (Item-to-Item Cosine Similarity):
-   similarity(A, B) = dot(A, B) / (norm(A) * norm(B))
-3. Xây dựng hồ sơ sở thích người dùng (User Content Profile Vector) từ Ratings (>= 6.0)
-   và Lịch sử đặt vé thành công (booking weight = 1.25), không hardcode số chiều vector.
-4. Tính điểm Content-Based (tách biệt Content Cosine Similarity, Bayesian/Popularity
-   auxiliary score và Final CB Score) kèm cơ chế Cold-Start fallback.
-5. Giao diện độc lập: calculate_movie_similarity, build_user_profile,
-   compute_content_based_scores, recommend_similar_movies, recommend_for_user.
-"""
+"""Thuat toan goi y Content-Based Filtering dua tren vector noi dung phim."""
 
 import os
 import pickle
@@ -28,14 +14,11 @@ except ImportError:  # pragma: no cover
 
 
 class MovieNotFoundError(KeyError):
-    """Ngoại lệ khi không tìm thấy movie_id trong tập vector nội dung."""
+    """Ngoai le khi khong tim thay movie_id trong chi muc vector."""
 
 
 class ReadOnlyDict(dict):
-    """
-    Dictionary chỉ đọc (Read-Only Mapping) tương thích 100% với pickle serialization.
-    Ngăn chặn mọi hành vi thay đổi dữ liệu ngầm sau khi đã khởi tạo.
-    """
+    """Dictionary chi doc tuong thich pickle de tranh sua doi ngoai y muon."""
 
     _frozen: bool = False
 
@@ -80,11 +63,7 @@ class ReadOnlyDict(dict):
 
 
 class ContentBasedItem(dict):
-    """
-    Phần tử kết quả gợi ý Content-Based.
-    Kế thừa từ dict để tương thích trực tiếp với JSON serializer của FastAPI,
-    đồng thời hỗ trợ truy cập qua thuộc tính (.movie_id, .similarity, .score, .idx, .rank).
-    """
+    """Phan tu ket qua goi y Content-Based ke thua dict de ho tro JSON va thuoc tinh."""
 
     @property
     def id(self) -> int:
@@ -125,7 +104,7 @@ class ContentBasedItem(dict):
 
 @dataclass
 class ContentBasedScoreDetail:
-    """Chi tiết thành phần điểm Content-Based của một phim ứng viên."""
+    """Chi tiet thanh phan diem Content-Based cua mot phim ung vien."""
     movie_id: int
     content_similarity: Optional[float]
     bayesian_rating: float
@@ -135,15 +114,7 @@ class ContentBasedScoreDetail:
 
 
 class ContentBasedContext:
-    """
-    Ngữ cảnh dữ liệu biểu diễn nội dung phim (Movie Embeddings & Metadata).
-    Không hardcode số chiều vector; tự động suy ra embedding_dim từ movie_vectors.shape[1].
-    TASK 1 & TASK 3:
-    - Kiểm tra và từ chối Movie ID trùng lặp bằng ValueError.
-    - Bảo đảm tính bất biến (Deep Immutability): movie_vectors được đóng băng read-only,
-      movies_metadata và id_to_idx được bọc trong tuple/MappingProxyType để ngăn chặn
-      mọi hành vi sửa đổi ngầm ngoài ý muốn sau khi công bố.
-    """
+    """Ngu canh chua ma tran vector, metadata phim va bang anh xa ID bat bien."""
 
     def __init__(
         self,
@@ -181,7 +152,7 @@ class ContentBasedContext:
                     f"Movie ID không hợp lệ tại vị trí {idx}: {m.get('id')}"
                 ) from exc
 
-            # TASK 1: Từ chối Movie ID trùng lặp
+            # Khong cho phep trung lap movie_id
             if m_id in resolved_id_to_idx:
                 first_idx = resolved_id_to_idx[m_id]
                 first_title = movies_metadata[first_idx].get("title", "")
@@ -192,14 +163,13 @@ class ContentBasedContext:
                 )
             resolved_id_to_idx[m_id] = idx
 
-        # Kiểm tra số lượng mapping đúng bằng số phim
         if len(resolved_id_to_idx) != len(movies_metadata):
             raise ValueError(
                 f"Số lượng ID duy nhất ({len(resolved_id_to_idx)}) không khớp với số metadata ({len(movies_metadata)})"
             )
 
         if id_to_idx is not None:
-            # Kiểm tra ID mapping do caller cung cấp có khớp với metadata thực tế không
+            # Kiem tra id_to_idx truyen vao co khop voi metadata khong
             for m_id, expected_idx in resolved_id_to_idx.items():
                 if m_id not in id_to_idx:
                     raise ValueError(f"id_to_idx thiếu movie_id={m_id}")
@@ -211,14 +181,14 @@ class ContentBasedContext:
         else:
             final_id_to_idx = resolved_id_to_idx
 
-        # Kiểm tra tính tương thích của FAISS index (nếu được truyền vào)
+        # Kiem tra kich thuoc FAISS index neu co
         if faiss_index is not None and hasattr(faiss_index, "ntotal"):
             if int(faiss_index.ntotal) != arr.shape[0]:
                 raise ValueError(
                     f"Lệch kích thước FAISS Index: faiss_index.ntotal ({faiss_index.ntotal}) != movie_vectors ({arr.shape[0]})"
                 )
 
-        # TASK 3: Đóng băng dữ liệu (Immutability & Aliasing Protection)
+        # Dong bang du lieu de tranh bi thay doi tu ben ngoai
         arr_frozen = arr.copy()
         arr_frozen.flags.writeable = False
 
@@ -257,12 +227,10 @@ class ContentBasedContext:
 
     @property
     def vector_dim(self) -> int:
-        """Alias tương thích cho embedding_dim."""
         return self.embedding_dim
 
     @property
     def total_movies(self) -> int:
-        """Tổng số lượng phim trong ngữ cảnh hiện hành."""
         return len(self._movies_metadata)
 
     @property
@@ -274,15 +242,14 @@ class ContentBasedContext:
         self._global_max_pop = float(value) if value and float(value) > 0 else 100.0
 
 
-# Alias tương thích
 ContentContext = ContentBasedContext
 
-# Ngữ cảnh chia sẻ mặc định trong tiến trình
+# Ngu canh mac dinh dung chung trong tien trinh
 _default_context: Optional[ContentBasedContext] = None
 
 
 def set_context(ctx: ContentBasedContext) -> ContentBasedContext:
-    """Thiết lập trực tiếp đối tượng ContentBasedContext cho module."""
+    """Thiet lap truc tiep ContentBasedContext mac dinh."""
     global _default_context
     _default_context = ctx
     return _default_context
@@ -296,16 +263,7 @@ def set_content_based_context(
     global_max_pop: float = 100.0,
     global_max_popularity: Optional[float] = None,
 ) -> ContentBasedContext:
-    """
-    Cập nhật ngữ cảnh Content-Based với xác thực toàn vẹn trước khi cập nhật (TASK 2 & 3).
-    Xây dựng toàn bộ đối tượng Context mới và kiểm tra điều kiện:
-    - Kích thước vector == độ dài metadata
-    - Không có Movie ID trùng lặp
-    - Movie ID mapping hợp lệ
-    - FAISS index ntotal tương thích
-    Nếu có bất kỳ lỗi nào, ném ngoại lệ ngay lập tức và KHÔNG thay đổi ngữ cảnh hiện tại.
-    Khi hợp lệ, thực hiện Atomic Swap duy nhất: _default_context = new_ctx.
-    """
+    """Xac thuc du lieu va cap nhat nguyen tu ContentBasedContext mac dinh."""
     global _default_context
 
     max_pop = global_max_popularity if global_max_popularity is not None else global_max_pop
@@ -317,18 +275,16 @@ def set_content_based_context(
         faiss_index=faiss_index,
     )
 
-    # ATOMIC SWAP: Chỉ tráo đổi tham chiếu khi dữ liệu đã hoàn toàn hợp lệ
     _default_context = new_ctx
     return _default_context
 
 
 def get_context() -> Optional[ContentBasedContext]:
-    """Trả về ngữ cảnh Content-Based hiện tại (hoặc None nếu chưa nạp)."""
     return _default_context
 
 
 def clear_context() -> None:
-    """Xóa ngữ cảnh hiện tại (hữu ích cho unit testing)."""
+    """Xoa ngu canh hien tai."""
     global _default_context
     _default_context = None
 
@@ -337,10 +293,7 @@ def ensure_context_loaded(
     context: Optional[ContentBasedContext] = None,
     ctx: Optional[ContentBasedContext] = None,
 ) -> ContentBasedContext:
-    """
-    Đảm bảo ngữ cảnh embeddings đã sẵn sàng.
-    Nếu truyền context/ctx tường minh thì dùng ngay; nếu chưa có sẽ nạp từ EMBEDDINGS_DIR.
-    """
+    """Dam bao ngu canh embeddings da san sang, tu dong nap tu dia neu chua co."""
     global _default_context
     explicit_ctx = context if context is not None else ctx
     if explicit_ctx is not None:
@@ -395,16 +348,10 @@ def ensure_context_loaded(
     return _default_context
 
 
-# ==============================================================================
-# 1. ITEM-TO-ITEM CONTENT-BASED SIMILARITY
-# ==============================================================================
+# Tinh do tuong dong noi dung giua hai phim
 
 def compute_cosine_similarity(vec_a: np.ndarray, vec_b: np.ndarray) -> float:
-    """
-    Tính độ tương đồng Cosine giữa hai vector nội dung:
-        similarity(A, B) = dot(A, B) / (norm(A) * norm(B))
-    Xử lý an toàn vector không (zero vector) và kiểm tra số chiều.
-    """
+    """Tinh do tuong dong Cosine giua hai vector va xu ly vector khong."""
     a = np.asarray(vec_a, dtype=np.float32).reshape(-1)
     b = np.asarray(vec_b, dtype=np.float32).reshape(-1)
 
@@ -421,7 +368,7 @@ def compute_cosine_similarity(vec_a: np.ndarray, vec_b: np.ndarray) -> float:
         return 0.0
 
     cos_sim = float(np.dot(a, b) / (norm_a * norm_b))
-    # Kẹp sai số dấu phẩy động trong [-1.0, 1.0]
+    # Gioi han sai so dau phay dong trong [-1.0, 1.0]
     return max(-1.0, min(1.0, cos_sim))
 
 
@@ -431,10 +378,7 @@ def calculate_movie_similarity(
     context: Optional[ContentBasedContext] = None,
     ctx: Optional[ContentBasedContext] = None,
 ) -> float:
-    """
-    Tính độ tương đồng nội dung (Cosine Similarity trong [0.0, 1.0]) giữa hai bộ phim theo ID.
-    Ném MovieNotFoundError (KeyError) nếu một trong hai movie_id không tồn tại.
-    """
+    """Tinh do tuong dong Cosine trong [0.0, 1.0] giua hai phim theo ID."""
     active_ctx = ensure_context_loaded(context=context, ctx=ctx)
 
     first_id = int(first_movie_id)
@@ -456,14 +400,7 @@ def compute_auxiliary_scores(
     movie_meta: Dict[str, Any],
     global_max_pop: float = 100.0,
 ) -> Tuple[float, float]:
-    """
-    Tính điểm phụ trợ chất lượng (Bayesian Rating) và độ phổ biến chuẩn hóa (Popularity Norm).
-    Tách biệt rõ khỏi điểm Cosine Similarity nội dung.
-    Bảo đảm (TASK 3):
-    1. bayesian_rating nằm trong [0.0, 1.0].
-    2. popularity_norm luôn nằm trong [0.0, 1.0] (kể cả khi popularity > global_max_pop).
-    3. Xử lý an toàn NaN, Inf, None và số âm.
-    """
+    """Tinh diem phu tro Bayesian Rating va do pho bien chuan hoa trong [0.0, 1.0]."""
     try:
         raw_bayesian = float(movie_meta.get("bayesian_rating", 0.5) if movie_meta else 0.5)
         if np.isnan(raw_bayesian) or np.isinf(raw_bayesian):
@@ -497,7 +434,6 @@ def compute_auxiliary_scores(
     else:
         pop_score = 0.0
 
-    # TASK 3: Kẹp chặt chẽ trong miền [0.0, 1.0]
     pop_score = max(0.0, min(1.0, pop_score))
 
     return bayesian_rate, pop_score
@@ -511,17 +447,7 @@ def recommend_similar_movies(
     ctx: Optional[ContentBasedContext] = None,
     use_faiss_prefilter: bool = False,
 ) -> List[ContentBasedItem]:
-    """
-    Gợi ý Top-K phim có nội dung tương tự với `movie_id` (Item-to-Item Content-Based Retrieval).
-    - Loại trừ chính bộ phim đang truy vấn và danh sách `excluded_movie_ids` (nếu có).
-    - Xử lý an toàn zero vector và movie_id không tồn tại.
-    - TASK 4: Phân biệt rõ Cosine Similarity Preselection vs Exact Final CB Score Ranking.
-      Mặc định (use_faiss_prefilter=False): Quét toàn bộ vector matrix bằng NumPy BLAS vectorized
-      để tính Final CB Score chính xác cho mọi ứng viên, bảo đảm 100% không bỏ sót phim có Final Score
-      cao hơn do cắt ngọn FAISS Cosine Similarity sớm.
-    - Công thức xếp hạng:
-      final_ranking_score = 0.70 * similarity_score + 0.20 * bayesian_rating + 0.10 * popularity_norm
-    """
+    """Goi y top_k phim tuong tu noi dung voi movie_id, ket hop diem danh gia va do pho bien."""
     active_ctx = ensure_context_loaded(context=context, ctx=ctx)
     target_id = int(movie_id)
 
@@ -539,7 +465,7 @@ def recommend_similar_movies(
     target_vec = active_ctx.movie_vectors[target_idx]
     target_norm = float(np.linalg.norm(target_vec))
 
-    # Tính độ tương đồng Cosine vector hóa trên toàn bộ kho phim
+    # Tinh do tuong dong Cosine tren toan bo ma tran vector
     if target_norm <= 0.0:
         sim_scores = np.zeros(len(active_ctx.movies_metadata), dtype=np.float32)
     else:
@@ -551,7 +477,7 @@ def recommend_similar_movies(
         sim_scores = np.where(zero_mask, 0.0, dots / denom)
         sim_scores = np.clip(sim_scores, 0.0, 1.0)
 
-    # Xác định danh sách ứng viên cần chấm điểm Final CB Score
+    # Lay danh sach chi so phim ung vien
     candidate_indices: List[int] = []
     if (
         use_faiss_prefilter
@@ -587,7 +513,6 @@ def recommend_similar_movies(
             cand_m, active_ctx.global_max_pop
         )
         final_score = 0.70 * sim_score + 0.20 * bayesian_rate + 0.10 * pop_score
-        # Bảo đảm nằm trong [0.0, 1.0]
         final_score = max(0.0, min(1.0, final_score))
         rounded_sim = round(float(sim_score), 4)
         rounded_final = round(float(final_score), 4)
@@ -630,9 +555,7 @@ def recommend_similar_movies(
     return final_list
 
 
-# ==============================================================================
-# 2. USER-BASED CONTENT PROFILE & SCORING
-# ==============================================================================
+# Ho so nguoi dung va cham diem Content-Based
 
 def build_user_profile(
     user_ratings: Optional[Dict[int, float]] = None,
@@ -643,13 +566,7 @@ def build_user_profile(
     positive_rating_threshold: Optional[float] = None,
     booking_weight: float = 1.25,
 ) -> Optional[np.ndarray]:
-    """
-    Xây dựng Vector Hồ sơ Sở thích Người dùng (User Preference Vector) từ:
-    - Các phim được người dùng đánh giá cao (rating >= positive_rating_threshold / rating_threshold):
-      weight = (rating - 5.0) / 5.0
-    - Các phim đã đặt vé thành công (CONFIRMED): weight = booking_weight (mặc định 1.25)
-    Chuẩn hóa L2 vector trước khi trả về. Trả về None nếu user chưa có tín hiệu hợp lệ (Cold-Start).
-    """
+    """Xay dung vector so thich nguoi dung tu lich su danh gia va dat ve, chuan hoa L2."""
     active_ctx = ensure_context_loaded(context=context, ctx=ctx)
     embedding_dim = active_ctx.embedding_dim
     if embedding_dim <= 0:
@@ -710,14 +627,7 @@ def compute_content_based_scores(
     user_profile: Optional[np.ndarray] = None,
     return_details: bool = False,
 ) -> Union[Dict[int, float], Dict[int, ContentBasedScoreDetail]]:
-    """
-    Tính điểm Content-Based (S_CB) cho toàn bộ kho phim ứng viên (loại trừ phim đã tương tác).
-    - Hỗ trợ giới hạn tập ứng viên qua candidate_movie_ids (nếu có).
-    - Khi có hồ sơ người dùng (has_profile):
-        S_CB = 0.70 * similarity + 0.20 * bayesian_rating + 0.10 * popularity_norm
-    - Khi Cold-Start (không có hồ sơ nội dung):
-        S_fallback = 0.70 * bayesian_rating + 0.30 * popularity_norm
-    """
+    """Tinh diem Content-Based cho cac phim ung vien, co fallback cho nguoi dung moi."""
     active_ctx = ensure_context_loaded(context=context, ctx=ctx)
 
     ratings_map = {int(k): float(v) for k, v in (user_ratings or {}).items() if v is not None}
@@ -819,10 +729,7 @@ def recommend_for_user(
     context: Optional[ContentBasedContext] = None,
     ctx: Optional[ContentBasedContext] = None,
 ) -> List[ContentBasedItem]:
-    """
-    Gợi ý Top-K phim cho người dùng dựa thuần túy trên thuật toán Content-Based Filtering.
-    Trả về danh sách đã sắp xếp giảm dần theo `cb_score` (`final_ranking_score`) kèm thứ tự `rank`.
-    """
+    """Goi y top_k phim cho nguoi dung theo Content-Based Filtering."""
     if top_k <= 0:
         return []
 

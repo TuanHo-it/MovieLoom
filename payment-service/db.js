@@ -1,8 +1,4 @@
-/**
- * db.js — MySQL Database connection and table initialization for Payment Service
- *
- * Owns table: payment_transactions
- */
+// Ket noi MySQL va khoi tao bang payment_transactions
 
 const mysql = require('mysql2/promise');
 const { DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, DB_SSL, DB_SSL_REJECT_UNAUTHORIZED, NODE_ENV } = require('./config/env');
@@ -33,13 +29,12 @@ async function initDatabase() {
 
         const shouldAutoInit = NODE_ENV === 'test' || process.env.DB_AUTO_INIT === 'true';
         if (!shouldAutoInit) {
-            // Schema được quản lý bằng versioned migrations; tài khoản runtime chỉ có quyền DML.
+            // Schema quan ly bang migration, chi kiem tra bang o che do validate
             await connection.query('SELECT 1 FROM payment_transactions LIMIT 1');
             console.log(`[PAYMENT DB] Đã xác thực schema payment_transactions trên ${DB_NAME} (validate mode)`);
             return true;
         }
 
-        // Tạo bảng payment_transactions
         await connection.query(`
             CREATE TABLE IF NOT EXISTS payment_transactions (
                 id VARCHAR(50) PRIMARY KEY COMMENT 'Mã giao dịch nội bộ (UUID hoặc PK)',

@@ -31,15 +31,12 @@ export default function MovieModal({ movie, onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 font-sans">
-      {/* Backdrop */}
+      {/* Nen mo dong modal */}
       <div className="absolute inset-0 bg-[#050507]/90 backdrop-blur-md" onClick={onClose} />
 
-      {/* Modal Container */}
       <div className="relative z-10 w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-3xl bg-[#101014] border border-white/10 text-white shadow-2xl flex flex-col">
 
-        {/* 
-            1. TOP BAR ĐIỀU HƯỚNG TÁCH BIỆT (KHÔNG ĐÈ LÊN IFRAME YOUTUBE)
-            */}
+        {/* Thanh dieu huong tach biet khong de len iframe YouTube */}
         <div className="shrink-0 flex items-center justify-between px-5 py-3.5 border-b border-white/10 bg-[#141418]">
           <div className="flex items-center gap-2 min-w-0">
             {isPlayingTrailer && (
@@ -55,7 +52,6 @@ export default function MovieModal({ movie, onClose }) {
             </span>
           </div>
 
-          {/* Nút đóng modal cố định góc phải */}
           <button
             onClick={onClose}
             className="p-1.5 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer"
@@ -65,9 +61,7 @@ export default function MovieModal({ movie, onClose }) {
           </button>
         </div>
 
-        {/*
-            2. KHUNG VIDEO TRAILER HOẶC POSTER HERO
-            */}
+        {/* Khung video trailer hoac poster */}
         {isPlayingTrailer ? (
           <div className="relative w-full aspect-video bg-black shrink-0">
             <iframe
@@ -94,12 +88,9 @@ export default function MovieModal({ movie, onClose }) {
           </div>
         )}
 
-        {/* 
-            3. THÔNG TIN CHI TIẾT & ACTION BUTTONS
-            */}
+        {/* Thong tin chi tiet va nut thao tac */}
         <div className="p-6 space-y-6 flex-1">
 
-          {/* Action CTAs */}
           <div className="flex flex-wrap items-center gap-3">
             {!isPlayingTrailer && (
               <button
@@ -122,18 +113,18 @@ export default function MovieModal({ movie, onClose }) {
             </button>
           </div>
 
-          {/* Thể loại */}
+          {/* The loai */}
           <div className="flex flex-wrap gap-1.5">
             {genres.map((g, i) => <GenreChip key={i} label={g} />)}
           </div>
 
-          {/* Đạo diễn & Diễn viên */}
+          {/* Dao dien va dien vien */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white/5 p-4 rounded-2xl border border-white/5 text-xs">
             <p><span className="text-[#ffb800] font-bold">Đạo diễn:</span> {movie.director || 'Đang cập nhật'}</p>
             <p><span className="text-[#ffb800] font-bold">Diễn viên:</span> {movie.top_cast || 'Đang cập nhật'}</p>
           </div>
 
-          {/* Tóm tắt nội dung */}
+          {/* Tom tat noi dung */}
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-[#ffb800] mb-2 font-mono">Tóm tắt cốt truyện</h4>
             <p className="text-sm text-gray-300 leading-relaxed">{movie.overview || 'Chưa có thông tin tóm tắt.'}</p>

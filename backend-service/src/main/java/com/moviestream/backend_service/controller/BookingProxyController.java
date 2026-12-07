@@ -49,12 +49,9 @@ public class BookingProxyController {
         return ResponseEntity.status(e.getStatusCode()).body(Map.of("error", fallback));
     }
 
-    // ─── Cinemas ──────────────────────────────────────────────────────────────
+    // Xu ly rap chieu
 
-    /**
-     * GET /api/v1/booking/cinemas?movieId=xxx&city=Hà+Nội
-     * Public endpoint — không cần auth
-     */
+    // Lay danh sach rap (public)
     @GetMapping("/cinemas")
     public ResponseEntity<?> getCinemas(
             @RequestParam(required = false) String movieId,
@@ -70,9 +67,6 @@ public class BookingProxyController {
         }
     }
 
-    /**
-     * GET /api/v1/booking/cinemas/{id}
-     */
     @GetMapping("/cinemas/{id}")
     public ResponseEntity<?> getCinemaById(@PathVariable String id) {
         try {
@@ -88,12 +82,9 @@ public class BookingProxyController {
         }
     }
 
-    // ─── Showtimes ────────────────────────────────────────────────────────────
+    // Xu ly suat chieu
 
-    /**
-     * GET /api/v1/booking/showtimes?cinemaId=&movieId=&date=2026-09-15
-     * Public endpoint
-     */
+    // Lay danh sach suat chieu (public)
     @GetMapping("/showtimes")
     public ResponseEntity<?> getShowtimes(
             @RequestParam String cinemaId,
@@ -109,10 +100,7 @@ public class BookingProxyController {
         }
     }
 
-    /**
-     * GET /api/v1/booking/showtimes/{id}/seats
-     * Public endpoint — sơ đồ ghế
-     */
+    // Lay so do ghe cua suat chieu (public)
     @GetMapping("/showtimes/{id}/seats")
     public ResponseEntity<?> getSeats(@PathVariable String id) {
         try {
@@ -125,12 +113,9 @@ public class BookingProxyController {
         }
     }
 
-    // ─── Bookings ─────────────────────────────────────────────────────────────
+    // Xu ly dat ve
 
-    /**
-     * POST /api/v1/booking/bookings
-     * Yêu cầu JWT auth — lấy userId từ token để thêm vào payload
-     */
+    // Tao don dat ve va gan userId tu JWT
     @Operation(summary = "Proxy tạo đơn đặt vé xem phim", description = "Chuyển tiếp yêu cầu đặt vé sang Ticket Service.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Tạo đơn đặt vé thành công"),
@@ -144,7 +129,7 @@ public class BookingProxyController {
             @RequestHeader("Authorization") String authHeader,
             @RequestBody Map<String, Object> body) {
         try {
-            // Lấy username/email từ JWT và thêm vào payload gửi ticket service
+            // Lay email tu JWT de gan vao payload gui ticket service
             String token = authHeader.replace("Bearer ", "");
             String username = jwtService.extractEmail(token);
             body.put("userId", username);
@@ -162,10 +147,7 @@ public class BookingProxyController {
         }
     }
 
-    /**
-     * GET /api/v1/booking/bookings/my
-     * Lịch sử vé của user đang đăng nhập
-     */
+    // Lay lich su ve cua nguoi dung hien tai
     @GetMapping("/bookings/my")
     public ResponseEntity<?> getMyBookings(
             @RequestHeader("Authorization") String authHeader) {
@@ -184,10 +166,7 @@ public class BookingProxyController {
         }
     }
 
-    /**
-     * DELETE /api/v1/booking/bookings/{id}
-     * Hủy vé — chỉ cho phép user sở hữu vé đó
-     */
+    // Huy ve cua nguoi dung hien tai
     @DeleteMapping("/bookings/{id}")
     public ResponseEntity<?> cancelBooking(
             @PathVariable String id,
@@ -211,12 +190,9 @@ public class BookingProxyController {
         }
     }
 
-    // ─── Payments (VNPay Sandbox) ─────────────────────────────────────────────
+    // Xu ly thanh toan VNPay
 
-    /**
-     * POST /api/v1/booking/payments/create-url
-     * Tạo URL thanh toán VNPay Sandbox
-     */
+    // Tao URL thanh toan VNPay Sandbox
     @PostMapping("/payments/create-url")
     public ResponseEntity<?> createPaymentUrl(
             @RequestHeader("Authorization") String authHeader,
@@ -235,11 +211,7 @@ public class BookingProxyController {
         }
     }
 
-    /**
-     * GET /api/v1/booking/payments/vnpay-return
-     * Tiếp nhận callback return từ VNPay Sandbox qua frontend
-     * Public endpoint
-     */
+    // Nhan callback tra ve tu VNPay Sandbox (public)
     @GetMapping("/payments/vnpay-return")
     public ResponseEntity<?> handlePaymentReturn(@RequestParam Map<String, String> allParams) {
         try {

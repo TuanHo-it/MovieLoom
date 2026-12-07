@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import MovieRowCard from './MovieRowCard';
 
 export default function MovieRow({ title, subtitle, movies = [], onSelectMovie, viewAllLink = '/movies' }) {
-  // So luong phim hien thi tren 1 trang (khong scroll, bam nut de xem tiep)
+  // So phim hien thi tren moi trang
   const ITEMS_PER_PAGE = 6;
   const [startIndex, setStartIndex] = useState(0);
 
@@ -24,7 +24,7 @@ export default function MovieRow({ title, subtitle, movies = [], onSelectMovie, 
 
   return (
     <section className="font-sans bg-[#09090A]">
-      {/* Header Row */}
+      {/* Tieu de hang phim */}
       <div className="flex items-end justify-between mb-3">
         <div>
           <Link
@@ -41,7 +41,7 @@ export default function MovieRow({ title, subtitle, movies = [], onSelectMovie, 
           {subtitle && <p className="text-xs text-gray-400 mt-0.5 ml-3.5">{subtitle}</p>}
         </div>
 
-        {/* Nút Xem Tất Cả & Mũi Tên Điều Hướng Trang */}
+        {/* Nut xem tat ca va chuyen trang */}
         <div className="flex items-center gap-3">
           {viewAllLink && (
             <Link
@@ -84,7 +84,7 @@ export default function MovieRow({ title, subtitle, movies = [], onSelectMovie, 
 
       <div className="h-[1px] bg-gradient-to-r from-[#FFB800]/30 via-white/5 to-transparent mb-4" />
 
-      {/* Grid Container (Co dinh 6 cot tren man hinh Desktop, khong scroll) */}
+      {/* Luoi phim 6 cot tren desktop */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
         {visibleMovies.map((movie, idx) => (
           <div key={movie.id || movie.movie_id || startIndex + idx}>

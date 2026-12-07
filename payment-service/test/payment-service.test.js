@@ -1,18 +1,6 @@
-/**
- * test/payment-service.test.js — Automated Test Suite for Payment Microservice (Port 8004)
- *
- * Covers:
- * 1. Payment URL Generation & Trusted Pricing (5 tests)
- * 2. VNPay Signature & Checksum Verification (4 tests)
- * 3. Return URL Callback & Inter-Service Synchronization (4 tests)
- * 4. VNPay IPN Webhook Protocol & Idempotency (4 tests)
- * 5. Failure Recovery, Ticket Outage & Reconciliation (3 tests)
- * 6. Late Callback & State Machine Integrity (2 tests)
- *
- * Total: 22 comprehensive integration tests with real HTTP and isolated database.
- */
+// Bo kiem thu tich hop cho Payment Service
 
-// ─── Ensure Isolated Test Environment ─────────────────────────────────────────
+// Thiet lap moi truong kiem thu cach ly
 const path = require('path');
 require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
 process.env.NODE_ENV = 'test';
@@ -33,7 +21,6 @@ const crypto = require('crypto');
 const http = require('http');
 const qs = require('qs');
 
-// Import Ticket Service and Payment Service apps
 const ticketApp = require('../../ticket-service/server');
 const { pool: ticketPool, initDatabase: initTicketDb } = require('../../ticket-service/db');
 const paymentApp = require('../server');
@@ -48,8 +35,6 @@ let ticketBaseUrl;
 let paymentBaseUrl;
 const testBookingIds = new Set();
 const testTxnIds = new Set();
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function createJwt(payload = {}, secret = JWT_SECRET, alg = 'HS256') {
     const headerObj = { alg, typ: 'JWT' };
@@ -114,36 +99,34 @@ async function request(baseUrl, path, options = {}) {
 const tomorrowStr = new Date(Date.now() + 86400000 * 2).toISOString().split('T')[0];
 const TEST_SHOWTIME_ID = `st_cgv-vincom-ba-trieu_hall-1_550_${tomorrowStr}_1400`;
 
-// ─── Setup and Teardown ───────────────────────────────────────────────────────
-
 before(async () => {
-    // 1. Khởi tạo DB schemas trên movieloom_test_db
+    // Khoi tao schema DB kiem thu
     await initTicketDb();
     await initPaymentDb();
 
-    // 2. Khởi động Ticket Service trên port động
+    // Khoi dong Ticket Service tren cong dong
     ticketServer = http.createServer(ticketApp);
     await new Promise((resolve) => ticketServer.listen(0, '127.0.0.1', resolve));
     const ticketPort = ticketServer.address().port;
     ticketBaseUrl = `http://127.0.0.1:${ticketPort}`;
 
-    // Cập nhật URL Ticket Service cho Payment Service client
+    // Cap nhat URL Ticket Service cho client
     ticketClient.baseUrl = ticketBaseUrl;
 
-    // 3. Khởi động Payment Service trên port động
+    // Khoi dong Payment Service tren cong dong
     paymentServer = http.createServer(paymentApp);
     await new Promise((resolve) => paymentServer.listen(0, '127.0.0.1', resolve));
     const paymentPort = paymentServer.address().port;
     paymentBaseUrl = `http://127.0.0.1:${paymentPort}`;
 
-    // Kết nối biến môi trường cho Ticket Service compatibility adapter
+    // Cau hinh URL Payment Service cho Ticket Service
     process.env.PAYMENT_SERVICE_URL = paymentBaseUrl;
 
     console.log(`[TEST INTEGRATION] Ticket Service: ${ticketBaseUrl}, Payment Service: ${paymentBaseUrl}`);
 });
 
 after(async () => {
-    // Dọn dẹp records test
+    // Don dep du lieu kiem thu
     if (testBookingIds.size > 0) {
         const bIds = Array.from(testBookingIds);
         await ticketPool.query('DELETE FROM booking_seats WHERE booking_id IN (?)', [bIds]);
@@ -156,7 +139,7 @@ after(async () => {
     await paymentPool.end();
 });
 
-// Helper: Tạo 1 booking hợp lệ từ Ticket Service
+// Tao booking mau tu Ticket Service
 async function createTestBooking(token, seatCode = 'E1', amount = 85000) {
     const res = await request(ticketBaseUrl, '/bookings', {
         method: 'POST',
@@ -177,8 +160,6 @@ async function createTestBooking(token, seatCode = 'E1', amount = 85000) {
     }
     throw new Error(`Failed to create test booking: ${JSON.stringify(res.data)}`);
 }
-
-// ─── SUITE 1: Payment URL Generation & Trusted Pricing ───────────────────────
 
 describe('1. Payment URL Generation & Trusted Pricing', () => {
     let buyerToken;
@@ -347,8 +328,6 @@ describe('1. Payment URL Generation & Trusted Pricing', () => {
     });
 });
 
-// ─── SUITE 2: VNPay Signature & Checksum Verification ────────────────────────
-
 describe('2. VNPay Signature & Checksum Verification', () => {
     let buyerToken;
     let testBooking;
@@ -383,7 +362,7 @@ describe('2. VNPay Signature & Checksum Verification', () => {
     test('ok 3 - Từ chối callback khi số tiền thanh toán không khớp với đơn vé (Amount Mismatch) (400)', async () => {
         const rawParams = {
             vnp_TxnRef: testBooking.id,
-            vnp_Amount: 5000000, // 50.000 VND != 85.000 VND
+            vnp_Amount: 5000000, // Sai so tien
             vnp_ResponseCode: '00',
             vnp_TransactionStatus: '00',
             vnp_TmnCode: VNPAY_TMN_CODE,
@@ -400,7 +379,7 @@ describe('2. VNPay Signature & Checksum Verification', () => {
             vnp_TxnRef: testBooking.id,
             vnp_Amount: 8500000,
             vnp_ResponseCode: '00',
-            vnp_TransactionStatus: '01', // 01 = Chưa hoàn tất
+            vnp_TransactionStatus: '01', // Chua hoan tat
             vnp_TmnCode: VNPAY_TMN_CODE,
             vnp_TransactionNo: '998879',
         };
@@ -408,14 +387,12 @@ describe('2. VNPay Signature & Checksum Verification', () => {
         const res = await request(paymentBaseUrl, `/payments/vnpay-return?${query}`);
         assert.equal(res.data.isSuccess, false);
 
-        // Đơn vé bên Ticket Service không bị đổi CONFIRMED
+        // Don ve ben Ticket Service van giu PENDING_PAYMENT
         const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [testBooking.id]);
         assert.equal(bRows[0].status, 'PENDING_PAYMENT');
         assert.equal(bRows[0].payment_status, 'UNPAID');
     });
 });
-
-// ─── SUITE 3: Return URL Callback & Inter-Service Synchronization ─────────────
 
 describe('3. Return URL Callback & Inter-Service Synchronization', () => {
     let buyerToken;
@@ -449,7 +426,7 @@ describe('3. Return URL Callback & Inter-Service Synchronization', () => {
         assert.equal(res.data.booking.status, 'CONFIRMED');
         assert.equal(res.data.booking.paymentStatus, 'PAID');
 
-        // 1. Kiểm tra CSDL Payment Service
+        // Kiem tra DB Payment Service
         const [pRows] = await paymentPool.query(
             'SELECT * FROM payment_transactions WHERE payment_transaction_no = ?',
             [validTxnNo]
@@ -458,7 +435,7 @@ describe('3. Return URL Callback & Inter-Service Synchronization', () => {
         assert.equal(pRows[0].status, 'SUCCESS');
         assert.equal(pRows[0].ticket_synced, 1);
 
-        // 2. Kiểm tra CSDL Ticket Service (bookings & booking_seats)
+        // Kiem tra DB Ticket Service
         const [tRows] = await ticketPool.query('SELECT status, payment_status, payment_transaction_no FROM bookings WHERE id = ?', [testBooking.id]);
         assert.equal(tRows[0].status, 'CONFIRMED');
         assert.equal(tRows[0].payment_status, 'PAID');
@@ -504,13 +481,13 @@ describe('3. Return URL Callback & Inter-Service Synchronization', () => {
         assert.equal(res.data.booking.status, 'CANCELLED');
         assert.equal(res.data.booking.paymentStatus, 'FAILED');
 
-        // Ghế bên Ticket Service phải được giải phóng (CANCELLED)
+        // Ghe ben Ticket Service phai duoc giai phong
         const [sRows] = await ticketPool.query('SELECT status FROM booking_seats WHERE booking_id = ?', [cancelBooking.id]);
         assert.equal(sRows[0].status, 'CANCELLED');
     });
 
     test('ok 4 - Bảo vệ đơn vé đã PAID trước callback hủy đến muộn', async () => {
-        // Gửi callback hủy cho đơn testBooking đã PAID ở ok 1
+        // Gui callback huy cho don da PAID
         const rawParams = {
             vnp_TxnRef: testBooking.id,
             vnp_Amount: 8500000,
@@ -525,14 +502,12 @@ describe('3. Return URL Callback & Inter-Service Synchronization', () => {
         assert.equal(res.data.isSuccess, true);
         assert.match(res.data.message, /đã được (xác nhận|thanh toán)/i);
 
-        // Trạng thái vé vẫn phải là CONFIRMED / PAID
+        // Trang thai ve van giu CONFIRMED va PAID
         const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [testBooking.id]);
         assert.equal(bRows[0].status, 'CONFIRMED');
         assert.equal(bRows[0].payment_status, 'PAID');
     });
 });
-
-// ─── SUITE 4: VNPay IPN Webhook Protocol & Idempotency ───────────────────────
 
 describe('4. VNPay IPN Webhook Protocol & Idempotency', () => {
     let buyerToken;
@@ -560,7 +535,7 @@ describe('4. VNPay IPN Webhook Protocol & Idempotency', () => {
         assert.equal(res.data.RspCode, '00');
         assert.equal(res.data.Message, 'Confirm Success');
 
-        // Kiểm tra Ticket Service
+        // Kiem tra Ticket Service
         const [bRows] = await ticketPool.query('SELECT status FROM bookings WHERE id = ?', [ipnBooking.id]);
         assert.equal(bRows[0].status, 'CONFIRMED');
     });
@@ -607,8 +582,6 @@ describe('4. VNPay IPN Webhook Protocol & Idempotency', () => {
     });
 });
 
-// ─── SUITE 5: Failure Recovery, Ticket Outage & Reconciliation ───────────────
-
 describe('5. Failure Recovery, Ticket Outage & Reconciliation', () => {
     let buyerToken;
     let recoveryBooking;
@@ -619,7 +592,7 @@ describe('5. Failure Recovery, Ticket Outage & Reconciliation', () => {
         recoveryBooking = await createTestBooking(buyerToken, 'F1', 85000);
         outageTxnNo = `TXN_OUTAGE_${Date.now()}`;
 
-        // Khởi tạo payment attempt để lưu vào CSDL cục bộ của Payment Service
+        // Khoi tao luot thanh toan trong DB cuc bo
         await request(paymentBaseUrl, '/payments/create-url', {
             method: 'POST',
             headers: { Authorization: `Bearer ${buyerToken}` },
@@ -628,10 +601,10 @@ describe('5. Failure Recovery, Ticket Outage & Reconciliation', () => {
     });
 
     test('ok 1 - Khi Ticket Service tạm thời không phản hồi: Payment lưu SUCCESS bền vững và đánh dấu ticket_synced = FALSE', async () => {
-        // Giả lập Ticket Service tạm thời bị lỗi bằng cách trỏ client tới port không tồn tại
+        // Gia lap Ticket Service mat ket noi
         const originalBaseUrl = ticketClient.baseUrl;
         try {
-            ticketClient.baseUrl = 'http://127.0.0.1:49999'; // Port chết
+            ticketClient.baseUrl = 'http://127.0.0.1:49999';
 
             const rawParams = {
                 vnp_TxnRef: recoveryBooking.id,
@@ -645,12 +618,12 @@ describe('5. Failure Recovery, Ticket Outage & Reconciliation', () => {
             };
             const query = buildSignedVNPayQuery(rawParams);
 
-            // Callback return vẫn trả về 200 cho người dùng và không làm crash Payment Service
+            // Return callback van tra 200 va khong lam crash service
             const res = await request(paymentBaseUrl, `/payments/vnpay-return?${query}`);
             assert.equal(res.status, 200);
             assert.equal(res.data.success, true);
 
-            // Kiểm tra database Payment Service: status = SUCCESS, ticket_synced = 0
+            // Kiem tra Payment DB luu SUCCESS va chua dong bo
             const [rows] = await paymentPool.query(
                 'SELECT status, ticket_synced FROM payment_transactions WHERE payment_transaction_no = ?',
                 [outageTxnNo]
@@ -659,23 +632,22 @@ describe('5. Failure Recovery, Ticket Outage & Reconciliation', () => {
             assert.equal(rows[0].status, 'SUCCESS');
             assert.equal(rows[0].ticket_synced, 0);
         } finally {
-            // Luôn khôi phục URL thật của Ticket Service
+            // Khoi phuc URL Ticket Service
             ticketClient.baseUrl = originalBaseUrl;
         }
     });
 
     test('ok 2 - Chạy Reconciliation Worker: Đồng bộ thành công bản ghi đang chờ và cập nhật ticket_synced = TRUE', async () => {
-        // Chạy worker đối soát
         await reconcilePendingTransactions();
 
-        // Kiểm tra Payment DB: ticket_synced đã được cập nhật thành 1
+        // Kiem tra Payment DB da cap nhat ticket_synced
         const [pRows] = await paymentPool.query(
             'SELECT ticket_synced FROM payment_transactions WHERE payment_transaction_no = ?',
             [outageTxnNo]
         );
         assert.equal(pRows[0].ticket_synced, 1);
 
-        // Kiểm tra Ticket DB: booking đã được xác nhận CONFIRMED / PAID
+        // Kiem tra Ticket DB da chuyen CONFIRMED va PAID
         const [tRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [recoveryBooking.id]);
         assert.equal(tRows[0].status, 'CONFIRMED');
         assert.equal(tRows[0].payment_status, 'PAID');
@@ -694,8 +666,6 @@ describe('5. Failure Recovery, Ticket Outage & Reconciliation', () => {
     });
 });
 
-// ─── SUITE 6: Late Callback & State Machine Integrity ────────────────────────
-
 describe('6. Late Callback & State Machine Integrity', () => {
     let buyerToken;
     let lateBooking;
@@ -704,7 +674,7 @@ describe('6. Late Callback & State Machine Integrity', () => {
         buyerToken = createJwt({ userId: 'buyer_late', sub: 'late@example.com' });
         lateBooking = await createTestBooking(buyerToken, 'F2', 85000);
 
-        // Hủy booking trước khi callback đến
+        // Huy booking truoc khi callback den
         await request(ticketBaseUrl, `/bookings/${lateBooking.id}`, {
             method: 'DELETE',
             headers: { Authorization: `Bearer ${buyerToken}` },
@@ -726,7 +696,7 @@ describe('6. Late Callback & State Machine Integrity', () => {
         assert.equal(res.status, 400);
         assert.match(res.data.error, /đã bị hủy trước đó/i);
 
-        // Kiểm tra Ticket Service: trạng thái vẫn giữ nguyên CANCELLED
+        // Trang thai ben Ticket Service van la CANCELLED
         const [bRows] = await ticketPool.query('SELECT status FROM bookings WHERE id = ?', [lateBooking.id]);
         assert.equal(bRows[0].status, 'CANCELLED');
     });
@@ -746,8 +716,6 @@ describe('6. Late Callback & State Machine Integrity', () => {
     });
 });
 
-// ─── SUITE 7: Targeted Regression: State Preservation & Single Processor ──────
-
 describe('7. Targeted Regression: State Preservation & Single Processor', () => {
     let buyerToken;
 
@@ -758,13 +726,13 @@ describe('7. Targeted Regression: State Preservation & Single Processor', () => 
     test('ok 1 - Ghế mới luôn giữ status = PENDING_PAYMENT, booking status = PENDING_PAYMENT / UNPAID', async () => {
         const freshBooking = await createTestBooking(buyerToken, 'G1', 85000);
 
-        // 1. Kiểm tra bảng bookings
+        // Kiem tra bang bookings
         const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [freshBooking.id]);
         assert.equal(bRows.length, 1);
         assert.equal(bRows[0].status, 'PENDING_PAYMENT');
         assert.equal(bRows[0].payment_status, 'UNPAID');
 
-        // 2. Kiểm tra bảng booking_seats: status bắt buộc là PENDING_PAYMENT (không dùng LOCKED)
+        // Kiem tra trang thai ghe la PENDING_PAYMENT
         const [sRows] = await ticketPool.query('SELECT status FROM booking_seats WHERE booking_id = ?', [freshBooking.id]);
         assert.equal(sRows.length, 1);
         assert.equal(sRows[0].status, 'PENDING_PAYMENT');
@@ -790,12 +758,12 @@ describe('7. Targeted Regression: State Preservation & Single Processor', () => 
         assert.equal(res.status, 200);
         assert.equal(res.data.isSuccess, true);
 
-        // Kiểm tra bookings
+        // Kiem tra bookings
         const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [successBooking.id]);
         assert.equal(bRows[0].status, 'CONFIRMED');
         assert.equal(bRows[0].payment_status, 'PAID');
 
-        // Kiểm tra booking_seats: status bắt buộc là CONFIRMED (không dùng BOOKED)
+        // Kiem tra trang thai ghe la CONFIRMED
         const [sRows] = await ticketPool.query('SELECT status FROM booking_seats WHERE booking_id = ?', [successBooking.id]);
         assert.equal(sRows[0].status, 'CONFIRMED');
     });
@@ -818,12 +786,12 @@ describe('7. Targeted Regression: State Preservation & Single Processor', () => 
 
         assert.equal(res.data.isSuccess, false);
 
-        // Kiểm tra bookings
+        // Kiem tra bookings
         const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [cancelBooking.id]);
         assert.equal(bRows[0].status, 'CANCELLED');
         assert.equal(bRows[0].payment_status, 'FAILED');
 
-        // Kiểm tra booking_seats: status bắt buộc là CANCELLED
+        // Kiem tra trang thai ghe la CANCELLED
         const [sRows] = await ticketPool.query('SELECT status FROM booking_seats WHERE booking_id = ?', [cancelBooking.id]);
         assert.equal(sRows[0].status, 'CANCELLED');
     });
@@ -843,11 +811,11 @@ describe('7. Targeted Regression: State Preservation & Single Processor', () => 
         };
         const query = buildSignedVNPayQuery(rawParams);
 
-        // Callback 1
+        // Callback lan 1
         const res1 = await request(paymentBaseUrl, `/payments/vnpay-return?${query}`);
         assert.equal(res1.status, 200);
 
-        // Kiểm tra ticket_synced = 1
+        // Kiem tra ticket_synced = 1
         const [pRows1] = await paymentPool.query(
             'SELECT id, ticket_synced FROM payment_transactions WHERE payment_transaction_no = ?',
             [dupTxnNo]
@@ -856,11 +824,11 @@ describe('7. Targeted Regression: State Preservation & Single Processor', () => 
         assert.equal(pRows1[0].ticket_synced, 1);
         const firstTxnId = pRows1[0].id;
 
-        // Callback 2 trùng lặp (IPN hoặc retry)
+        // Callback lan 2 trung lap
         const res2 = await request(paymentBaseUrl, `/payments/vnpay-return?${query}`);
         assert.equal(res2.status, 200);
 
-        // Kiểm tra ticket_synced vẫn là 1 và id bản ghi không bị thay đổi
+        // Kiem tra ticket_synced van la 1 va id khong doi
         const [pRows2] = await paymentPool.query(
             'SELECT id, ticket_synced FROM payment_transactions WHERE payment_transaction_no = ?',
             [dupTxnNo]
@@ -911,7 +879,7 @@ describe('7. Targeted Regression: State Preservation & Single Processor', () => 
         };
         const query = buildSignedVNPayQuery(rawParams);
 
-        // Gửi callback đến Ticket Service port thay vì Payment Service port
+        // Gui callback qua cong Ticket Service thay vi Payment Service
         const res = await request(ticketBaseUrl, `/payments/vnpay-return?${query}`);
 
         assert.equal(res.status, 200);
@@ -919,7 +887,7 @@ describe('7. Targeted Regression: State Preservation & Single Processor', () => 
         assert.equal(res.headers.get('x-payment-processor'), 'payment-service-8004');
         assert.equal(res.headers.get('x-deprecated'), 'Migrated to payment-service:8004');
 
-        // Xác nhận giao dịch thực sự được ghi nhận bởi Payment Service
+        // Xac nhan giao dich duoc ghi o Payment Service
         const [pRows] = await paymentPool.query(
             'SELECT * FROM payment_transactions WHERE payment_transaction_no = ?',
             [adapterTxnNo]
@@ -928,7 +896,7 @@ describe('7. Targeted Regression: State Preservation & Single Processor', () => 
         assert.equal(pRows[0].status, 'SUCCESS');
         assert.equal(pRows[0].ticket_synced, 1);
 
-        // Xác nhận Ticket Service đã cập nhật qua internal API
+        // Xac nhan Ticket Service da cap nhat qua API noi bo
         const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [adapterBooking.id]);
         assert.equal(bRows[0].status, 'CONFIRMED');
         assert.equal(bRows[0].payment_status, 'PAID');
@@ -938,17 +906,17 @@ describe('7. Targeted Regression: State Preservation & Single Processor', () => 
         const reconBooking = await createTestBooking(buyerToken, 'G7', 85000);
         const reconTxnNo = `TXN_RECON_OFFLINE_${Date.now()}`;
 
-        // Bước 1: Khởi tạo payment attempt
+        // Khoi tao luot thanh toan
         await request(paymentBaseUrl, '/payments/create-url', {
             method: 'POST',
             headers: { Authorization: `Bearer ${buyerToken}` },
             body: { bookingId: reconBooking.id },
         });
 
-        // Bước 2: Giả lập Ticket Service offline
+        // Gia lap Ticket Service offline
         const originalBaseUrl = ticketClient.baseUrl;
         try {
-            ticketClient.baseUrl = 'http://127.0.0.1:49999'; // Dead port
+            ticketClient.baseUrl = 'http://127.0.0.1:49999';
 
             const rawParams = {
                 vnp_TxnRef: reconBooking.id,
@@ -966,26 +934,25 @@ describe('7. Targeted Regression: State Preservation & Single Processor', () => 
             assert.equal(res.data.success, true);
             assert.equal(res.data.ticketSynced, false);
 
-            // Critical Check: KHÔNG được tự ý khẳng định booking đã CONFIRMED!
+            // Khong duoc tu dong xac nhan booking khi Ticket Service offline
             assert.equal(res.data.booking.status, 'PENDING_PAYMENT');
             assert.equal(res.data.booking.paymentStatus, 'UNPAID');
             assert.match(res.data.message, /Đang đồng bộ xác nhận vé/i);
 
-            // Kiểm tra DB Payment: ticket_synced = 0
+            // Kiem tra Payment DB van co ticket_synced = 0
             const [pRows] = await paymentPool.query(
                 'SELECT ticket_synced FROM payment_transactions WHERE payment_transaction_no = ?',
                 [reconTxnNo]
             );
             assert.equal(pRows[0].ticket_synced, 0);
         } finally {
-            // Bước 3: Ticket Service online trở lại
+            // Khoi phuc ket noi Ticket Service
             ticketClient.baseUrl = originalBaseUrl;
         }
 
-        // Bước 4: Chạy worker đối soát (Reconciliation)
         await reconcilePendingTransactions();
 
-        // Bước 5: Kiểm tra kết quả sau đối soát
+        // Kiem tra ket qua sau doi soat
         const [pRowsAfter] = await paymentPool.query(
             'SELECT ticket_synced FROM payment_transactions WHERE payment_transaction_no = ?',
             [reconTxnNo]
@@ -1001,8 +968,6 @@ describe('7. Targeted Regression: State Preservation & Single Processor', () => 
     });
 });
 
-// ─── SUITE 8: Final Payment Consistency Hotfix Verification ──────────────────
-
 describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
     let buyerToken;
 
@@ -1011,7 +976,7 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
     });
 
     test('Scenario 1 & 2 - Payment offline khi tạo booking: booking vẫn PENDING_PAYMENT, paymentUrl null, canRetryPayment = true; khi Payment phục hồi: gọi lại create-url thành công, không tạo duplicate booking', async () => {
-        // Giả lập Payment Service offline đối với Ticket Service
+        // Gia lap Payment Service offline
         const savedPaymentServiceUrl = process.env.PAYMENT_SERVICE_URL;
         process.env.PAYMENT_SERVICE_URL = 'http://127.0.0.1:49999';
 
@@ -1039,7 +1004,7 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
             offlineBooking = res.data.booking;
             testBookingIds.add(offlineBooking.id);
 
-            // Kiểm tra DB: booking và seats vẫn PENDING_PAYMENT / UNPAID
+            // Kiem tra booking va ghe van PENDING_PAYMENT
             const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [offlineBooking.id]);
             assert.equal(bRows[0].status, 'PENDING_PAYMENT');
             assert.equal(bRows[0].payment_status, 'UNPAID');
@@ -1050,7 +1015,7 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
             process.env.PAYMENT_SERVICE_URL = savedPaymentServiceUrl;
         }
 
-        // Scenario 2: Payment Service đã online trở lại, gọi lại POST /payments/create-url
+        // Payment Service online tro lai, goi lai create-url
         const retryRes = await request(paymentBaseUrl, '/payments/create-url', {
             method: 'POST',
             headers: { Authorization: `Bearer ${buyerToken}` },
@@ -1061,7 +1026,7 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
         assert.equal(retryRes.data.success, true);
         assert.match(retryRes.data.paymentUrl, /^https:\/\/sandbox\.vnpayment\.vn\/paymentv2\/vpcpay\.html\?/);
 
-        // Kiểm tra không sinh booking trùng lặp
+        // Kiem tra khong tao trung booking
         const [allBookings] = await ticketPool.query('SELECT COUNT(*) as count FROM bookings WHERE id = ?', [offlineBooking.id]);
         assert.equal(allBookings[0].count, 1);
     });
@@ -1070,7 +1035,7 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
         const ipnDbBooking = await createTestBooking(buyerToken, 'H2', 85000);
         const txnNo = `TXN_IPN_DB_ERR_${Date.now()}`;
 
-        // Mô phỏng lỗi DB tại Payment Service khi lưu recordPaymentTransaction
+        // Gia lap loi DB khi luu giao dich
         const originalQuery = paymentPool.query.bind(paymentPool);
         paymentPool.query = async (...args) => {
             const sql = typeof args[0] === 'string' ? args[0] : '';
@@ -1097,7 +1062,7 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
             assert.equal(res.data.RspCode, '99');
             assert.match(res.data.Message, /Database error/i);
 
-            // Kiểm tra Ticket Service: Đơn vé TUYỆT ĐỐI KHÔNG được confirm sang PAID
+            // Don ve ben Ticket Service khong duoc chuyen sang PAID
             const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [ipnDbBooking.id]);
             assert.equal(bRows[0].status, 'PENDING_PAYMENT');
             assert.equal(bRows[0].payment_status, 'UNPAID');
@@ -1111,7 +1076,7 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
         const attemptId = new URL(failedBooking.paymentUrl).searchParams.get('vnp_TxnRef');
         const failTxnNo = `TXN_FAIL_OFFLINE_${Date.now()}`;
 
-        // Giả lập Ticket Service offline
+        // Gia lap Ticket Service offline
         const originalBaseUrl = ticketClient.baseUrl;
         try {
             ticketClient.baseUrl = 'http://127.0.0.1:49999';
@@ -1119,7 +1084,7 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
             const rawParams = {
                 vnp_TxnRef: attemptId,
                 vnp_Amount: 8500000,
-                vnp_ResponseCode: '24', // Khách hàng hủy giao dịch
+                vnp_ResponseCode: '24',
                 vnp_TransactionStatus: '02',
                 vnp_TmnCode: VNPAY_TMN_CODE,
                 vnp_TransactionNo: failTxnNo,
@@ -1131,7 +1096,7 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
             assert.equal(res.status, 200);
             assert.equal(res.data.RspCode, '00');
 
-            // Kiểm tra Payment DB: Ghi nhận FAILED với ticket_synced = 0
+            // Kiem tra Payment DB ghi FAILED va ticket_synced = 0
             const [pRows] = await paymentPool.query(
                 'SELECT status, ticket_synced FROM payment_transactions WHERE payment_transaction_no = ?',
                 [failTxnNo]
@@ -1143,17 +1108,17 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
             ticketClient.baseUrl = originalBaseUrl;
         }
 
-        // Scenario 5: Ticket Service đã phục hồi, chạy đối soát định kỳ
+        // Ticket Service phuc hoi, chay doi soat
         await reconcilePendingTransactions();
 
-        // Kiểm tra Payment DB: ticket_synced đã cập nhật thành 1
+        // Kiem tra Payment DB da cap nhat ticket_synced = 1
         const [pRowsAfter] = await paymentPool.query(
             'SELECT ticket_synced FROM payment_transactions WHERE payment_transaction_no = ?',
             [failTxnNo]
         );
         assert.equal(pRowsAfter[0].ticket_synced, 1);
 
-        // Kiểm tra Ticket Service DB: Booking và ghế đã giải phóng sang CANCELLED / FAILED
+        // Kiem tra booking va ghe da chuyen CANCELLED
         const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [failedBooking.id]);
         assert.equal(bRows[0].status, 'CANCELLED');
         assert.equal(bRows[0].payment_status, 'FAILED');
@@ -1166,7 +1131,7 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
         const protectBooking = await createTestBooking(buyerToken, 'H4', 85000);
         const dupTxnNo = `TXN_SUCCESS_PROTECT_${Date.now()}`;
 
-        // Bước 1: Nhận callback SUCCESS đầu tiên
+        // Nhan callback SUCCESS dau tien
         const successParams = {
             vnp_TxnRef: protectBooking.id,
             vnp_Amount: 8500000,
@@ -1188,7 +1153,7 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
         assert.equal(pRows1[0].status, 'SUCCESS');
         assert.equal(pRows1[0].ticket_synced, 1);
 
-        // Bước 2: Callback FAILED đến sau cho cùng txnNo
+        // Nhan callback FAILED den sau cho cung txnNo
         const failParams = {
             vnp_TxnRef: protectBooking.id,
             vnp_Amount: 8500000,
@@ -1202,7 +1167,7 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
         const res2 = await request(paymentBaseUrl, `/payments/vnpay-return?${failQuery}`);
         assert.equal(res2.status, 200);
 
-        // Kiểm tra Payment DB: Tuyệt đối giữ nguyên SUCCESS, không bị hạ thành FAILED
+        // Payment DB van giu nguyen SUCCESS
         const [pRows2] = await paymentPool.query(
             'SELECT status, ticket_synced FROM payment_transactions WHERE payment_transaction_no = ?',
             [dupTxnNo]
@@ -1210,7 +1175,7 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
         assert.equal(pRows2[0].status, 'SUCCESS');
         assert.equal(pRows2[0].ticket_synced, 1);
 
-        // Kiểm tra Ticket DB: Vẫn là CONFIRMED / PAID
+        // Ticket DB van la CONFIRMED va PAID
         const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [protectBooking.id]);
         assert.equal(bRows[0].status, 'CONFIRMED');
         assert.equal(bRows[0].payment_status, 'PAID');
@@ -1221,7 +1186,7 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
         const bookingB = await createTestBooking(buyerToken, 'H6', 85000);
         const sharedTxnNo = `TXN_CONFLICT_${Date.now()}`;
 
-        // Giao dịch đầu tiên cho bookingA
+        // Giao dich dau tien cho bookingA
         const paramsA = {
             vnp_TxnRef: bookingA.id,
             vnp_Amount: 8500000,
@@ -1236,7 +1201,7 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
         assert.equal(resA.status, 200);
         assert.equal(resA.data.isSuccess, true);
 
-        // Callback mạo danh cùng txnNo nhưng cho bookingB
+        // Callback mao danh cung txnNo cho bookingB
         const paramsB = {
             vnp_TxnRef: bookingB.id,
             vnp_Amount: 8500000,
@@ -1249,7 +1214,7 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
         const queryB = buildSignedVNPayQuery(paramsB);
         const resB = await request(paymentBaseUrl, `/payments/vnpay-return?${queryB}`);
 
-        // Phải bị reject 400 và không ghi đè bản ghi của bookingA
+        // Phai tu choi 400 va khong ghi de ban ghi bookingA
         assert.equal(resB.status, 400);
         assert.match(resB.data.error, /đã thuộc về đơn/i);
 
@@ -1265,7 +1230,7 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
         const confirmedBooking = await createTestBooking(buyerToken, 'H7', 85000);
         const confirmTxnNo = `TXN_CONFIRMED_ALREADY_${Date.now()}`;
 
-        // Thanh toán thành công trước
+        // Thanh toan thanh cong truoc
         const payParams = {
             vnp_TxnRef: confirmedBooking.id,
             vnp_Amount: 8500000,
@@ -1279,7 +1244,7 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
         const payRes = await request(paymentBaseUrl, `/payments/vnpay-return?${payQuery}`);
         assert.equal(payRes.status, 200);
 
-        // Giờ nhận một callback FAILED gửi đến muộn
+        // Nhan callback FAILED den muon
         const lateFailParams = {
             vnp_TxnRef: confirmedBooking.id,
             vnp_Amount: 8500000,
@@ -1297,7 +1262,7 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
             failRes.data.message.includes('Bỏ qua callback thất bại đến muộn')
         );
 
-        // Kiểm tra Ticket DB: Booking vẫn là CONFIRMED và PAID
+        // Booking van la CONFIRMED va PAID
         const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [confirmedBooking.id]);
         assert.equal(bRows[0].status, 'CONFIRMED');
         assert.equal(bRows[0].payment_status, 'PAID');
@@ -1321,7 +1286,7 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
         };
         const signedQuery = buildSignedVNPayQuery(rawParams);
 
-        // Gọi đồng thời cả Return URL và IPN webhook
+        // Goi dong thoi Return URL va IPN webhook
         const [returnRes, ipnRes] = await Promise.all([
             request(paymentBaseUrl, `/payments/vnpay-return?${signedQuery}`),
             request(paymentBaseUrl, `/payments/vnpay-ipn?${signedQuery}`),
@@ -1332,7 +1297,7 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
         assert.equal(returnRes.data.isSuccess, true);
         assert.equal(ipnRes.data.RspCode, '00');
 
-        // Kiểm tra Payment DB: Đúng 1 bản ghi giao dịch, status = SUCCESS, ticket_synced = 1
+        // Payment DB chi co 1 ban ghi SUCCESS va da dong bo
         const [pRows] = await paymentPool.query(
             'SELECT * FROM payment_transactions WHERE payment_transaction_no = ?',
             [concurrentTxnNo]
@@ -1341,14 +1306,12 @@ describe('8. Final Payment Consistency Hotfix Verification Suite', () => {
         assert.equal(pRows[0].status, 'SUCCESS');
         assert.equal(pRows[0].ticket_synced, 1);
 
-        // Kiểm tra Ticket DB: Booking là CONFIRMED và PAID
+        // Ticket DB la CONFIRMED va PAID
         const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [concurrentBooking.id]);
         assert.equal(bRows[0].status, 'CONFIRMED');
         assert.equal(bRows[0].payment_status, 'PAID');
     });
 });
-
-// ─── SUITE 9: Last-Mile Payment Consistency Verification (Fix A & Fix B) ───────
 
 describe('9. Last-Mile Payment Consistency Verification (Fix A & Fix B)', () => {
     let buyerToken;
@@ -1361,7 +1324,7 @@ describe('9. Last-Mile Payment Consistency Verification (Fix A & Fix B)', () => 
         const bookingA = await createTestBooking(buyerToken, 'A1', 85000);
         const txnNoA = `TXN_FAIL_DB_ERR_${Date.now()}`;
 
-        // Mô phỏng lỗi DB tại Payment Service khi ghi nhận FAILED transaction
+        // Gia lap loi DB khi ghi giao dich FAILED
         const originalQuery = paymentPool.query.bind(paymentPool);
         paymentPool.query = async (...args) => {
             const sql = typeof args[0] === 'string' ? args[0] : '';
@@ -1375,7 +1338,7 @@ describe('9. Last-Mile Payment Consistency Verification (Fix A & Fix B)', () => 
             const rawParams = {
                 vnp_TxnRef: bookingA.id,
                 vnp_Amount: 8500000,
-                vnp_ResponseCode: '24', // Hủy giao dịch
+                vnp_ResponseCode: '24',
                 vnp_TransactionStatus: '02',
                 vnp_TmnCode: VNPAY_TMN_CODE,
                 vnp_TransactionNo: txnNoA,
@@ -1384,12 +1347,12 @@ describe('9. Last-Mile Payment Consistency Verification (Fix A & Fix B)', () => 
             const query = buildSignedVNPayQuery(rawParams);
 
             const res = await request(paymentBaseUrl, `/payments/vnpay-return?${query}`);
-            // Phải trả về mã lỗi 500, không giả vờ thành công
+            // Phai tra 500 khi ghi DB loi
             assert.equal(res.status, 500);
             assert.equal(res.data.isSuccess, false);
             assert.match(res.data.error, /Lỗi cơ sở dữ liệu khi lưu thông tin giao dịch thất bại/i);
 
-            // Kiểm tra Ticket Service: Booking và ghế TUYỆT ĐỐI vẫn là PENDING_PAYMENT / UNPAID, không bị hủy!
+            // Booking va ghe ben Ticket Service van PENDING_PAYMENT
             const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [bookingA.id]);
             assert.equal(bRows[0].status, 'PENDING_PAYMENT');
             assert.equal(bRows[0].payment_status, 'UNPAID');
@@ -1405,7 +1368,7 @@ describe('9. Last-Mile Payment Consistency Verification (Fix A & Fix B)', () => 
         const bookingBC = await createTestBooking(buyerToken, 'A2', 85000);
         const txnNoBC = `TXN_OFFLINE_LATE_FAIL_${Date.now()}`;
 
-        // Bước 1: Ticket Service offline khi nhận SUCCESS return callback
+        // Ticket Service offline khi nhan callback SUCCESS
         const originalBaseUrl = ticketClient.baseUrl;
         try {
             ticketClient.baseUrl = 'http://127.0.0.1:49999';
@@ -1422,11 +1385,10 @@ describe('9. Last-Mile Payment Consistency Verification (Fix A & Fix B)', () => 
             const query1 = buildSignedVNPayQuery(successParams);
             const res1 = await request(paymentBaseUrl, `/payments/vnpay-return?${query1}`);
 
-            // Test B verification:
             assert.equal(res1.status, 200);
             assert.equal(res1.data.ticketSynced, false);
 
-            // Payment DB: status = SUCCESS, ticket_synced = 0
+            // Payment DB luu SUCCESS voi ticket_synced = 0
             const [pRows1] = await paymentPool.query(
                 'SELECT status, ticket_synced, response_code, transaction_status FROM payment_transactions WHERE payment_transaction_no = ?',
                 [txnNoBC]
@@ -1436,20 +1398,20 @@ describe('9. Last-Mile Payment Consistency Verification (Fix A & Fix B)', () => 
             assert.equal(pRows1[0].response_code, '00');
             assert.equal(pRows1[0].transaction_status, '00');
 
-            // Ticket DB: Vẫn là PENDING_PAYMENT / UNPAID do Ticket Service đang offline
+            // Ticket DB van PENDING_PAYMENT do dang offline
             const [bRows1] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [bookingBC.id]);
             assert.equal(bRows1[0].status, 'PENDING_PAYMENT');
             assert.equal(bRows1[0].payment_status, 'UNPAID');
         } finally {
-            // Bước 2: Ticket Service online trở lại
+            // Ticket Service online tro lai
             ticketClient.baseUrl = originalBaseUrl;
         }
 
-        // Bước 3: FAILED callback cùng txnNo đến TRƯỚC KHI reconciliation chạy
+        // Callback FAILED cung txnNo den truoc khi doi soat chay
         const failParams = {
             vnp_TxnRef: bookingBC.id,
             vnp_Amount: 8500000,
-            vnp_ResponseCode: '24', // Khách hủy
+            vnp_ResponseCode: '24',
             vnp_TransactionStatus: '02',
             vnp_TmnCode: VNPAY_TMN_CODE,
             vnp_TransactionNo: txnNoBC,
@@ -1459,25 +1421,23 @@ describe('9. Last-Mile Payment Consistency Verification (Fix A & Fix B)', () => 
         const res2 = await request(paymentBaseUrl, `/payments/vnpay-return?${query2}`);
         assert.equal(res2.status, 200);
 
-        // Test C verification:
-        // 1. Payment DB: Ledger giữ nguyên status=SUCCESS và metadata ban đầu (response_code=00, transaction_status=00)
+        // Payment DB giu nguyen SUCCESS va ma phan hoi 00
         const [pRows2] = await paymentPool.query(
             'SELECT status, response_code, transaction_status, ticket_synced FROM payment_transactions WHERE payment_transaction_no = ?',
             [txnNoBC]
         );
         assert.equal(pRows2[0].status, 'SUCCESS');
-        assert.equal(pRows2[0].response_code, '00'); // Không bị ghi đè thành 24!
-        assert.equal(pRows2[0].transaction_status, '00'); // Không bị ghi đè thành 02!
+        assert.equal(pRows2[0].response_code, '00');
+        assert.equal(pRows2[0].transaction_status, '00');
 
-        // 2. Ticket DB: Booking TUYỆT ĐỐI KHÔNG bị chuyển sang CANCELLED, vẫn ở PENDING_PAYMENT chờ reconciliation
+        // Ticket DB khong bi huy, van cho doi soat
         const [bRows2] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [bookingBC.id]);
         assert.equal(bRows2[0].status, 'PENDING_PAYMENT');
         assert.equal(bRows2[0].payment_status, 'UNPAID');
 
-        // Bước 4: Chạy worker reconciliation
         await reconcilePendingTransactions();
 
-        // 3. Sau reconciliation: booking và ghế trở thành CONFIRMED / PAID
+        // Sau doi soat booking va ghe chuyen CONFIRMED
         const [bRows3] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [bookingBC.id]);
         assert.equal(bRows3[0].status, 'CONFIRMED');
         assert.equal(bRows3[0].payment_status, 'PAID');
@@ -1497,7 +1457,7 @@ describe('9. Last-Mile Payment Consistency Verification (Fix A & Fix B)', () => 
         const txnSuccess = `TXN_ATTEMPT_SUCCESS_${Date.now()}`;
         const txnFailed = `TXN_ATTEMPT_FAILED_${Date.now()}`;
 
-        // Bước 1: Tạo attempt SUCCESS được lưu khi Ticket Service offline
+        // Luu attempt SUCCESS khi Ticket Service offline
         const originalBaseUrl = ticketClient.baseUrl;
         try {
             ticketClient.baseUrl = 'http://127.0.0.1:49999';
@@ -1517,7 +1477,7 @@ describe('9. Last-Mile Payment Consistency Verification (Fix A & Fix B)', () => 
             ticketClient.baseUrl = originalBaseUrl;
         }
 
-        // Đảm bảo attempt SUCCESS đã được lưu trong Payment DB với ticket_synced = 0
+        // Kiem tra attempt SUCCESS luu voi ticket_synced = 0
         const [pSuccess] = await paymentPool.query(
             'SELECT status, ticket_synced FROM payment_transactions WHERE payment_transaction_no = ?',
             [txnSuccess]
@@ -1525,11 +1485,11 @@ describe('9. Last-Mile Payment Consistency Verification (Fix A & Fix B)', () => 
         assert.equal(pSuccess[0].status, 'SUCCESS');
         assert.equal(pSuccess[0].ticket_synced, 0);
 
-        // Bước 2: Một payment attempt khác (hoặc callback muộn từ phiên khác) gửi FAILED với mã giao dịch KHÁC
+        // Nhan callback FAILED tu attempt khac voi ma giao dich khac
         const failParams = {
             vnp_TxnRef: bookingD.id,
             vnp_Amount: 8500000,
-            vnp_ResponseCode: '24', // Hủy
+            vnp_ResponseCode: '24',
             vnp_TransactionStatus: '02',
             vnp_TmnCode: VNPAY_TMN_CODE,
             vnp_TransactionNo: txnFailed,
@@ -1539,20 +1499,19 @@ describe('9. Last-Mile Payment Consistency Verification (Fix A & Fix B)', () => 
         const res2 = await request(paymentBaseUrl, `/payments/vnpay-return?${query2}`);
         assert.equal(res2.status, 200);
 
-        // Test D verification:
-        // 1. Transaction SUCCESS không bị mất
+        // Giao dich SUCCESS khong bi mat
         const [pSuccessAfter] = await paymentPool.query(
             'SELECT status FROM payment_transactions WHERE payment_transaction_no = ?',
             [txnSuccess]
         );
         assert.equal(pSuccessAfter[0].status, 'SUCCESS');
 
-        // 2. Booking ở Ticket Service TUYỆT ĐỐI không bị hủy sai sang CANCELLED
+        // Booking ben Ticket Service khong bi huy sai
         const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [bookingD.id]);
         assert.equal(bRows[0].status, 'PENDING_PAYMENT');
         assert.equal(bRows[0].payment_status, 'UNPAID');
 
-        // 3. Sau reconciliation, booking được xác nhận thành CONFIRMED nhờ transaction SUCCESS
+        // Sau doi soat booking chuyen CONFIRMED
         await reconcilePendingTransactions();
 
         const [bRowsFinal] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [bookingD.id]);
@@ -1564,11 +1523,11 @@ describe('9. Last-Mile Payment Consistency Verification (Fix A & Fix B)', () => 
         const bookingE = await createTestBooking(buyerToken, 'A4', 85000);
         const txnNoE = `TXN_LATE_SUCCESS_AFTER_CANCEL_${Date.now()}`;
 
-        // Bước 1: Hủy booking trước (ví dụ do hết hạn giữ ghế hoặc user hủy)
+        // Huy booking truoc
         await ticketPool.query("UPDATE bookings SET status = 'CANCELLED', payment_status = 'FAILED' WHERE id = ?", [bookingE.id]);
         await ticketPool.query("UPDATE booking_seats SET status = 'CANCELLED' WHERE booking_id = ?", [bookingE.id]);
 
-        // Bước 2: Nhận callback SUCCESS hợp lệ đến muộn từ VNPay
+        // Nhan callback SUCCESS den muon
         const successParams = {
             vnp_TxnRef: bookingE.id,
             vnp_Amount: 8500000,
@@ -1581,12 +1540,11 @@ describe('9. Last-Mile Payment Consistency Verification (Fix A & Fix B)', () => 
         const query = buildSignedVNPayQuery(successParams);
         const res = await request(paymentBaseUrl, `/payments/vnpay-return?${query}`);
 
-        // Phải trả về 400 thông báo đơn đã hủy
+        // Tra ve 400 thong bao don da huy
         assert.equal(res.status, 400);
         assert.match(res.data.error, /Đơn vé đã bị hủy trước đó/i);
 
-        // Test E verification:
-        // 1. Không cấp lại vé: Ticket Service vẫn CANCELLED / FAILED
+        // Ticket Service van giu CANCELLED va FAILED
         const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [bookingE.id]);
         assert.equal(bRows[0].status, 'CANCELLED');
         assert.equal(bRows[0].payment_status, 'FAILED');
@@ -1594,7 +1552,7 @@ describe('9. Last-Mile Payment Consistency Verification (Fix A & Fix B)', () => 
         const [sRows] = await ticketPool.query('SELECT status FROM booking_seats WHERE booking_id = ?', [bookingE.id]);
         assert.equal(sRows[0].status, 'CANCELLED');
 
-        // 2. Bản ghi tài chính trong Payment DB ĐƯỢC GHI NHẬN LÀ SUCCESS (để đối soát hoàn tiền, không bị coi là FAILED)
+        // Payment DB van ghi SUCCESS de doi soat hoan tien
         const [pRows] = await paymentPool.query(
             'SELECT status, response_code, transaction_status FROM payment_transactions WHERE payment_transaction_no = ?',
             [txnNoE]
@@ -1609,13 +1567,13 @@ describe('9. Last-Mile Payment Consistency Verification (Fix A & Fix B)', () => 
         const bookingF = await createTestBooking(buyerToken, 'A5', 85000);
         const txnNoF = `TXN_CONCURRENT_IDEMP_${Date.now()}`;
 
-        // Kiểm tra trực tiếp Schema và ràng buộc UNIQUE thực tế trên payment_transactions
+        // Kiem tra rang buoc UNIQUE tren payment_transaction_no
         const [indexRows] = await paymentPool.query(
             "SHOW INDEX FROM payment_transactions WHERE Key_name = 'uq_payment_txn'"
         );
         assert.equal(indexRows.length, 1);
         assert.equal(indexRows[0].Column_name, 'payment_transaction_no');
-        assert.equal(indexRows[0].Non_unique, 0); // 0 nghĩa là UNIQUE constraint!
+        assert.equal(indexRows[0].Non_unique, 0);
 
         const rawParams = {
             vnp_TxnRef: bookingF.id,
@@ -1628,7 +1586,7 @@ describe('9. Last-Mile Payment Consistency Verification (Fix A & Fix B)', () => 
         };
         const signedQuery = buildSignedVNPayQuery(rawParams);
 
-        // Bắn đồng thời Return và IPN
+        // Gui dong thoi Return va IPN
         const [resReturn, resIpn] = await Promise.all([
             request(paymentBaseUrl, `/payments/vnpay-return?${signedQuery}`),
             request(paymentBaseUrl, `/payments/vnpay-ipn?${signedQuery}`),
@@ -1637,7 +1595,7 @@ describe('9. Last-Mile Payment Consistency Verification (Fix A & Fix B)', () => 
         assert.equal(resReturn.status, 200);
         assert.equal(resIpn.status, 200);
 
-        // Kiểm tra Payment DB: Đúng 1 bản ghi duy nhất, status = SUCCESS, ticket_synced = 1
+        // Payment DB chi co 1 ban ghi SUCCESS va da dong bo
         const [pRows] = await paymentPool.query(
             'SELECT * FROM payment_transactions WHERE payment_transaction_no = ?',
             [txnNoF]
@@ -1646,14 +1604,12 @@ describe('9. Last-Mile Payment Consistency Verification (Fix A & Fix B)', () => 
         assert.equal(pRows[0].status, 'SUCCESS');
         assert.equal(pRows[0].ticket_synced, 1);
 
-        // Kiểm tra Ticket DB: CONFIRMED / PAID
+        // Ticket DB la CONFIRMED va PAID
         const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [bookingF.id]);
         assert.equal(bRows[0].status, 'CONFIRMED');
         assert.equal(bRows[0].payment_status, 'PAID');
     });
 });
-
-// ─── SUITE 10: R3.2 Final Concurrency & Financial Durability Verification Suite ───
 
 describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 Final Check)', () => {
     let buyerToken;
@@ -1670,7 +1626,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         const txnNoReturn = `TXN_CANCELLED_DB_ERR_RET_${Date.now()}`;
         const txnNoIpn = `TXN_CANCELLED_DB_ERR_IPN_${Date.now()}`;
 
-        // Mô phỏng lỗi DB khi ghi payment_transactions
+        // Gia lap loi DB khi ghi payment_transactions
         const originalQuery = paymentPool.query.bind(paymentPool);
         paymentPool.query = async (...args) => {
             const sql = typeof args[0] === 'string' ? args[0] : '';
@@ -1681,7 +1637,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         };
 
         try {
-            // A1. Thử qua vnpay-return: Phải trả HTTP 500
+            // Thu qua vnpay-return, phai tra 500
             const returnParams = {
                 vnp_TxnRef: booking.id,
                 vnp_Amount: 8500000,
@@ -1698,7 +1654,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
             assert.equal(returnRes.data.success, false);
             assert.match(returnRes.data.error, /Lỗi cơ sở dữ liệu khi ghi nhận giao dịch của đơn đã hủy/i);
 
-            // A2. Thử qua vnpay-ipn: Phải trả RspCode 99 (cho phép VNPay retry sau)
+            // Thu qua vnpay-ipn, phai tra RspCode 99
             const ipnParams = {
                 vnp_TxnRef: booking.id,
                 vnp_Amount: 8500000,
@@ -1715,7 +1671,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
             assert.equal(ipnRes.data.RspCode, '99');
             assert.match(ipnRes.data.Message, /Database error/i);
 
-            // A3. Kiểm tra Ticket Service: Đơn vé và ghế TUYỆT ĐỐI không bị hồi sinh, vẫn là CANCELLED / FAILED
+            // Don ve va ghe ben Ticket Service van giu CANCELLED va FAILED
             const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [booking.id]);
             assert.equal(bRows[0].status, 'CANCELLED');
             assert.equal(bRows[0].payment_status, 'FAILED');
@@ -1743,7 +1699,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         const failedParams = {
             vnp_TxnRef: booking.id,
             vnp_Amount: 8500000,
-            vnp_ResponseCode: '24', // User bấm hủy
+            vnp_ResponseCode: '24',
             vnp_TransactionStatus: '02',
             vnp_TmnCode: VNPAY_TMN_CODE,
             vnp_TransactionNo: txnNo,
@@ -1753,21 +1709,21 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         const successQuery = buildSignedVNPayQuery(successParams);
         const failedQuery = buildSignedVNPayQuery(failedParams);
 
-        // Bắn đồng thời SUCCESS và FAILED cho cùng transaction
+        // Gui dong thoi SUCCESS va FAILED cho cung giao dich
         const [resSuccess, resFailed] = await Promise.all([
             request(paymentBaseUrl, `/payments/vnpay-return?${successQuery}`),
             request(paymentBaseUrl, `/payments/vnpay-return?${failedQuery}`),
         ]);
 
-        // Tùy thuộc vào luồng nào đến trước giữa 2 request đồng thời, response có thể là 200 hoặc 400 (nếu đơn đã kịp hủy)
+        // Tuy luong nao chay truoc, ma phan hoi co the la 200 hoac 400
         assert.ok([200, 400].includes(resSuccess.status), `resSuccess status ${resSuccess.status} phải là 200 hoặc 400`);
         assert.ok([200, 400].includes(resFailed.status), `resFailed status ${resFailed.status} phải là 200 hoặc 400`);
 
-        // Thêm một callback FAILED sau đó để đảm bảo conditional UPDATE bảo vệ triệt để
+        // Gui them callback FAILED de kiem tra bao ve trang thai SUCCESS
         const lateFailedRes = await request(paymentBaseUrl, `/payments/vnpay-return?${failedQuery}`);
         assert.equal(lateFailedRes.status, 200);
 
-        // Kiểm tra Payment DB: Trạng thái bắt buộc là SUCCESS, response_code và transaction_status là '00'
+        // Payment DB phai giu SUCCESS va ma 00
         const [pRows] = await paymentPool.query(
             'SELECT status, response_code, transaction_status, ticket_synced FROM payment_transactions WHERE payment_transaction_no = ?',
             [txnNo]
@@ -1778,7 +1734,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         assert.equal(pRows[0].transaction_status, '00');
         assert.equal(pRows[0].ticket_synced, 1);
 
-        // Kiểm tra Ticket DB: Đơn vé CONFIRMED / PAID, ghế CONFIRMED
+        // Ticket DB giu CONFIRMED va PAID
         const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [booking.id]);
         assert.equal(bRows[0].status, 'CONFIRMED');
         assert.equal(bRows[0].payment_status, 'PAID');
@@ -1792,7 +1748,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         const txnAttempt1 = `TXN_ATTEMPT1_SUCCESS_${Date.now()}`;
         const txnAttempt2 = `TXN_ATTEMPT2_FAILED_${Date.now()}`;
 
-        // Bước 1: Giả lập Ticket Service tạm thời offline khi Attempt 1 thanh toán thành công
+        // Gia lap Ticket Service offline khi Attempt 1 thanh toan thanh cong
         const originalConfirm = ticketClient.confirmPayment.bind(ticketClient);
         ticketClient.confirmPayment = async () => ({
             success: false,
@@ -1814,10 +1770,10 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         const resAttempt1 = await request(paymentBaseUrl, `/payments/vnpay-return?${attempt1Query}`);
         assert.equal(resAttempt1.status, 200);
 
-        // Khôi phục Ticket Client để Attempt 2 có thể tương tác
+        // Khoi phuc Ticket Client
         ticketClient.confirmPayment = originalConfirm;
 
-        // Xác nhận: Payment DB đã ghi Attempt 1 là SUCCESS với ticket_synced = false
+        // Payment DB da ghi Attempt 1 la SUCCESS voi ticket_synced = 0
         const [pTxn1] = await paymentPool.query(
             'SELECT status, ticket_synced FROM payment_transactions WHERE payment_transaction_no = ?',
             [txnAttempt1]
@@ -1825,12 +1781,12 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
             assert.equal(pTxn1[0].status, 'SUCCESS');
         assert.equal(pTxn1[0].ticket_synced, 0);
 
-        // Và Ticket DB booking lúc này vẫn là PENDING_PAYMENT / UNPAID (do Ticket Service offline ở Attempt 1)
+        // Booking ben Ticket DB van la PENDING_PAYMENT
         const [bRowsBefore] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [booking.id]);
         assert.equal(bRowsBefore[0].status, 'PENDING_PAYMENT');
         assert.equal(bRowsBefore[0].payment_status, 'UNPAID');
 
-        // Bước 2: Attempt 2 (người dùng bấm hủy ở tab thứ 2 hoặc cổng gửi callback FAILED) gửi đến
+        // Gui callback FAILED cho Attempt 2
         const attempt2Params = {
             vnp_TxnRef: booking.id,
             vnp_Amount: 8500000,
@@ -1844,12 +1800,12 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         const resAttempt2 = await request(paymentBaseUrl, `/payments/vnpay-return?${attempt2Query}`);
         assert.equal(resAttempt2.status, 200);
 
-        // Xác nhận Attempt 2 FAILED bị Terminal Success Shield chặn lại, TUYỆT ĐỐI không hủy booking ở Ticket Service!
+        // Attempt 2 FAILED khong duoc huy booking da co Attempt 1 SUCCESS
         const [bRowsAfterAttempt2] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [booking.id]);
         assert.equal(bRowsAfterAttempt2[0].status, 'PENDING_PAYMENT');
         assert.equal(bRowsAfterAttempt2[0].payment_status, 'UNPAID');
 
-        // Attempt 2 được ghi FAILED và đánh dấu ticket_synced = 1 để reconciliation không quét hủy sau này
+        // Attempt 2 ghi FAILED va danh dau synced de khong quet huy sau nay
         const [pTxn2] = await paymentPool.query(
             'SELECT status, ticket_synced FROM payment_transactions WHERE payment_transaction_no = ?',
             [txnAttempt2]
@@ -1857,10 +1813,10 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         assert.equal(pTxn2[0].status, 'FAILED');
         assert.equal(pTxn2[0].ticket_synced, 1);
 
-        // Bước 3: Khi Ticket Service online hoàn toàn, chạy Reconciliation
+        // Chay doi soat khi Ticket Service online
         await reconcilePendingTransactions();
 
-        // Đơn vé ở Ticket Service phải được cập nhật thành CONFIRMED / PAID nhờ Attempt 1 SUCCESS
+        // Don ve chuyen CONFIRMED va PAID nho Attempt 1
         const [bRowsFinal] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [booking.id]);
         assert.equal(bRowsFinal[0].status, 'CONFIRMED');
         assert.equal(bRowsFinal[0].payment_status, 'PAID');
@@ -1877,7 +1833,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         const attemptId = new URL(booking.paymentUrl).searchParams.get('vnp_TxnRef');
         const txnNo = `TXN_L2R_REGRESSION_${Date.now()}`;
 
-        // Bước 1: Giao dịch ban đầu ở trạng thái FAILED
+        // Giao dich ban dau la FAILED
         const initialFailedParams = {
             vnp_TxnRef: attemptId,
             vnp_Amount: 8500000,
@@ -1892,7 +1848,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         const resFailed1 = await request(paymentBaseUrl, `/payments/vnpay-return?${failedQuery}`);
         assert.equal(resFailed1.status, 200);
 
-        // Kiểm tra trực tiếp trong CSDL: Bản ghi ban đầu là FAILED, response_code: 24, transaction_status: 02
+        // Kiem tra DB ban dau la FAILED voi ma 24/02
         const [rowsFailed] = await paymentPool.query(
             'SELECT status, response_code, transaction_status, raw_vnpay_params FROM payment_transactions WHERE payment_transaction_no = ?',
             [txnNo]
@@ -1902,7 +1858,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         assert.equal(rowsFailed[0].response_code, '24');
         assert.equal(rowsFailed[0].transaction_status, '02');
 
-        // Bước 2: Nhận callback SUCCESS hợp lệ cùng transaction number
+        // Nhan callback SUCCESS cung ma giao dich
         const successParams = {
             vnp_TxnRef: attemptId,
             vnp_Amount: 8500000,
@@ -1917,7 +1873,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         const resSuccess = await request(paymentBaseUrl, `/payments/vnpay-ipn?${successQuery}`);
         assert.equal(resSuccess.status, 200);
 
-        // Kiểm tra trực tiếp CSDL: status = SUCCESS và metadata ĐÃ ĐƯỢC CẬP NHẬT ĐÚNG sang 00/00 (không bị bug Left-to-Right giữ lại 24)
+        // Kiem tra DB da cap nhat thanh SUCCESS va ma 00/00
         const [rowsSuccess] = await paymentPool.query(
             'SELECT status, response_code, transaction_status, raw_vnpay_params FROM payment_transactions WHERE payment_transaction_no = ?',
             [txnNo]
@@ -1932,7 +1888,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         assert.equal(parsedSuccessParams.vnp_ResponseCode, '00');
         assert.equal(parsedSuccessParams.vnp_OrderInfo, 'Success Payment');
 
-        // Bước 3: Gửi lại callback FAILED muộn
+        // Gui lai callback FAILED den muon
         const lateFailedParams = {
             vnp_TxnRef: attemptId,
             vnp_Amount: 8500000,
@@ -1945,10 +1901,10 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         };
         const lateFailedQuery = buildSignedVNPayQuery(lateFailedParams);
         const resLateFailed = await request(paymentBaseUrl, `/payments/vnpay-return?${lateFailedQuery}`);
-        // Do đơn vé ở Ticket Service đã CANCELLED từ Bước 1, return callback thông báo lỗi 400 nhưng không làm hỏng dữ liệu tài chính
+        // Don ve da CANCELLED nen tra 400 nhung khong ghi de du lieu tai chinh
         assert.equal(resLateFailed.status, 400);
 
-        // Kiểm tra trực tiếp CSDL: Toàn bộ dữ liệu SUCCESS vẫn được giữ nguyên
+        // Du lieu SUCCESS trong DB van giu nguyen
         const [rowsFinal] = await paymentPool.query(
             'SELECT status, response_code, transaction_status, raw_vnpay_params FROM payment_transactions WHERE payment_transaction_no = ?',
             [txnNo]
@@ -1969,8 +1925,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         const txnAttempt1 = `TXN_ATTEMPT1_SUCCESS_${Date.now()}`;
         const txnAttempt2 = `TXN_ATTEMPT2_FAILED_${Date.now()}`;
 
-        // Mô phỏng chính xác kịch bản interleaving (TOCTOU gap):
-        // 1. Attempt 2 (FAILED) được ghi vào Payment DB
+        // Mo phong xen ke: ghi Attempt 2 FAILED vao DB
         await paymentPool.query(
             `INSERT INTO payment_transactions
              (id, booking_id, user_id, amount, payment_method, payment_transaction_no, status, response_code, transaction_status, ticket_synced, created_at)
@@ -1978,14 +1933,14 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
             [`TX_${Date.now()}_F`, booking.id, txnAttempt2]
         );
 
-        // 2. FAILED kiểm tra CSDL tại thời điểm T1: chưa có SUCCESS nào
+        // Kiem tra DB tai T1: chua co ban ghi SUCCESS
         const [checkAtT1] = await paymentPool.query(
             "SELECT id FROM payment_transactions WHERE booking_id = ? AND status = 'SUCCESS' LIMIT 1",
             [booking.id]
         );
         assert.equal(checkAtT1.length, 0, 'Tại T1 chưa có SUCCESS nào');
 
-        // 3. XEN KẼ (Interleaving): Ngay trước khi FAILED gửi lệnh CANCEL, Attempt 1 commit SUCCESS vào Payment DB!
+        // Attempt 1 commit SUCCESS xen giua truoc khi lenh huy duoc gui
         const txnSuccessId = `TX_${Date.now()}_S`;
         await paymentPool.query(
             `INSERT INTO payment_transactions
@@ -1994,7 +1949,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
             [txnSuccessId, booking.id, txnAttempt1]
         );
 
-        // 4. Do FAILED đã hoàn thành kiểm tra ở T1, FAILED gửi lệnh CANCEL sang Ticket Service (mô phỏng dispatch lệnh)
+        // Gui lenh huy sang Ticket Service
         const cancelRes = await ticketClient.confirmPayment(booking.id, {
             bookingId: booking.id,
             paymentStatus: 'FAILED',
@@ -2003,7 +1958,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         });
         assert.equal(cancelRes.success, true);
 
-        // Xác minh kết quả tại Ticket Service: Đơn vé và ghế ĐÃ CHUYỂN SANG CANCELLED
+        // Don ve va ghe da chuyen CANCELLED
         const [bRowsCancelled] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [booking.id]);
         assert.equal(bRowsCancelled[0].status, 'CANCELLED');
         assert.equal(bRowsCancelled[0].payment_status, 'FAILED');
@@ -2011,8 +1966,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         const [sRowsCancelled] = await ticketPool.query('SELECT status FROM booking_seats WHERE booking_id = ?', [booking.id]);
         assert.equal(sRowsCancelled[0].status, 'CANCELLED');
 
-        // 5. Bây giờ Attempt 1 (SUCCESS) gửi callback xác nhận thanh toán hoặc Reconciliation quét qua:
-        // Ticket Service từ chối confirm vì đơn đã CANCELLED (State Machine an toàn)
+        // Ticket Service tu choi confirm Attempt 1 vi don da CANCELLED
         const confirmAttempt1 = await ticketClient.confirmPayment(booking.id, {
             bookingId: booking.id,
             paymentTransactionNo: txnAttempt1,
@@ -2024,12 +1978,10 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         assert.equal(confirmAttempt1.success, false);
         assert.equal(confirmAttempt1.isCancelled, true);
 
-        // 6. Xử lý phục hồi & bảo vệ tài chính (Requirement 5):
-        // Payment Service đánh dấu bản ghi SUCCESS để đối soát hoàn tiền thủ công, TUYỆT ĐỐI không tự ý cấp lại vé
+        // Doi soat danh dau ban ghi SUCCESS de hoan tien thu cong
         await reconcilePendingTransactions();
 
-        // 7. Xác minh toàn bộ kết quả cuối cùng:
-        // - Booking và ghế ở Ticket Service TUYỆT ĐỐI KHÔNG BỊ HỒI SINH (vẫn CANCELLED)
+        // Don ve va ghe van giu CANCELLED
         const [bRowsFinal] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [booking.id]);
         assert.equal(bRowsFinal[0].status, 'CANCELLED');
         assert.equal(bRowsFinal[0].payment_status, 'FAILED');
@@ -2037,7 +1989,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         const [sRowsFinal] = await ticketPool.query('SELECT status FROM booking_seats WHERE booking_id = ?', [booking.id]);
         assert.equal(sRowsFinal[0].status, 'CANCELLED');
 
-        // - Payment Ledger: Giao dịch SUCCESS được bảo toàn 100%, ghi nhận rõ ràng lỗi đối soát để hoàn tiền thủ công
+        // Ban ghi SUCCESS duoc giu lai kem ly do hoan tien thu cong
         const [pRowsSuccessFinal] = await paymentPool.query(
             'SELECT status, sync_retry_count, last_sync_error, ticket_synced FROM payment_transactions WHERE id = ?',
             [txnSuccessId]
@@ -2053,7 +2005,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         const txnNoA = `TXN_PRIMARY_A_${Date.now()}`;
         const txnNoB = `TXN_ADDITIONAL_B_${Date.now()}`;
 
-        // Bước 1: Xác nhận thanh toán ban đầu cho giao dịch chính TxnA
+        // Xac nhan thanh toan ban dau cho TxnA
         const successAParams = {
             vnp_TxnRef: booking.id,
             vnp_Amount: 8500000,
@@ -2070,7 +2022,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         assert.equal(resA.data.success, true);
         assert.equal(resA.data.ticketSynced, true);
 
-        // Kiểm tra Ticket Service: Booking và ghế đã CONFIRMED / PAID với paymentTransactionNo = txnNoA
+        // Booking va ghe da CONFIRMED voi txnNoA
         const [bRows1] = await ticketPool.query('SELECT status, payment_status, payment_transaction_no FROM bookings WHERE id = ?', [booking.id]);
         assert.equal(bRows1[0].status, 'CONFIRMED');
         assert.equal(bRows1[0].payment_status, 'PAID');
@@ -2079,7 +2031,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         const [sRows1] = await ticketPool.query('SELECT status FROM booking_seats WHERE booking_id = ?', [booking.id]);
         assert.equal(sRows1[0].status, 'CONFIRMED');
 
-        // Bước 2: Callback SUCCESS của TxnA lặp lại (Return & IPN)
+        // Callback SUCCESS cua TxnA lap lai
         const resADupReturn = await request(paymentBaseUrl, `/payments/vnpay-return?${queryA}`);
         assert.equal(resADupReturn.status, 200);
         assert.equal(resADupReturn.data.success, true);
@@ -2087,9 +2039,9 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
 
         const resADupIpn = await request(paymentBaseUrl, `/payments/vnpay-ipn?${queryA}`);
         assert.equal(resADupIpn.status, 200);
-        assert.equal(resADupIpn.data.RspCode, '02'); // Order already confirmed
+        assert.equal(resADupIpn.data.RspCode, '02');
 
-        // Kiểm tra Payment DB: TxnA có đúng 1 bản ghi, không bị gắn nhãn hoàn tiền
+        // Payment DB giu 1 ban ghi TxnA, khong gan co hoan tien
         const [rowsA] = await paymentPool.query('SELECT * FROM payment_transactions WHERE payment_transaction_no = ?', [txnNoA]);
         assert.equal(rowsA.length, 1);
         assert.equal(rowsA[0].status, 'SUCCESS');
@@ -2097,7 +2049,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         assert.notEqual(rowsA[0].sync_retry_count, 999);
         assert.equal(rowsA[0].last_sync_error, null);
 
-        // Bước 3: Callback SUCCESS của TxnB khác đến cho booking đã PAID
+        // Callback SUCCESS cua TxnB khac cho booking da PAID
         const successBParams = {
             vnp_TxnRef: booking.id,
             vnp_Amount: 8500000,
@@ -2116,7 +2068,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         assert.equal(resB.data.ticketSynced, false);
         assert.match(resB.data.message, /Cần đối soát và xử lý hoàn tiền thủ công/i);
 
-        // Kiểm tra Payment DB: Bản ghi TxnB được lưu với status='SUCCESS', ticket_synced=0, sync_retry_count=999
+        // Payment DB luu TxnB kem co doi soat thu cong
         const [rowsB] = await paymentPool.query('SELECT * FROM payment_transactions WHERE payment_transaction_no = ?', [txnNoB]);
         assert.equal(rowsB.length, 1);
         assert.equal(rowsB[0].status, 'SUCCESS');
@@ -2124,7 +2076,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         assert.equal(rowsB[0].sync_retry_count, 999);
         assert.equal(rowsB[0].last_sync_error, 'ADDITIONAL_SUCCESS_AFTER_PAID_REQUIRES_MANUAL_REFUND');
 
-        // Bước 4: Callback TxnB lặp lại qua IPN -> Không tạo bản ghi thứ hai
+        // Callback TxnB lap lai qua IPN khong tao ban ghi moi
         const resBDupIpn = await request(paymentBaseUrl, `/payments/vnpay-ipn?${queryB}`);
         assert.equal(resBDupIpn.status, 200);
         assert.equal(resBDupIpn.data.RspCode, '02');
@@ -2132,16 +2084,16 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         const [rowsBAfter] = await paymentPool.query('SELECT * FROM payment_transactions WHERE payment_transaction_no = ?', [txnNoB]);
         assert.equal(rowsBAfter.length, 1);
 
-        // Bước 5: Booking và ghế ở Ticket Service vẫn giữ nguyên CONFIRMED / PAID, không gọi Ticket xác nhận vé lần hai
+        // Booking ben Ticket Service van giu txnNoA ban dau
         const [bRows2] = await ticketPool.query('SELECT status, payment_status, payment_transaction_no FROM bookings WHERE id = ?', [booking.id]);
         assert.equal(bRows2[0].status, 'CONFIRMED');
         assert.equal(bRows2[0].payment_status, 'PAID');
-        assert.equal(bRows2[0].payment_transaction_no, txnNoA); // Giữ nguyên txnNoA, không bị đổi thành txnNoB
+        assert.equal(bRows2[0].payment_transaction_no, txnNoA);
 
         const [sRows2] = await ticketPool.query('SELECT status FROM booking_seats WHERE booking_id = ?', [booking.id]);
         assert.equal(sRows2[0].status, 'CONFIRMED');
 
-        // Chạy reconciliation: TxnB bị bỏ qua do sync_retry_count = 999
+        // Chay doi soat phai bo qua TxnB do sync_retry_count = 999
         await reconcilePendingTransactions();
 
         const [rowsBRecon] = await paymentPool.query('SELECT ticket_synced, sync_retry_count FROM payment_transactions WHERE payment_transaction_no = ?', [txnNoB]);
@@ -2153,7 +2105,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         const booking = await createTestBooking(buyerToken, 'C2', 85000);
         const txnNoA = `TXN_PRIMARY_G_${Date.now()}`;
 
-        // Bước 1: Confirm đơn vé với TxnA
+        // Xac nhan don ve voi TxnA
         const successAParams = {
             vnp_TxnRef: booking.id,
             vnp_Amount: 8500000,
@@ -2165,10 +2117,10 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         };
         await request(paymentBaseUrl, `/payments/vnpay-return?${buildSignedVNPayQuery(successAParams)}`);
 
-        // Bước 2: Callback cho booking đã PAID nhưng sai số tiền (Amount Mismatch) -> Bị từ chối
+        // Callback cho don da PAID nhung sai so tien phai bi tu choi
         const wrongAmountParams = {
             vnp_TxnRef: booking.id,
-            vnp_Amount: 5000000, // Sai số tiền
+            vnp_Amount: 5000000,
             vnp_ResponseCode: '00',
             vnp_TransactionStatus: '00',
             vnp_TmnCode: VNPAY_TMN_CODE,
@@ -2180,16 +2132,16 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
 
         const resWrongAmtIpn = await request(paymentBaseUrl, `/payments/vnpay-ipn?${buildSignedVNPayQuery(wrongAmountParams)}`);
         assert.equal(resWrongAmtIpn.status, 200);
-        assert.equal(resWrongAmtIpn.data.RspCode, '04'); // Invalid amount
+        assert.equal(resWrongAmtIpn.data.RspCode, '04');
 
-        // Bước 3: Callback thiếu vnp_TransactionNo -> Fail-fast báo lỗi rõ ràng
+        // Callback thieu vnp_TransactionNo phai tra loi
         const missingTxnParams = {
             vnp_TxnRef: booking.id,
             vnp_Amount: 8500000,
             vnp_ResponseCode: '00',
             vnp_TransactionStatus: '00',
             vnp_TmnCode: VNPAY_TMN_CODE,
-            vnp_TransactionNo: '', // Thiếu transaction no
+            vnp_TransactionNo: '',
             vnp_BankCode: 'NCB',
         };
         const resMissingTxn = await request(paymentBaseUrl, `/payments/vnpay-return?${buildSignedVNPayQuery(missingTxnParams)}`);
@@ -2200,7 +2152,7 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
         assert.equal(resMissingTxnIpn.status, 200);
         assert.equal(resMissingTxnIpn.data.RspCode, '01');
 
-        // Bước 4: Giả lập lỗi CSDL khi lưu giao dịch SUCCESS bổ sung: Return trả về 500, IPN trả về 99
+        // Gia lap loi DB khi luu giao dich SUCCESS bo sung
         const originalQuery = paymentPool.query.bind(paymentPool);
         try {
             paymentPool.query = async (...args) => {
@@ -2232,8 +2184,6 @@ describe('10. Final Concurrency & Financial Durability Verification Suite (R3.2 
     });
 });
 
-// ─── SUITE 11: Safe Payment Attempt Identification Suite (R3.2 Task B) ────────
-
 describe('11. Safe Payment Attempt Identification Suite (R3.2 Task B)', () => {
     let buyerToken;
 
@@ -2244,7 +2194,7 @@ describe('11. Safe Payment Attempt Identification Suite (R3.2 Task B)', () => {
     test('11.1 - Hai payment URL cho cùng một đơn vé sinh ra 2 vnp_TxnRef khác nhau và khớp với payment_transactions.id', async () => {
         const booking = await createTestBooking(buyerToken, 'D1', 85000);
 
-        // Lượt tạo URL thứ nhất (sinh tự động từ booking creation)
+        // Luot tao URL thu nhat khi tao booking
         assert.ok(booking.paymentUrl, 'Booking creation phải trả về paymentUrl');
         const url1 = booking.paymentUrl;
         const txnRef1Match = url1.match(/vnp_TxnRef=([^&]+)/);
@@ -2252,7 +2202,7 @@ describe('11. Safe Payment Attempt Identification Suite (R3.2 Task B)', () => {
         const txnRef1 = decodeURIComponent(txnRef1Match[1]);
         assert.ok(txnRef1.startsWith('TX'), `txnRef1 (${txnRef1}) phải là ID giao dịch nội bộ`);
 
-        // Lượt tạo URL thứ hai cho cùng đơn vé
+        // Luot tao URL thu hai cho cung don ve
         const res2 = await request(paymentBaseUrl, '/payments/create-url', {
             method: 'POST',
             headers: { Authorization: `Bearer ${buyerToken}` },
@@ -2266,10 +2216,10 @@ describe('11. Safe Payment Attempt Identification Suite (R3.2 Task B)', () => {
         const txnRef2 = decodeURIComponent(txnRef2Match[1]);
         assert.ok(txnRef2.startsWith('TX'), `txnRef2 (${txnRef2}) phải là ID giao dịch nội bộ`);
 
-        // Đảm bảo 2 vnp_TxnRef là khác biệt hoàn toàn
+        // Hai vnp_TxnRef phai khac nhau
         assert.notEqual(txnRef1, txnRef2, 'Hai lượt thanh toán của cùng một đơn vé phải có 2 txnRef khác biệt');
 
-        // Kiểm tra trong CSDL Payment: Đã lưu bền vững 2 bản ghi INITIATED tương ứng
+        // Kiem tra DB da luu 2 ban ghi INITIATED tuong ung
         const [txnRows] = await paymentPool.query(
             'SELECT id, booking_id, status FROM payment_transactions WHERE id IN (?, ?) ORDER BY created_at ASC',
             [txnRef1, txnRef2]
@@ -2286,7 +2236,7 @@ describe('11. Safe Payment Attempt Identification Suite (R3.2 Task B)', () => {
         const attemptId = decodeURIComponent(booking.paymentUrl.match(/vnp_TxnRef=([^&]+)/)[1]);
         const txnNo = `TXN_ATTEMPT_SUCCESS_${Date.now()}`;
 
-        // Callback Return SUCCESS với vnp_TxnRef = attemptId
+        // Callback Return SUCCESS voi vnp_TxnRef = attemptId
         const params = {
             vnp_TxnRef: attemptId,
             vnp_Amount: 8500000,
@@ -2303,7 +2253,7 @@ describe('11. Safe Payment Attempt Identification Suite (R3.2 Task B)', () => {
         assert.equal(resReturn.data.success, true);
         assert.equal(resReturn.data.booking.id, booking.id);
 
-        // Kiểm tra CSDL Payment: Đúng bản ghi có id = attemptId được UPDATE thành SUCCESS
+        // Ban ghi attemptId duoc cap nhat thanh SUCCESS
         const [rows] = await paymentPool.query(
             'SELECT * FROM payment_transactions WHERE id = ?',
             [attemptId]
@@ -2313,7 +2263,7 @@ describe('11. Safe Payment Attempt Identification Suite (R3.2 Task B)', () => {
         assert.equal(rows[0].payment_transaction_no, txnNo);
         assert.equal(rows[0].ticket_synced, 1);
 
-        // Kiểm tra không có bản ghi mồ côi (orphan row) nào khác cho booking này
+        // Khong tao them ban ghi du thua cho booking nay
         const [allBookingRows] = await paymentPool.query(
             'SELECT id FROM payment_transactions WHERE booking_id = ?',
             [booking.id]
@@ -2326,7 +2276,7 @@ describe('11. Safe Payment Attempt Identification Suite (R3.2 Task B)', () => {
         const legacyTxnNo = `TXN_LEGACY_${Date.now()}`;
 
         const legacyParams = {
-            vnp_TxnRef: booking.id, // vnp_TxnRef là bookingId truyền thống
+            vnp_TxnRef: booking.id,
             vnp_Amount: 8500000,
             vnp_ResponseCode: '00',
             vnp_TransactionStatus: '00',
@@ -2339,12 +2289,12 @@ describe('11. Safe Payment Attempt Identification Suite (R3.2 Task B)', () => {
         assert.equal(resReturn.data.success, true);
         assert.equal(resReturn.data.booking.id, booking.id);
 
-        // Ticket Service được đồng bộ CONFIRMED / PAID
+        // Ticket Service duoc dong bo CONFIRMED va PAID
         const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [booking.id]);
         assert.equal(bRows[0].status, 'CONFIRMED');
         assert.equal(bRows[0].payment_status, 'PAID');
 
-        // CSDL Payment Service lưu đúng bản ghi SUCCESS
+        // Payment DB luu dung ban ghi SUCCESS
         const [pRows] = await paymentPool.query('SELECT * FROM payment_transactions WHERE payment_transaction_no = ?', [legacyTxnNo]);
         assert.equal(pRows.length, 1);
         assert.equal(pRows[0].status, 'SUCCESS');
@@ -2354,10 +2304,10 @@ describe('11. Safe Payment Attempt Identification Suite (R3.2 Task B)', () => {
     test('11.4 - Attempt A FAILED không được hủy booking khi Attempt B vẫn đang hoạt động (INITIATED < 15 phút)', async () => {
         const booking = await createTestBooking(buyerToken, 'D4', 85000);
 
-        // Attempt A (được tạo cùng booking)
+        // Attempt A tao cung booking
         const attemptA = decodeURIComponent(booking.paymentUrl.match(/vnp_TxnRef=([^&]+)/)[1]);
 
-        // Tạo Attempt B (người dùng mở lại tab hoặc tạo link thanh toán mới)
+        // Tao Attempt B cho cung booking
         const resUrlB = await request(paymentBaseUrl, '/payments/create-url', {
             method: 'POST',
             headers: { Authorization: `Bearer ${buyerToken}` },
@@ -2366,11 +2316,11 @@ describe('11. Safe Payment Attempt Identification Suite (R3.2 Task B)', () => {
         const attemptB = decodeURIComponent(resUrlB.data.paymentUrl.match(/vnp_TxnRef=([^&]+)/)[1]);
         assert.notEqual(attemptA, attemptB);
 
-        // Gửi callback FAILED cho Attempt A (ví dụ người dùng hủy thanh toán ở tab 1)
+        // Gui callback FAILED cho Attempt A
         const failParamsA = {
             vnp_TxnRef: attemptA,
             vnp_Amount: 8500000,
-            vnp_ResponseCode: '24', // Người dùng hủy giao dịch
+            vnp_ResponseCode: '24',
             vnp_TransactionStatus: '02',
             vnp_TmnCode: VNPAY_TMN_CODE,
             vnp_TransactionNo: `TXN_FAIL_A_${Date.now()}`,
@@ -2381,7 +2331,7 @@ describe('11. Safe Payment Attempt Identification Suite (R3.2 Task B)', () => {
         assert.equal(resFailA.data.isSuccess, false);
         assert.match(resFailA.data.message, /còn lượt thanh toán khác đang hoạt động/i);
 
-        // Kiểm tra Ticket Service: Booking và ghế TUYỆT ĐỐI vẫn là PENDING_PAYMENT / UNPAID!
+        // Booking va ghe ben Ticket Service van PENDING_PAYMENT
         const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [booking.id]);
         assert.equal(bRows[0].status, 'PENDING_PAYMENT');
         assert.equal(bRows[0].payment_status, 'UNPAID');
@@ -2389,7 +2339,7 @@ describe('11. Safe Payment Attempt Identification Suite (R3.2 Task B)', () => {
         const [sRows] = await ticketPool.query('SELECT status FROM booking_seats WHERE booking_id = ?', [booking.id]);
         assert.equal(sRows[0].status, 'PENDING_PAYMENT');
 
-        // Giờ người dùng hoàn tất thanh toán thành công ở Attempt B:
+        // Hoan tat thanh toan thanh cong o Attempt B
         const successTxnB = `TXN_SUCCESS_B_${Date.now()}`;
         const successParamsB = {
             vnp_TxnRef: attemptB,
@@ -2404,7 +2354,7 @@ describe('11. Safe Payment Attempt Identification Suite (R3.2 Task B)', () => {
         assert.equal(resSuccessB.status, 200);
         assert.equal(resSuccessB.data.success, true);
 
-        // Đơn vé được xác nhận thành công CONFIRMED / PAID!
+        // Don ve chuyen thanh CONFIRMED va PAID
         const [bFinal] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [booking.id]);
         assert.equal(bFinal[0].status, 'CONFIRMED');
         assert.equal(bFinal[0].payment_status, 'PAID');
@@ -2414,11 +2364,11 @@ describe('11. Safe Payment Attempt Identification Suite (R3.2 Task B)', () => {
         const booking = await createTestBooking(buyerToken, 'D5', 85000);
         const attemptId = decodeURIComponent(booking.paymentUrl.match(/vnp_TxnRef=([^&]+)/)[1]);
 
-        // Giả lập đơn vé bị hủy quá hạn trên Ticket Service
+        // Gia lap don ve bi huy qua han tren Ticket Service
         await ticketPool.query("UPDATE bookings SET status = 'CANCELLED', payment_status = 'FAILED' WHERE id = ?", [booking.id]);
         await ticketPool.query("UPDATE booking_seats SET status = 'CANCELLED' WHERE booking_id = ?", [booking.id]);
 
-        // VNPay trả callback SUCCESS đến muộn cho attempt này
+        // VNPay tra callback SUCCESS den muon
         const txnNo = `TXN_LATE_SUCCESS_${Date.now()}`;
         const lateParams = {
             vnp_TxnRef: attemptId,
@@ -2434,12 +2384,12 @@ describe('11. Safe Payment Attempt Identification Suite (R3.2 Task B)', () => {
         assert.equal(resReturn.data.financialStatus, 'SUCCESS');
         assert.match(resReturn.data.error, /hoàn tiền/i);
 
-        // Kiểm tra Ticket Service: Không bị hồi sinh, vẫn là CANCELLED / FAILED
+        // Ticket Service van giu CANCELLED va FAILED
         const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [booking.id]);
         assert.equal(bRows[0].status, 'CANCELLED');
         assert.equal(bRows[0].payment_status, 'FAILED');
 
-        // Kiểm tra Payment DB: Bản ghi attempt được ghi nhận là SUCCESS với cờ yêu cầu hoàn tiền
+        // Payment DB ghi nhan SUCCESS kem co hoan tien thu cong
         const [pRows] = await paymentPool.query('SELECT * FROM payment_transactions WHERE id = ?', [attemptId]);
         assert.equal(pRows.length, 1);
         assert.equal(pRows[0].status, 'SUCCESS');
@@ -2450,10 +2400,10 @@ describe('11. Safe Payment Attempt Identification Suite (R3.2 Task B)', () => {
     test('11.6 - Giao dịch SUCCESS bổ sung cho booking đã PAID cập nhật đúng attempt và gắn cờ đối soát hoàn tiền', async () => {
         const booking = await createTestBooking(buyerToken, 'D6', 85000);
 
-        // Attempt 1 được sinh cùng booking
+        // Attempt 1 tao cung booking
         const attempt1 = decodeURIComponent(booking.paymentUrl.match(/vnp_TxnRef=([^&]+)/)[1]);
 
-        // Attempt 2 được tạo thêm
+        // Tao them Attempt 2
         const resUrl2 = await request(paymentBaseUrl, '/payments/create-url', {
             method: 'POST',
             headers: { Authorization: `Bearer ${buyerToken}` },
@@ -2461,7 +2411,7 @@ describe('11. Safe Payment Attempt Identification Suite (R3.2 Task B)', () => {
         });
         const attempt2 = decodeURIComponent(resUrl2.data.paymentUrl.match(/vnp_TxnRef=([^&]+)/)[1]);
 
-        // Attempt 1 thanh toán thành công
+        // Attempt 1 thanh toan thanh cong
         const txnNo1 = `TXN_PRIMARY_${Date.now()}`;
         const params1 = {
             vnp_TxnRef: attempt1,
@@ -2476,7 +2426,7 @@ describe('11. Safe Payment Attempt Identification Suite (R3.2 Task B)', () => {
         assert.equal(res1.status, 200);
         assert.equal(res1.data.success, true);
 
-        // Attempt 2 cũng trả về SUCCESS (khách hàng thanh toán đúp ở 2 tab khác nhau)
+        // Attempt 2 cung tra SUCCESS cho cung don ve
         const txnNo2 = `TXN_DUPLICATE_PAID_${Date.now()}`;
         const params2 = {
             vnp_TxnRef: attempt2,
@@ -2492,7 +2442,7 @@ describe('11. Safe Payment Attempt Identification Suite (R3.2 Task B)', () => {
         assert.equal(res2.data.requiresManualReview, true);
         assert.match(res2.data.message, /Cần đối soát và xử lý hoàn tiền thủ công/i);
 
-        // Kiểm tra Payment DB: Bản ghi attempt2 được cập nhật đúng, status = SUCCESS, có cờ manual review
+        // Ban ghi attempt2 luu SUCCESS kem co doi soat thu cong
         const [pRows2] = await paymentPool.query('SELECT * FROM payment_transactions WHERE id = ?', [attempt2]);
         assert.equal(pRows2.length, 1);
         assert.equal(pRows2[0].status, 'SUCCESS');
@@ -2500,7 +2450,7 @@ describe('11. Safe Payment Attempt Identification Suite (R3.2 Task B)', () => {
         assert.equal(pRows2[0].sync_retry_count, 999);
         assert.equal(pRows2[0].last_sync_error, 'ADDITIONAL_SUCCESS_AFTER_PAID_REQUIRES_MANUAL_REFUND');
 
-        // Tổng cộng cho booking này đúng 2 bản ghi (attempt1 và attempt2), zero orphan rows!
+        // Tong cong chi co dung 2 ban ghi attempt1 va attempt2
         const [allRows] = await paymentPool.query('SELECT id FROM payment_transactions WHERE booking_id = ?', [booking.id]);
         assert.equal(allRows.length, 2);
     });
@@ -2517,7 +2467,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         const booking = await createTestBooking(buyerToken, 'C6', 85000);
         const attempt1 = decodeURIComponent(booking.paymentUrl.match(/vnp_TxnRef=([^&]+)/)[1]);
 
-        // Callback đầu tiên với BANK_OLD
+        // Callback dau tien voi BANK_OLD
         const bankOldNo = `BANK_OLD_${Date.now()}`;
         const paramsOld = {
             vnp_TxnRef: attempt1,
@@ -2533,13 +2483,13 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(resOld.status, 200);
         assert.equal(resOld.data.success, true);
 
-        // Kiểm tra attempt1 đã gắn chặt với BANK_OLD
+        // Kiem tra attempt1 da gan voi BANK_OLD
         const [rowsOld] = await paymentPool.query('SELECT * FROM payment_transactions WHERE id = ?', [attempt1]);
         assert.equal(rowsOld.length, 1);
         assert.equal(rowsOld[0].status, 'SUCCESS');
         assert.equal(rowsOld[0].payment_transaction_no, bankOldNo);
 
-        // Callback thứ hai cho cùng attempt1 nhưng mang BANK_NEW
+        // Callback thu hai cho cung attempt1 nhung mang BANK_NEW
         const bankNewNo = `BANK_NEW_${Date.now()}`;
         const paramsNew = {
             vnp_TxnRef: attempt1,
@@ -2555,12 +2505,12 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(resNew.status, 200);
         assert.equal(resNew.data.requiresManualReview, true);
 
-        // Kiểm tra CSDL: attempt1 VẪN GIỮ BANK_OLD (không bị ghi đè!)
+        // Kiem tra attempt1 van giu BANK_OLD
         const [rowsAfter] = await paymentPool.query('SELECT * FROM payment_transactions WHERE id = ?', [attempt1]);
         assert.equal(rowsAfter[0].payment_transaction_no, bankOldNo, 'BANK_OLD tuyệt đối không bị ghi đè');
         assert.equal(rowsAfter[0].status, 'SUCCESS');
 
-        // Kiểm tra CSDL: Có thêm bản ghi đối soát riêng cho BANK_NEW
+        // Co them ban ghi doi soat rieng cho BANK_NEW
         const [rowsNew] = await paymentPool.query('SELECT * FROM payment_transactions WHERE payment_transaction_no = ?', [bankNewNo]);
         assert.equal(rowsNew.length, 1);
         assert.equal(rowsNew[0].status, 'SUCCESS');
@@ -2572,7 +2522,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         const booking = await createTestBooking(buyerToken, 'C7', 85000);
         const attempt1 = decodeURIComponent(booking.paymentUrl.match(/vnp_TxnRef=([^&]+)/)[1]);
 
-        // Tạo attempt 2
+        // Tao attempt 2
         const resUrl2 = await request(paymentBaseUrl, '/payments/create-url', {
             method: 'POST',
             headers: { Authorization: `Bearer ${buyerToken}` },
@@ -2580,7 +2530,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         });
         const attempt2 = decodeURIComponent(resUrl2.data.paymentUrl.match(/vnp_TxnRef=([^&]+)/)[1]);
 
-        // attempt 1 hoàn tất thành công với txnNo
+        // Attempt 1 hoan tat thanh cong voi txnShared
         const txnShared = `TXN_BOUND_12B_${Date.now()}`;
         const params1 = {
             vnp_TxnRef: attempt1,
@@ -2594,7 +2544,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         const res1 = await request(paymentBaseUrl, `/payments/vnpay-return?${buildSignedVNPayQuery(params1)}`);
         assert.equal(res1.status, 200);
 
-        // Bây giờ gửi callback cho attempt2 nhưng lại mang cùng txnShared
+        // Gui callback cho attempt2 nhung dung cung txnShared
         const params2 = {
             vnp_TxnRef: attempt2,
             vnp_Amount: 8500000,
@@ -2608,12 +2558,12 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(res2.status, 400);
         assert.match(res2.data.error, /gán cho attempt/i);
 
-        // Kiểm tra IPN cũng từ chối tương tự (RspCode 01)
+        // IPN cung phai tu choi voi RspCode 01
         const ipnRes = await request(paymentBaseUrl, `/payments/vnpay-ipn?${buildSignedVNPayQuery(params2)}`);
         assert.equal(ipnRes.status, 200);
         assert.equal(ipnRes.data.RspCode, '01');
 
-        // Kiểm tra CSDL: attempt2 không bị gán nhầm txnShared
+        // Attempt2 khong bi gan nham txnShared
         const [rows2] = await paymentPool.query('SELECT * FROM payment_transactions WHERE id = ?', [attempt2]);
         assert.equal(rows2[0].payment_transaction_no, null);
     });
@@ -2639,7 +2589,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         };
         await request(paymentBaseUrl, `/payments/vnpay-return?${buildSignedVNPayQuery(params1)}`);
 
-        // Gửi callback cho Booking 2 với cùng crossTxnNo
+        // Gui callback cho Booking 2 voi cung crossTxnNo
         const params2 = {
             vnp_TxnRef: attempt2,
             vnp_Amount: 8500000,
@@ -2653,7 +2603,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(res2.status, 400);
         assert.match(res2.data.error, /thuộc về đơn vé/i);
 
-        // Kiểm tra Ticket Service: Booking 2 không được xác nhận
+        // Booking 2 ben Ticket Service khong duoc xac nhan
         const [b2Rows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [booking2.id]);
         assert.equal(b2Rows[0].status, 'PENDING_PAYMENT');
         assert.equal(b2Rows[0].payment_status, 'UNPAID');
@@ -2663,7 +2613,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         const booking = await createTestBooking(buyerToken, 'F3', 85000);
         const attempt1 = decodeURIComponent(booking.paymentUrl.match(/vnp_TxnRef=([^&]+)/)[1]);
 
-        // Tạo attempt 2
+        // Tao attempt 2
         const resUrl2 = await request(paymentBaseUrl, '/payments/create-url', {
             method: 'POST',
             headers: { Authorization: `Bearer ${buyerToken}` },
@@ -2671,7 +2621,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         });
         const attempt2 = decodeURIComponent(resUrl2.data.paymentUrl.match(/vnp_TxnRef=([^&]+)/)[1]);
 
-        // Legacy callback sử dụng vnp_TxnRef = booking.id
+        // Legacy callback dung vnp_TxnRef = booking.id
         const legacyTxnNo = `TXN_LEGACY_12D_${Date.now()}`;
         const legacyParams = {
             vnp_TxnRef: booking.id,
@@ -2687,7 +2637,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(resLegacy.status, 200);
         assert.equal(resLegacy.data.success, true);
 
-        // Kiểm tra CSDL: attempt1 và attempt2 KHÔNG BỊ CHIẾM ĐOẠT (vẫn là INITIATED, payment_transaction_no = NULL)
+        // Attempt1 va attempt2 khong bi chiem, van la INITIATED
         const [a1Rows] = await paymentPool.query('SELECT * FROM payment_transactions WHERE id = ?', [attempt1]);
         assert.equal(a1Rows[0].status, 'INITIATED');
         assert.equal(a1Rows[0].payment_transaction_no, null);
@@ -2696,14 +2646,14 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(a2Rows[0].status, 'INITIATED');
         assert.equal(a2Rows[0].payment_transaction_no, null);
 
-        // Bản ghi legacy được lưu độc lập với transaction number legacyTxnNo
+        // Ban ghi legacy duoc luu doc lap
         const [legRows] = await paymentPool.query('SELECT * FROM payment_transactions WHERE payment_transaction_no = ?', [legacyTxnNo]);
         assert.equal(legRows.length, 1);
         assert.equal(legRows[0].status, 'SUCCESS');
         assert.notEqual(legRows[0].id, attempt1);
         assert.notEqual(legRows[0].id, attempt2);
 
-        // Booking ở Ticket Service được xác nhận thành công
+        // Booking ben Ticket Service duoc xac nhan thanh cong
         const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [booking.id]);
         assert.equal(bRows[0].status, 'CONFIRMED');
         assert.equal(bRows[0].payment_status, 'PAID');
@@ -2722,17 +2672,17 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
             vnp_BankCode: 'NCB',
         };
 
-        // Return URL trả 400
+        // Return URL tra 400
         const resReturn = await request(paymentBaseUrl, `/payments/vnpay-return?${buildSignedVNPayQuery(params)}`);
         assert.equal(resReturn.status, 400);
         assert.match(resReturn.data.error, /lượt thanh toán/i);
 
-        // IPN trả RspCode 01
+        // IPN tra RspCode 01
         const resIpn = await request(paymentBaseUrl, `/payments/vnpay-ipn?${buildSignedVNPayQuery(params)}`);
         assert.equal(resIpn.status, 200);
         assert.equal(resIpn.data.RspCode, '01');
 
-        // Kiểm tra CSDL: Tuyệt đối không insert bản ghi nào với txnNo hoặc unknownAttemptId
+        // Khong chen ban ghi nao vao DB
         const [pRows] = await paymentPool.query('SELECT * FROM payment_transactions WHERE payment_transaction_no = ? OR id = ?', [txnNo, unknownAttemptId]);
         assert.equal(pRows.length, 0, 'Không được chèn bản ghi rác khi attemptId không tồn tại');
     });
@@ -2753,7 +2703,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         };
         const query = buildSignedVNPayQuery(params);
 
-        // Gửi Return và IPN đồng thời
+        // Gui Return va IPN dong thoi
         const [resReturn, resIpn] = await Promise.all([
             request(paymentBaseUrl, `/payments/vnpay-return?${query}`),
             request(paymentBaseUrl, `/payments/vnpay-ipn?${query}`),
@@ -2763,13 +2713,13 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(resIpn.status, 200);
         assert.ok(resIpn.data.RspCode === '00' || resIpn.data.RspCode === '02');
 
-        // Kiểm tra CSDL: Đúng 1 bản ghi duy nhất cho attempt1
+        // Chi co dung 1 ban ghi cho attempt1
         const [rows] = await paymentPool.query('SELECT * FROM payment_transactions WHERE id = ?', [attempt1]);
         assert.equal(rows.length, 1);
         assert.equal(rows[0].status, 'SUCCESS');
         assert.equal(rows[0].payment_transaction_no, txnConcurrent);
 
-        // Booking được CONFIRMED / PAID
+        // Booking duoc CONFIRMED va PAID
         const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [booking.id]);
         assert.equal(bRows[0].status, 'CONFIRMED');
         assert.equal(bRows[0].payment_status, 'PAID');
@@ -2779,7 +2729,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         const booking = await createTestBooking(buyerToken, 'F5', 85000);
         const attempt1 = decodeURIComponent(booking.paymentUrl.match(/vnp_TxnRef=([^&]+)/)[1]);
 
-        // Tạo attempt 2
+        // Tao attempt 2
         const resUrl2 = await request(paymentBaseUrl, '/payments/create-url', {
             method: 'POST',
             headers: { Authorization: `Bearer ${buyerToken}` },
@@ -2787,7 +2737,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         });
         const attempt2 = decodeURIComponent(resUrl2.data.paymentUrl.match(/vnp_TxnRef=([^&]+)/)[1]);
 
-        // Attempt 1 trả SUCCESS
+        // Attempt 1 tra SUCCESS
         const txn1 = `TXN_SUCC_1_12G_${Date.now()}`;
         const params1 = {
             vnp_TxnRef: attempt1,
@@ -2802,7 +2752,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(res1.status, 200);
         assert.equal(res1.data.success, true);
 
-        // Attempt 2 cũng trả SUCCESS thực sự (khoản tiền thứ 2)
+        // Attempt 2 tra SUCCESS cho khoan thanh toan thu 2
         const txn2 = `TXN_SUCC_2_12G_${Date.now()}`;
         const params2 = {
             vnp_TxnRef: attempt2,
@@ -2817,7 +2767,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(res2.status, 200);
         assert.equal(res2.data.requiresManualReview, true);
 
-        // Kiểm tra CSDL: Cả 2 khoản tiền đều được ghi nhận đầy đủ
+        // Ca 2 khoan thanh toan deu duoc ghi nhan trong DB
         const [pRows1] = await paymentPool.query('SELECT * FROM payment_transactions WHERE id = ?', [attempt1]);
         assert.equal(pRows1[0].status, 'SUCCESS');
         assert.equal(pRows1[0].payment_transaction_no, txn1);
@@ -2828,7 +2778,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(pRows2[0].sync_retry_count, 999);
         assert.match(pRows2[0].last_sync_error, /ADDITIONAL_SUCCESS_AFTER_PAID_REQUIRES_MANUAL_REFUND/i);
 
-        // Kiểm tra Ticket Service: Không cấp vé hai lần, ghế vẫn là CONFIRMED (đúng 1 ghế F5)
+        // Khong cap ve hai lan, chi co 1 ghe F5 o trang thai CONFIRMED
         const [seats] = await ticketPool.query('SELECT * FROM booking_seats WHERE booking_id = ?', [booking.id]);
         assert.equal(seats.length, 1);
         assert.equal(seats[0].seat_code, 'F5');
@@ -2839,7 +2789,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         const booking = await createTestBooking(buyerToken, 'F6', 85000);
         const attempt1 = decodeURIComponent(booking.paymentUrl.match(/vnp_TxnRef=([^&]+)/)[1]);
 
-        // 1. Callback đầu tiên với BANK_OLD gắn attempt1
+        // Callback dau tien voi BANK_OLD gan attempt1
         const bankOldNo = `BANK_OLD_12H_${Date.now()}`;
         const paramsOld = {
             vnp_TxnRef: attempt1,
@@ -2855,7 +2805,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(resOld.status, 200);
         assert.equal(resOld.data.success, true);
 
-        // 2. Callback thứ hai cho cùng attempt1 nhưng mang mã ngân hàng BANK_NEW (conflict on bound attempt)
+        // Callback thu hai cho cung attempt1 nhung mang ma BANK_NEW
         const bankNewNo = `BANK_NEW_12H_${Date.now()}`;
         const paramsNew = {
             vnp_TxnRef: attempt1,
@@ -2871,17 +2821,17 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(resNew.status, 200);
         assert.equal(resNew.data.requiresManualReview, true);
 
-        // 3. Callback thứ ba TRÙNG LẶP Return của BANK_NEW cho attempt1 -> xử lý idempotent 200
+        // Callback Return trung lap cua BANK_NEW tra 200 idempotent
         const resDupReturn = await request(paymentBaseUrl, `/payments/vnpay-return?${buildSignedVNPayQuery(paramsNew)}`);
         assert.equal(resDupReturn.status, 200);
         assert.equal(resDupReturn.data.requiresManualReview, true);
 
-        // 4. Callback thứ tư TRÙNG LẶP IPN của BANK_NEW cho attempt1 -> RspCode '02'
+        // Callback IPN trung lap cua BANK_NEW tra RspCode 02
         const resDupIpn = await request(paymentBaseUrl, `/payments/vnpay-ipn?${buildSignedVNPayQuery(paramsNew)}`);
         assert.equal(resDupIpn.status, 200);
         assert.equal(resDupIpn.data.RspCode, '02');
 
-        // 5. Kiểm tra CSDL: Có chính xác 2 bản ghi cho booking này (không insert thêm bản ghi duplicate)
+        // Chi co dung 2 ban ghi cho booking nay trong DB
         const [allRows] = await paymentPool.query(
             'SELECT id, payment_transaction_no, status, sync_retry_count, last_sync_error FROM payment_transactions WHERE booking_id = ? ORDER BY created_at ASC',
             [booking.id]
@@ -2897,7 +2847,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         const booking = await createTestBooking(buyerToken, 'F7', 85000);
         const attemptA = decodeURIComponent(booking.paymentUrl.match(/vnp_TxnRef=([^&]+)/)[1]);
 
-        // Tạo Attempt B (active INITIATED)
+        // Tao Attempt B dang hoat dong
         const resUrlB = await request(paymentBaseUrl, '/payments/create-url', {
             method: 'POST',
             headers: { Authorization: `Bearer ${buyerToken}` },
@@ -2905,7 +2855,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         });
         const attemptB = decodeURIComponent(resUrlB.data.paymentUrl.match(/vnp_TxnRef=([^&]+)/)[1]);
 
-        // Attempt A nhận callback FAILED
+        // Attempt A nhan callback FAILED
         const txnFailA = `TXN_FAIL_A_12I_${Date.now()}`;
         const paramsFailA = {
             vnp_TxnRef: attemptA,
@@ -2921,15 +2871,15 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(resFailA.data.isSuccess, false);
         assert.match(resFailA.data.message, /còn lượt thanh toán khác/i);
 
-        // Kiểm tra Payment DB: attemptA status = FAILED, ticket_synced = 0
+        // Payment DB luu attemptA FAILED va ticket_synced = 0
         const [aRows] = await paymentPool.query('SELECT status, ticket_synced FROM payment_transactions WHERE id = ?', [attemptA]);
         assert.equal(aRows[0].status, 'FAILED');
         assert.equal(aRows[0].ticket_synced, 0);
 
-        // Chạy reconciliation: Worker thấy attemptB còn active nên defer, KHÔNG hủy booking
+        // Chay doi soat phai cho vi attemptB con hoat dong
         await reconcilePendingTransactions();
 
-        // Kiểm tra Ticket DB: Booking vẫn PENDING_PAYMENT / UNPAID, ghế F7 vẫn PENDING_PAYMENT
+        // Booking va ghe F7 van PENDING_PAYMENT
         const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [booking.id]);
         assert.equal(bRows[0].status, 'PENDING_PAYMENT');
         assert.equal(bRows[0].payment_status, 'UNPAID');
@@ -2937,7 +2887,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         const [sRows] = await ticketPool.query('SELECT status FROM booking_seats WHERE booking_id = ?', [booking.id]);
         assert.equal(sRows[0].status, 'PENDING_PAYMENT');
 
-        // Bây giờ Attempt B thanh toán SUCCESS
+        // Attempt B thanh toan thanh cong
         const txnSuccB = `TXN_SUCC_B_12I_${Date.now()}`;
         const paramsSuccB = {
             vnp_TxnRef: attemptB,
@@ -2952,7 +2902,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(resSuccB.status, 200);
         assert.equal(resSuccB.data.success, true);
 
-        // Booking chuyển thành CONFIRMED / PAID, ghế F7 là CONFIRMED
+        // Booking chuyen CONFIRMED va PAID
         const [bRowsFinal] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [booking.id]);
         assert.equal(bRowsFinal[0].status, 'CONFIRMED');
         assert.equal(bRowsFinal[0].payment_status, 'PAID');
@@ -2960,7 +2910,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         const [sRowsFinal] = await ticketPool.query('SELECT status FROM booking_seats WHERE booking_id = ?', [booking.id]);
         assert.equal(sRowsFinal[0].status, 'CONFIRMED');
 
-        // Chạy lại reconciliation: attemptA được đánh dấu synced nhờ hasRecordedSuccess safeguard
+        // Chay lai doi soat, attemptA duoc danh dau da dong bo
         await reconcilePendingTransactions();
         const [aRowsFinal] = await paymentPool.query('SELECT status, ticket_synced FROM payment_transactions WHERE id = ?', [attemptA]);
         assert.equal(aRowsFinal[0].ticket_synced, 1);
@@ -2970,7 +2920,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         const booking = await createTestBooking(buyerToken, 'F8', 85000);
         const attemptB = decodeURIComponent(booking.paymentUrl.match(/vnp_TxnRef=([^&]+)/)[1]);
 
-        // Gửi legacy callback FAILED với vnp_TxnRef = booking.id
+        // Gui legacy callback FAILED voi vnp_TxnRef = booking.id
         const txnLegacyFail = `TXN_LEGACY_FAIL_12J_${Date.now()}`;
         const legacyParams = {
             vnp_TxnRef: booking.id,
@@ -2987,7 +2937,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(resLegacyFail.data.isSuccess, false);
         assert.match(resLegacyFail.data.message, /còn lượt thanh toán khác/i);
 
-        // Kiểm tra Ticket DB: Booking TUYỆT ĐỐI KHÔNG bị hủy, vẫn là PENDING_PAYMENT / UNPAID
+        // Booking khong bi huy, van PENDING_PAYMENT
         const [bRows] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [booking.id]);
         assert.equal(bRows[0].status, 'PENDING_PAYMENT');
         assert.equal(bRows[0].payment_status, 'UNPAID');
@@ -2995,7 +2945,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         const [sRows] = await ticketPool.query('SELECT status FROM booking_seats WHERE booking_id = ?', [booking.id]);
         assert.equal(sRows[0].status, 'PENDING_PAYMENT');
 
-        // Attempt B sau đó trả về SUCCESS
+        // Attempt B thanh toan thanh cong
         const txnSuccB = `TXN_SUCC_B_12J_${Date.now()}`;
         const paramsSuccB = {
             vnp_TxnRef: attemptB,
@@ -3010,7 +2960,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(resSuccB.status, 200);
         assert.equal(resSuccB.data.success, true);
 
-        // Booking và ghế chuyển sang CONFIRMED / PAID
+        // Booking va ghe chuyen sang CONFIRMED va PAID
         const [bRowsFinal] = await ticketPool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [booking.id]);
         assert.equal(bRowsFinal[0].status, 'CONFIRMED');
         assert.equal(bRowsFinal[0].payment_status, 'PAID');
@@ -3020,12 +2970,12 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
     });
 
     test('12.K - Final Ledger Status Correction: BANK_NEW FAILED -> SUCCESS triggers atomic update of manual-review row from FAILED to SUCCESS with response_code 00', async () => {
-        // Step 1: Create booking, extract real Attempt A (TX...)
+        // Tao booking va lay attempt A
         const booking = await createTestBooking(buyerToken, 'F9', 85000);
         const attemptA = decodeURIComponent(booking.paymentUrl.match(/vnp_TxnRef=([^&]+)/)[1]);
         assert.ok(attemptA, 'Phải trích xuất được attemptA từ paymentUrl');
 
-        // Step 2: BANK_OLD SUCCESS when Ticket not yet synced (simulate Ticket offline)
+        // Gia lap Ticket offline khi BANK_OLD tra SUCCESS
         const originalConfirm = ticketClient.confirmPayment.bind(ticketClient);
         ticketClient.confirmPayment = async () => ({
             success: false,
@@ -3048,10 +2998,10 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         const resOld = await request(paymentBaseUrl, `/payments/vnpay-return?${buildSignedVNPayQuery(paramsOld)}`);
         assert.equal(resOld.status, 200);
 
-        // Khôi phục Ticket Client
+        // Khoi phuc Ticket Client
         ticketClient.confirmPayment = originalConfirm;
 
-        // Kiểm tra CSDL: attemptA đã lưu với BANK_OLD, status = 'SUCCESS', ticket_synced = 0
+        // Kiem tra attemptA da luu BANK_OLD voi status SUCCESS
         const [rowsOld] = await paymentPool.query(
             'SELECT id, payment_transaction_no, status, ticket_synced FROM payment_transactions WHERE id = ?',
             [attemptA]
@@ -3061,12 +3011,12 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(rowsOld[0].status, 'SUCCESS');
         assert.equal(rowsOld[0].ticket_synced, 0);
 
-        // Step 3: BANK_NEW FAILED with same Attempt A -> creates manual-review row with status = 'FAILED'
+        // BANK_NEW FAILED tren cung attempt A tao ban ghi doi soat thu cong
         const bankNewNo = `BANK_NEW_12K_${Date.now()}`;
         const paramsNewFailed = {
             vnp_TxnRef: attemptA,
             vnp_Amount: 8500000,
-            vnp_ResponseCode: '24', // Người dùng hủy giao dịch
+            vnp_ResponseCode: '24',
             vnp_TransactionStatus: '02',
             vnp_TmnCode: VNPAY_TMN_CODE,
             vnp_TransactionNo: bankNewNo,
@@ -3077,7 +3027,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(resNewFailed.status, 200);
         assert.equal(resNewFailed.data.isSuccess, false);
 
-        // Kiểm tra trong CSDL: Bản ghi manual review được tạo với status = 'FAILED'
+        // Ban ghi doi soat duoc tao voi status FAILED
         const [manualRows] = await paymentPool.query(
             'SELECT id, payment_transaction_no, status, response_code, transaction_status, ticket_synced, sync_retry_count, last_sync_error FROM payment_transactions WHERE payment_transaction_no = ?',
             [bankNewNo]
@@ -3090,7 +3040,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(manualRows[0].last_sync_error, 'ATTEMPT_ALREADY_BOUND_TO_DIFFERENT_TRANSACTION_MANUAL_REFUND');
         const manualRowId = manualRows[0].id;
 
-        // Step 4: BANK_NEW SUCCESS with same vnp_TransactionNo -> triggers atomic update
+        // BANK_NEW SUCCESS cung ma giao dich cap nhat atomic ban ghi doi soat
         const paramsNewSuccess = {
             vnp_TxnRef: attemptA,
             vnp_Amount: 8500000,
@@ -3108,7 +3058,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(resNewSuccess.data.requiresManualReview, true);
         assert.equal(resNewSuccess.data.ticketSynced, false);
 
-        // Step 5: Verify in DB that BANK_NEW switched to SUCCESS, response_code = '00', transaction_status = '00'
+        // Kiem tra BANK_NEW da chuyen sang SUCCESS voi ma 00
         const [updatedManualRows] = await paymentPool.query(
             'SELECT id, payment_transaction_no, status, response_code, transaction_status, ticket_synced, sync_retry_count, last_sync_error FROM payment_transactions WHERE id = ?',
             [manualRowId]
@@ -3121,7 +3071,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(updatedManualRows[0].ticket_synced, 0);
         assert.equal(updatedManualRows[0].sync_retry_count, 999);
 
-        // Step 6: Verify in DB that BANK_OLD is unchanged
+        // Kiem tra BANK_OLD khong bi thay doi
         const [oldRowsCheck] = await paymentPool.query(
             'SELECT id, payment_transaction_no, status, ticket_synced FROM payment_transactions WHERE id = ?',
             [attemptA]
@@ -3131,14 +3081,14 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(oldRowsCheck[0].status, 'SUCCESS');
         assert.equal(oldRowsCheck[0].ticket_synced, 0);
 
-        // Step 7: Verify no 3rd row is created (exactly 2 rows for that booking)
+        // Khong tao them ban ghi thu 3
         const [allBookingRows] = await paymentPool.query(
             'SELECT id, payment_transaction_no, status FROM payment_transactions WHERE booking_id = ?',
             [booking.id]
         );
         assert.equal(allBookingRows.length, 2, 'Chính xác chỉ có 2 bản ghi cho booking này trong payment_transactions');
 
-        // Step 8: Verify no double ticketing (ticket_synced = 0, seats unchanged)
+        // Khong cap trung ve
         const [seatRows] = await ticketPool.query(
             'SELECT * FROM booking_seats WHERE booking_id = ?',
             [booking.id]
@@ -3147,7 +3097,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(seatRows[0].seat_code, 'F9');
         assert.equal(updatedManualRows[0].ticket_synced, 0);
 
-        // Step 9: Repeated BANK_NEW SUCCESS callback via Return and IPN remains idempotent (Return 200, IPN RspCode 02)
+        // Callback trung lap cua BANK_NEW van idempotent
         const resDupReturn = await request(paymentBaseUrl, `/payments/vnpay-return?${buildSignedVNPayQuery(paramsNewSuccess)}`);
         assert.equal(resDupReturn.status, 200);
         assert.equal(resDupReturn.data.requiresManualReview, true);
@@ -3156,7 +3106,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(resDupIpn.status, 200);
         assert.equal(resDupIpn.data.RspCode, '02');
 
-        // Step 10: Late FAILED callback cannot downgrade BANK_NEW from SUCCESS to FAILED
+        // Callback FAILED den muon khong ha trang thai BANK_NEW ve FAILED
         const resLateFailed = await request(paymentBaseUrl, `/payments/vnpay-return?${buildSignedVNPayQuery(paramsNewFailed)}`);
         assert.equal(resLateFailed.status, 200);
 
@@ -3172,7 +3122,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
     test('F-02 Regression - Hai giao dịch hủy liên tiếp trên VNPay Sandbox cùng trả vnp_TransactionNo="0" đều chuyển về CANCELLED/FAILED mà không bị TRANSACTION_OWNERSHIP_MISMATCH', async () => {
         const buyerToken = createJwt({ userId: 'buyer_f02_cancel', sub: 'buyer_f02@example.com', role: 'USER' });
 
-        // Tạo 2 đơn vé khác nhau (mỗi đơn sinh 1 payment attempt TX... trong payment_transactions)
+        // Tao 2 don ve khac nhau
         const booking1 = await createTestBooking(buyerToken, 'B7', 85000);
         const booking2 = await createTestBooking(buyerToken, 'B8', 85000);
         assert.ok(booking1.paymentUrl, 'Booking 1 phải nhận được paymentUrl');
@@ -3183,7 +3133,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.match(attempt1, /^TX/i);
         assert.match(attempt2, /^TX/i);
 
-        // Lần hủy 1 từ VNPay Sandbox: vnp_ResponseCode='24', vnp_TransactionStatus='02', vnp_TransactionNo='0'
+        // Lan huy 1 tra vnp_TransactionNo='0'
         const cancelParams1 = {
             vnp_TxnRef: attempt1,
             vnp_Amount: 8500000,
@@ -3200,7 +3150,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(resCancel1.data.booking.status, 'CANCELLED');
         assert.equal(resCancel1.data.booking.paymentStatus, 'FAILED');
 
-        // Lần hủy 2 từ VNPay Sandbox cho đơn khác: CŨNG trả vnp_TransactionNo='0'
+        // Lan huy 2 cho don khac cung tra vnp_TransactionNo='0'
         const cancelParams2 = {
             vnp_TxnRef: attempt2,
             vnp_Amount: 8500000,
@@ -3217,7 +3167,7 @@ describe('12. Final Attempt Binding Integrity Suite (R3.2 Final Integrity Hotfix
         assert.equal(resCancel2.data.booking.status, 'CANCELLED');
         assert.equal(resCancel2.data.booking.paymentStatus, 'FAILED');
 
-        // Kiểm tra DB: Cả 2 booking đều CANCELLED/FAILED, ghế đều được giải phóng, và payment_transaction_no lưu là NULL (không lưu '0')
+        // Ca 2 booking deu CANCELLED va payment_transaction_no luu NULL
         const [bRows] = await ticketPool.query(
             'SELECT id, status, payment_status FROM bookings WHERE id IN (?, ?)',
             [booking1.id, booking2.id]

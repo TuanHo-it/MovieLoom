@@ -36,14 +36,14 @@ export default function MovieDetailPage() {
     const [watchProviders, setWatchProviders] = useState(null);
     const [showBookingModal, setShowBookingModal] = useState(false);
 
-    // Tự động mở modal đặt vé khi người dùng bấm Thử lại từ trang thanh toán VNPay
+    // Tu dong mo modal dat ve khi quay lai thu lai tu trang VNPay
     useEffect(() => {
         if (location.state?.openBooking && movie) {
             setShowBookingModal(true);
         }
     }, [location.state, movie]);
 
-    // Phim "đang chiếu" = status released (không phân biệt hoa/thường)
+    // Kiem tra phim dang chieu theo trang thai released
     const isNowPlaying = (movie?.status || '').toLowerCase() === 'released';
 
     const loadRating = async (movieId) => {
@@ -77,14 +77,14 @@ export default function MovieDetailPage() {
         const loadMovieData = async () => {
             try {
                 setLoading(true);
-                // 1. Lấy chi tiết phim từ Spring Boot Backend
+                // Lay thong tin chi tiet phim
                 const res = await fetch(apiUrl(`/api/v1/movies/${id}`));
                 if (!res.ok) throw new Error('Không tìm thấy thông tin phim');
                 const data = await res.json();
                 setMovie(data);
                 await loadRating(id);
 
-                // 2. Lấy top phim tương tự từ AI Recommendation Service (FAISS Vector Index)
+                // Lay danh sach phim tuong tu tu dich vu goi y AI
                 try {
                     const similarRes = await fetch(apiUrl(`/api/v1/recommendation/similar/${id}?topK=12`));
                     if (similarRes.ok) {
@@ -96,7 +96,7 @@ export default function MovieDetailPage() {
                     console.warn('Lỗi tải danh sách phim tương tự:', simErr);
                 }
 
-                // 3. Lấy Top 10 phim thịnh hành cho hàng riêng biệt
+                // Lay top 10 phim thinh hanh
                 try {
                     const topRes = await fetch(apiUrl('/api/v1/movies/top10'));
                     if (topRes.ok) {
@@ -107,7 +107,7 @@ export default function MovieDetailPage() {
                     console.warn('Lỗi tải Top 10 thịnh hành:', topErr);
                 }
 
-                // 4. Kiểm tra trạng thái watchlist, watch history & favorites nếu đăng nhập
+                // Kiem tra trang thai luu phim cua nguoi dung neu da dang nhap
                 const authToken = getValidToken();
                 if (authToken) {
                     const [watchlistRes, historyRes, favoritesRes] = await Promise.all([
@@ -123,7 +123,7 @@ export default function MovieDetailPage() {
                     ]);
 
                     if (handleAuthError(watchlistRes) || handleAuthError(historyRes) || handleAuthError(favoritesRes)) {
-                        // Token không hợp lệ hoặc đã hết hạn, đã tự động dọn dẹp auth
+                        // Bo qua neu token het han (handleAuthError da tu xoa phien)
                     } else {
                         if (watchlistRes?.ok) {
                             const resData = await watchlistRes.json();
@@ -140,7 +140,7 @@ export default function MovieDetailPage() {
                     }
                 }
 
-                // 5. Lấy danh sách nền tảng phát trực tuyến từ TMDB Watch Providers
+                // Lay danh sach nen tang xem truc tuyen tu TMDB
                 const tmdbKey = import.meta.env.VITE_TMDB_API_KEY;
                 if (tmdbKey) {
                     try {
@@ -371,7 +371,7 @@ export default function MovieDetailPage() {
         );
     }
 
-    // Tách genres sạch (bảo toàn cụm "Science Fiction", loại bỏ dấu phẩy thừa)
+    // Tach danh sach the loai phim
     const genresList = parseGenres(movie.genresText || movie.genres);
     const bookingLinks = generateBookingLinks(movie.title);
 
@@ -379,7 +379,7 @@ export default function MovieDetailPage() {
         <div className="min-h-screen bg-[#09090A] text-white font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
             <Navbar />
 
-            {/* 1. TOP HEADER & METADATA BAR */}
+            {/* Tieu de va diem danh gia */}
             <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 pt-6">
                 <button
                     onClick={() => navigate(-1)}
@@ -408,33 +408,29 @@ export default function MovieDetailPage() {
                         </div>
                     </div>
 
-                    {/* Scoreboard */}
+                    {/* Bang diem va danh gia cua nguoi dung */}
                     <div className="flex items-center gap-4">
                         <div className="flex flex-col items-start bg-[#121215] border border-white/10 px-3.5 py-2 rounded-xl">
                             <span className="text-[10px] uppercase font-mono text-gray-400 tracking-wider">ĐIỂM ĐÁNH GIÁ</span>
                             <div className="flex items-center gap-1.5 mt-0.5">
                                 <Star size={18} className="fill-[#ffb800] text-[#ffb800]" />
                                 <span className="text-lg font-black font-mono text-white">
-                                    {/* {averageRating > 0 ? averageRating.toFixed(1) : movie.voteAverage ? Number(movie.voteAverage).toFixed(1) : 'Chưa có'} */}
-                                    {/* {movie.voteAverage ? Number(movie.voteAverage).toFixed(1) : 'Chưa có'} */}
                                     <span className="text-lg font-black font-mono text-white">
                                         {(() => {
-                                            // Bắt an toàn cả tên biến camelCase và snake_case từ API
+                                            // Ho tro ca camelCase va snake_case tu API
                                             const rawTmdbScore = movie.voteAverage ?? movie.vote_average ?? 0;
                                             const rawTmdbCount = movie.voteCount ?? movie.vote_count ?? 0;
 
-                                            // Chuyển đổi sang số
                                             const tmdbScore = Number(rawTmdbScore) || 0;
                                             const tmdbCount = Number(rawTmdbCount) || 0;
 
                                             const localScore = Number(averageRating) || 0;
                                             const localCount = Number(ratingCount) || 0;
 
-                                            // Nếu không có bất kỳ lượt vote nào từ cả 2 phía
                                             const totalVotes = tmdbCount + localCount;
                                             if (totalVotes === 0) return 'Chưa có';
 
-                                            // Tính Weighted Average (Trung bình có trọng số)
+                                            // Tinh diem trung binh co trong so giua TMDB va nguoi dung
                                             const combinedScore = ((tmdbScore * tmdbCount) + (localScore * localCount)) / totalVotes;
 
                                             return combinedScore.toFixed(1);
@@ -442,9 +438,6 @@ export default function MovieDetailPage() {
                                     </span>
                                 </span>
                                 <span className="text-xs text-gray-500 font-mono">/10</span>
-                                {/* <span className="text-xs text-gray-500 font-mono">
-                                    {ratingCount} lượt đánh giá
-                                </span> */}
                             </div>
                         </div>
 
@@ -530,11 +523,11 @@ export default function MovieDetailPage() {
                 </div>
             </div>
 
-            {/* 2. MEDIA HERO (POSTER + TRAILER) */}
+            {/* Khung trailer va poster */}
             <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-6">
                 <div className="w-full rounded-2xl overflow-hidden bg-[#101014] border border-white/10 shadow-2xl flex flex-col lg:flex-row items-stretch">
 
-                    {/* CỘT TRÁI: TRAILER VIDEO PLAYER */}
+                    {/* Khung phat trailer */}
                     <div className="w-full lg:w-[70%] relative bg-black aspect-[16/9] flex items-center justify-center shrink-0 border-b lg:border-b-0 lg:border-r border-white/10 overflow-hidden">
                         {isPlayingTrailer && movie.trailerYoutubeKey ? (
                             <iframe
@@ -565,7 +558,7 @@ export default function MovieDetailPage() {
                         )}
                     </div>
 
-                    {/* CỘT PHẢI: POSTER + METADATA */}
+                    {/* Poster va thong so nhanh */}
                     <div className="w-full lg:w-[30%] bg-[#141419] p-4 sm:p-5 flex flex-col justify-between">
                         <div>
                             <div className="flex items-center justify-between text-[11px] font-mono text-[#ffb800] font-bold uppercase tracking-wider mb-3">
@@ -620,7 +613,7 @@ export default function MovieDetailPage() {
                 </div>
             </div>
 
-            {/* 3. CHI TIẾT NỘI DUNG & THÔNG SỐ */}
+            {/* Noi dung chi tiet va thong tin phim */}
             <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
                 <div className="lg:col-span-8 space-y-8">
                     <div className="flex flex-wrap items-center justify-between gap-4">
@@ -678,10 +671,9 @@ export default function MovieDetailPage() {
                     )}
                 </div>
 
-                {/* CỘT PHẢI: THÔNG TIN CHI TIẾT & ĐẶT VÉ */}
+                {/* Cot phai dat ve va thong tin phu */}
                 <div className="lg:col-span-4 space-y-5">
 
-                    {/* KHỐI ĐẶT VÉ & XEM PHIM */}
                     <div className="p-5 rounded-2xl bg-[#121215] border border-white/10 space-y-3.5">
                         <div className="flex items-center justify-between border-b border-white/10 pb-2">
                             <h3 className="text-xs font-bold text-[#ffb800] uppercase tracking-widest font-mono flex items-center gap-1.5">
@@ -694,7 +686,6 @@ export default function MovieDetailPage() {
                             )}
                         </div>
 
-                        {/* NÚT ĐẶT VÉ CHÍNH (Màu đơn sắc chuẩn hóa, không dùng gradient) */}
                         <button
                             onClick={() => setShowBookingModal(true)}
                             className="w-full py-3 px-4 rounded-xl bg-[#ffb800] hover:bg-[#ffc72c] text-[#09090A] font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-md cursor-pointer"
@@ -709,7 +700,6 @@ export default function MovieDetailPage() {
                         </p>
 
                         <div className="flex flex-col gap-2 pt-1 font-mono text-xs">
-                            {/* Nút tìm suất chiếu toàn quốc qua Google */}
                             <a
                                 href={bookingLinks.googleShowtimes}
                                 target="_blank"
@@ -722,7 +712,6 @@ export default function MovieDetailPage() {
                                 <ExternalLink size={14} className="text-gray-400" />
                             </a>
 
-                            {/* Nút rạp CGV */}
                             <a
                                 href={bookingLinks.cgv}
                                 target="_blank"
@@ -735,7 +724,6 @@ export default function MovieDetailPage() {
                                 <ExternalLink size={14} className="text-gray-400" />
                             </a>
 
-                            {/* Nút xem Online (nếu JustWatch/TMDB có dữ liệu) */}
                             {watchProviders?.link && (
                                 <a
                                     href={watchProviders.link}
@@ -784,9 +772,9 @@ export default function MovieDetailPage() {
                 </div>
             </div>
 
-            {/* 4. CÁC HÀNG PHIM ĐỀ XUẤT (2 HÀNG RIÊNG BIỆT) */}
+            {/* Cac hang phim de xuat */}
             <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-10 border-t border-white/10 space-y-12">
-                {/* HÀNG 1: PHIM TƯƠNG TỰ (AI VECTOR FAISS) */}
+                {/* Phim tuong tu */}
                 <MovieRow
                     title="Phim Tương Tự"
                     subtitle=""
@@ -796,7 +784,7 @@ export default function MovieDetailPage() {
 
                 <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
 
-                {/* HÀNG 2: TOP 10 THỊNH HÀNH TRÊN MOVIESTREAM */}
+                {/* Top 10 phim thinh hanh */}
                 <Top10Row
                     title="Top 10 Phim Thịnh Hành Tuần Này"
                     subtitle="Bảng xếp hạng các tác phẩm được quan tâm và đánh giá cao nhất trên hệ thống"
@@ -810,7 +798,7 @@ export default function MovieDetailPage() {
                 © 2026 MOVIESTREAM — RECOMMENDATION ENGINE · MOVIE DETAILS ARCHIVE
             </footer>
 
-            {/* BOOKING MODAL */}
+            {/* Modal dat ve */}
             {showBookingModal && movie && (
                 <BookingModal
                     movie={movie}

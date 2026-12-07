@@ -1,18 +1,6 @@
-/**
- * test/ticket-security.test.js — Automated Regression Test Suite for Ticket Service
- *
- * Covers:
- * 1. JWT Authentication & Strict Cryptographic Validation (10 tests)
- * 2. Booking Pricing Integrity, Sanitization & IDOR Protection (10 tests)
- * 3. VNPay Protocol, Signature Verification & TMN Code Matching (8 tests)
- * 4. Booking Cancellation State Machine & Admin Revenue Integrity (10 tests)
- * 5. Seat Booking Concurrency & Double-Booking Prevention (2 tests)
- * 6. Safe Test Database Isolation & Cleanup (4 tests)
- *
- * Total: 44 comprehensive tests covering all Phase 2A security and business invariants.
- */
+// Bo kiem thu bao mat va nghiep vu cho Ticket Service
 
-// ─── Ensure Isolated Test Environment Configuration ──────────────────────────
+// Cau hinh moi truong test tach biet
 const path = require('path');
 require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
 process.env.NODE_ENV = 'test';
@@ -37,7 +25,7 @@ const app = require('../server');
 const { pool, initDatabase } = require('../db');
 const { JWT_SECRET, VNPAY_TMN_CODE, VNPAY_HASH_SECRET } = require('../config/env');
 
-// Tích hợp Payment Service cho các test kiểm tra compatibility adapter và forwarding
+// Nap Payment Service de test chuyen tiep thanh toan
 const paymentApp = require('../../payment-service/server');
 const { pool: paymentPool, initDatabase: initPaymentDb } = require('../../payment-service/db');
 const { ticketClient } = require('../../payment-service/services/ticketClient');
@@ -48,7 +36,7 @@ let paymentServer;
 let paymentBaseUrl;
 const createdBookingIds = new Set();
 
-// ─── Test Helpers ─────────────────────────────────────────────────────────────
+// Ham ho tro test
 
 function createJwt(payload = {}, secret = JWT_SECRET, alg = 'HS256') {
     const headerObj = { alg, typ: 'JWT' };
@@ -110,30 +98,30 @@ async function request(path, options = {}) {
     return { status: res.status, headers: res.headers, data };
 }
 
-// Suất chiếu mẫu trong tương lai hợp lệ
+// Suat chieu mau trong tuong lai
 const tomorrowStr = new Date(Date.now() + 86400000 * 2).toISOString().split('T')[0];
 const TEST_SHOWTIME_ID = `st_cgv-vincom-ba-trieu_hall-1_550_${tomorrowStr}_1400`;
 
-// ─── Setup and Teardown ───────────────────────────────────────────────────────
+// Khoi tao va don dep moi truong test
 
 before(async () => {
-    // 1. Khởi tạo schema trong database kiểm thử movieloom_test_db
+    // Khoi tao schema tren database test
     await initDatabase();
     await initPaymentDb();
 
-    // 2. Khởi động HTTP server Ticket Service trên port động
+    // Chay Ticket Service tren port dong
     server = http.createServer(app);
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     const port = server.address().port;
     baseUrl = `http://127.0.0.1:${port}`;
 
-    // 3. Khởi động HTTP server Payment Service trên port động
+    // Chay Payment Service tren port dong
     paymentServer = http.createServer(paymentApp);
     await new Promise((resolve) => paymentServer.listen(0, '127.0.0.1', resolve));
     const paymentPort = paymentServer.address().port;
     paymentBaseUrl = `http://127.0.0.1:${paymentPort}`;
 
-    // 4. Kết nối 2 service với nhau
+    // Ket noi 2 service
     process.env.PAYMENT_SERVICE_URL = paymentBaseUrl;
     ticketClient.baseUrl = baseUrl;
 
@@ -141,7 +129,7 @@ before(async () => {
 });
 
 after(async () => {
-    // Dọn dẹp có chọn lọc các booking do test tạo ra trên đúng DB sở hữu từng service
+    // Chi xoa cac booking do phien test nay tao ra
     if (createdBookingIds.size > 0) {
         const ids = Array.from(createdBookingIds);
         await paymentPool.query('DELETE FROM payment_transactions WHERE booking_id IN (?)', [ids]);
@@ -157,8 +145,6 @@ after(async () => {
     await pool.end();
     await paymentPool.end();
 });
-
-// ─── SUITE 1: JWT Authentication & Strict Cryptographic Validation ───────────
 
 describe('1. JWT Authentication & Strict Cryptographic Validation', () => {
     test('ok 1 - Từ chối request không có Authorization Header trên endpoint bảo vệ (401)', async () => {
@@ -264,7 +250,7 @@ describe('1. JWT Authentication & Strict Cryptographic Validation', () => {
             headers: { Authorization: `Bearer ${hs256Token}` },
             body: {},
         });
-        // Không bị 401 Unauthorized (JWT hợp lệ, body rỗng nên bị 400 Bad Request)
+        // JWT hop le nen khong bi 401
         assert.notEqual(res.status, 401);
     });
 
@@ -337,8 +323,6 @@ describe('1. JWT Authentication & Strict Cryptographic Validation', () => {
     });
 });
 
-// ─── SUITE 2: Booking Pricing Integrity, Sanitization & IDOR Protection ──────
-
 describe('2. Booking Pricing Integrity, Sanitization & IDOR Protection', () => {
     let userAToken;
     let userBToken;
@@ -378,7 +362,7 @@ describe('2. Booking Pricing Integrity, Sanitization & IDOR Protection', () => {
             headers: { Authorization: `Bearer ${userAToken}` },
             body: {
                 showtimeId: TEST_SHOWTIME_ID,
-                seats: [{ code: 'A2', type: 'STANDARD', price: 1000 }], // Giá thật 85000
+                seats: [{ code: 'A2', type: 'STANDARD', price: 1000 }], // Gia that 85000
                 totalAmount: 1000,
                 paymentMethod: 'VNPAY',
             },
@@ -482,14 +466,12 @@ describe('2. Booking Pricing Integrity, Sanitization & IDOR Protection', () => {
     });
 });
 
-// ─── SUITE 3: VNPay Protocol, Signature Verification & TMN Code Matching ─────
-
 describe('3. VNPay Protocol, Signature Verification & TMN Code Matching', () => {
     let testBookingId;
     const testAmount = 85000;
 
     beforeEach(async () => {
-        // Tạo một booking mới cho mỗi kịch bản test VNPay
+        // Tao booking moi cho moi case test VNPay
         const userToken = createJwt({ userId: 'vnpay_tester', sub: 'vnpay@example.com' });
         const seatCode = `B${Math.floor(Math.random() * 8) + 1}`;
         const res = await request('/bookings', {
@@ -509,13 +491,13 @@ describe('3. VNPay Protocol, Signature Verification & TMN Code Matching', () => 
     });
 
     test('ok 1 - CRITICAL: Chữ ký không hợp lệ bị từ chối ngay và KHÔNG thay đổi trạng thái vé / KHÔNG giải phóng ghế', async () => {
-        // Giả lập callback có chữ ký sai lệch
+        // Gia lap callback sai chu ky
         const queryStr = `vnp_TxnRef=${testBookingId}&vnp_Amount=${testAmount * 100}&vnp_ResponseCode=00&vnp_TransactionStatus=00&vnp_TmnCode=${VNPAY_TMN_CODE}&vnp_SecureHash=INVALID_FORGED_HASH_12345`;
         const res = await request(`/payments/vnpay-return?${queryStr}`);
         assert.equal(res.status, 400);
         assert.equal(res.data.isVerified, false);
 
-        // Kiểm tra database: trạng thái vé và ghế vẫn phải là PENDING_PAYMENT
+        // Trang thai ve va ghe van phai la PENDING_PAYMENT
         const [bRows] = await pool.query('SELECT status, payment_status FROM bookings WHERE id = ?', [testBookingId]);
         assert.equal(bRows[0].status, 'PENDING_PAYMENT');
         assert.equal(bRows[0].payment_status, 'UNPAID');
@@ -542,7 +524,7 @@ describe('3. VNPay Protocol, Signature Verification & TMN Code Matching', () => 
     test('ok 3 - Từ chối giao dịch khi số tiền thanh toán không khớp với đơn vé (Amount Mismatch) (400 Bad Request)', async () => {
         const rawParams = {
             vnp_TxnRef: testBookingId,
-            vnp_Amount: 5000000, // 50,000 VND thay vì 85,000 VND
+            vnp_Amount: 5000000, // 50000 VND thay vi 85000 VND
             vnp_ResponseCode: '00',
             vnp_TransactionStatus: '00',
             vnp_TmnCode: VNPAY_TMN_CODE,
@@ -559,7 +541,7 @@ describe('3. VNPay Protocol, Signature Verification & TMN Code Matching', () => 
             vnp_TxnRef: testBookingId,
             vnp_Amount: testAmount * 100,
             vnp_ResponseCode: '00',
-            vnp_TransactionStatus: '01', // 01 = Chưa hoàn tất
+            vnp_TransactionStatus: '01', // 01 la chua hoan tat
             vnp_TmnCode: VNPAY_TMN_CODE,
             vnp_TransactionNo: '14567892',
         };
@@ -567,7 +549,7 @@ describe('3. VNPay Protocol, Signature Verification & TMN Code Matching', () => 
         const res = await request(`/payments/vnpay-return?${query}`);
         assert.equal(res.data.isSuccess, false);
 
-        // Ghế không được giải phóng
+        // Ghe khong duoc giai phong
         const [bRows] = await pool.query('SELECT status FROM bookings WHERE id = ?', [testBookingId]);
         assert.equal(bRows[0].status, 'PENDING_PAYMENT');
     });
@@ -591,13 +573,13 @@ describe('3. VNPay Protocol, Signature Verification & TMN Code Matching', () => 
         assert.equal(res.data.booking.status, 'CONFIRMED');
         assert.equal(res.data.booking.paymentStatus, 'PAID');
 
-        // Bảng booking_seats phải được update CONFIRMED
+        // Bang booking_seats phai doi sang CONFIRMED
         const [sRows] = await pool.query('SELECT status FROM booking_seats WHERE booking_id = ?', [testBookingId]);
         assert.equal(sRows[0].status, 'CONFIRMED');
     });
 
     test('ok 6 - Tính Idempotent: Gửi lại callback lần 2 không gây lỗi và không thay đổi trạng thái', async () => {
-        // Lần 1 thành công
+        // Lan 1 thanh cong
         const txnNo = `TXN_IDEMP_${Date.now()}`;
         const rawParams = {
             vnp_TxnRef: testBookingId,
@@ -612,7 +594,7 @@ describe('3. VNPay Protocol, Signature Verification & TMN Code Matching', () => 
         const res1 = await request(`/payments/vnpay-return?${query}`);
         assert.equal(res1.status, 200);
 
-        // Lần 2 gửi y hệt
+        // Lan 2 gui lai tuong tu
         const res2 = await request(`/payments/vnpay-return?${query}`);
         assert.equal(res2.status, 200);
         assert.equal(res2.data.isSuccess, true);
@@ -620,7 +602,7 @@ describe('3. VNPay Protocol, Signature Verification & TMN Code Matching', () => 
     });
 
     test('ok 7 - IPN Webhook phản hồi đúng format VNPay ({ RspCode: "02" }) khi đơn hàng đã thanh toán', async () => {
-        // Đặt trước trạng thái PAID trong DB
+        // Dat truoc trang thai PAID trong DB
         await pool.query("UPDATE bookings SET status = 'CONFIRMED', payment_status = 'PAID' WHERE id = ?", [testBookingId]);
 
         const rawParams = {
@@ -645,8 +627,6 @@ describe('3. VNPay Protocol, Signature Verification & TMN Code Matching', () => 
     });
 });
 
-// ─── SUITE 4: Booking Cancellation State Machine & Admin Revenue Integrity ───
-
 describe('4. Booking Cancellation State Machine & Admin Revenue Integrity', () => {
     let userToken;
     let adminToken;
@@ -657,7 +637,7 @@ describe('4. Booking Cancellation State Machine & Admin Revenue Integrity', () =
         userToken = createJwt({ userId: 'sm_user', sub: 'sm@example.com' });
         adminToken = createJwt({ userId: 'sm_admin', sub: 'admin@movieloom.vn', role: 'ADMIN' });
 
-        // Tạo đơn có thể hủy
+        // Tao don co the huy
         const res1 = await request('/bookings', {
             method: 'POST',
             headers: { Authorization: `Bearer ${userToken}` },
@@ -670,7 +650,7 @@ describe('4. Booking Cancellation State Machine & Admin Revenue Integrity', () =
         cancellableBookingId = res1.data.booking.id;
         createdBookingIds.add(cancellableBookingId);
 
-        // Tạo đơn đã thanh toán PAID
+        // Tao don da thanh toan PAID
         const res2 = await request('/bookings', {
             method: 'POST',
             headers: { Authorization: `Bearer ${adminToken}` },
@@ -703,7 +683,7 @@ describe('4. Booking Cancellation State Machine & Admin Revenue Integrity', () =
         assert.equal(res.data.booking.status, 'CANCELLED');
         assert.equal(res.data.booking.paymentStatus, 'FAILED');
 
-        // Ghế phải được cập nhật sang CANCELLED
+        // Ghe phai chuyen sang CANCELLED
         const [sRows] = await pool.query('SELECT status FROM booking_seats WHERE booking_id = ?', [cancellableBookingId]);
         assert.equal(sRows[0].status, 'CANCELLED');
     });
@@ -718,7 +698,7 @@ describe('4. Booking Cancellation State Machine & Admin Revenue Integrity', () =
     });
 
     test('ok 4 - Chặn Admin cập nhật trạng thái thanh toán sang PAID cho đơn VNPay (400 Bad Request)', async () => {
-        // Tạo 1 đơn VNPay mới
+        // Tao don VNPay moi
         const resNew = await request('/bookings', {
             method: 'POST',
             headers: { Authorization: `Bearer ${userToken}` },
@@ -809,8 +789,6 @@ describe('4. Booking Cancellation State Machine & Admin Revenue Integrity', () =
     });
 });
 
-// ─── SUITE 5: Seat Booking Concurrency & Double-Booking Prevention ───────────
-
 describe('5. Seat Booking Concurrency & Double-Booking Prevention', () => {
     test('ok 1 - Hai request đặt cùng một ghế đồng thời: Đúng 1 request thành công (201), request kia bị chặn (409 Conflict)', async () => {
         const token1 = createJwt({ userId: 'concurrent_user_1', sub: 'u1@example.com' });
@@ -850,7 +828,7 @@ describe('5. Seat Booking Concurrency & Double-Booking Prevention', () => {
         const token2 = createJwt({ userId: 'rebook_user_2', sub: 'r2@example.com' });
         const seatCode = 'D2';
 
-        // User 1 đặt
+        // User 1 dat ve
         const res1 = await request('/bookings', {
             method: 'POST',
             headers: { Authorization: `Bearer ${token1}` },
@@ -864,14 +842,14 @@ describe('5. Seat Booking Concurrency & Double-Booking Prevention', () => {
         const bkId = res1.data.booking.id;
         createdBookingIds.add(bkId);
 
-        // User 1 hủy
+        // User 1 huy ve
         const resCancel = await request(`/bookings/${bkId}`, {
             method: 'DELETE',
             headers: { Authorization: `Bearer ${token1}` },
         });
         assert.equal(resCancel.status, 200);
 
-        // User 2 đặt lại cùng ghế
+        // User 2 dat lai cung ghe
         const res2 = await request('/bookings', {
             method: 'POST',
             headers: { Authorization: `Bearer ${token2}` },
@@ -886,11 +864,9 @@ describe('5. Seat Booking Concurrency & Double-Booking Prevention', () => {
     });
 });
 
-// ─── SUITE 6: Safe Test Database Isolation & Cleanup ─────────────────────────
-
 describe('6. Safe Test Database Isolation & Cleanup', () => {
     test('ok 1 - Selective Cleanup: Cleanup chỉ xóa booking thuộc test run, không xóa booking ngoài run', async () => {
-        // Tạo một booking giả lập của run khác
+        // Tao booking gia lap cua phien khac
         const foreignId = `BK_FOREIGN_${Date.now()}`;
         await pool.query(
             `INSERT INTO bookings (id, user_id, movie_id, movie_title, showtime_id, cinema_id, cinema_name, booking_date, start_time, seats, total_amount, booked_at)
@@ -898,14 +874,14 @@ describe('6. Safe Test Database Isolation & Cleanup', () => {
             [foreignId]
         );
 
-        // Cleanup chỉ nhắm vào createdBookingIds
+        // Cleanup chi xoa trong createdBookingIds
         assert.equal(createdBookingIds.has(foreignId), false);
 
-        // Kiểm tra bản ghi vẫn tồn tại
+        // Kiem tra ban ghi van con
         const [rows] = await pool.query('SELECT id FROM bookings WHERE id = ?', [foreignId]);
         assert.equal(rows.length, 1);
 
-        // Dọn dẹp riêng bản ghi này
+        // Xoa rieng ban ghi test nay
         await pool.query('DELETE FROM bookings WHERE id = ?', [foreignId]);
     });
 
@@ -962,7 +938,7 @@ describe('6. Safe Test Database Isolation & Cleanup', () => {
     test('ok 6 - F-03 Regression: Sơ đồ ghế GET /showtimes/:id/seats khớp 100% loại ghế & đơn giá với POST /bookings cho phòng PREMIUM và hàng cuối 4DX', async () => {
         const buyerToken = createJwt({ userId: 'user_f03_test', sub: 'f03@example.com', role: 'USER' });
 
-        // 1. Phòng PREMIUM: cgv-crescent-mall hall-2 (8x12, toàn bộ ghế PREMIUM 110000 VND kể cả 2 hàng cuối G, H)
+        // Kiem tra phong PREMIUM (toan bo ghe 110000 VND)
         const premiumShowtimeId = `st_cgv-crescent-mall_hall-2_550_${tomorrowStr}_1400`;
         const premiumSeatsRes = await request(`/showtimes/${premiumShowtimeId}/seats`);
         assert.equal(premiumSeatsRes.status, 200);
@@ -986,7 +962,7 @@ describe('6. Safe Test Database Isolation & Cleanup', () => {
         assert.equal(bookPremiumRes.status, 201, `Đặt vé phòng PREMIUM phải thành công 201, nhận: ${JSON.stringify(bookPremiumRes.data)}`);
         createdBookingIds.add(bookPremiumRes.data.booking.id);
 
-        // 2. Phòng 4DX: cgv-vincom-ba-trieu hall-3 (8x12, 2 hàng cuối G, H vẫn phải là 4DX 130000 VND)
+        // Kiem tra phong 4DX (2 hang cuoi van giu gia 130000 VND)
         const fourDxShowtimeId = `st_cgv-vincom-ba-trieu_hall-3_550_${tomorrowStr}_1400`;
         const fourDxSeatsRes = await request(`/showtimes/${fourDxShowtimeId}/seats`);
         assert.equal(fourDxSeatsRes.status, 200);

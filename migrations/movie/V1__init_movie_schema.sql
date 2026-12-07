@@ -1,7 +1,4 @@
--- ==============================================================================
--- Movie Service (movie-service) — V1 Schema
--- Target database: movieloom_movie_db / movieloom_movie_test_db
--- ==============================================================================
+-- Khoi tao bang phim cho Movie Service
 
 CREATE TABLE IF NOT EXISTS `movies` (
   `id` bigint NOT NULL,

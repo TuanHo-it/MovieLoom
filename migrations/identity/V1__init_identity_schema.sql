@@ -1,7 +1,4 @@
--- ==============================================================================
--- Identity Service (backend-service) — V1 Schema
--- Target database: movieloom_identity_db / movieloom_identity_test_db
--- ==============================================================================
+-- Khoi tao bang nguoi dung cho Identity Service
 
 CREATE TABLE IF NOT EXISTS `users` (
   `id` bigint NOT NULL AUTO_INCREMENT,

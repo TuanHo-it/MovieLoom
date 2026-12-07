@@ -6,7 +6,7 @@ import pickle
 import numpy as np
 import pymysql
 
-# 1. Tự động chuyển sang môi trường ảo .venv của ai-service nếu chạy với Python toàn cục
+# 1. Tu dong chuyen sang moi truong ao .venv cua ai-service neu chay voi Python toan cuc
 VENV_PYTHON = os.path.abspath(os.path.join(os.path.dirname(__file__), "ai-service", ".venv", "Scripts", "python.exe"))
 try:
     import fastapi
@@ -17,15 +17,15 @@ except ModuleNotFoundError:
     else:
         raise
 
-# Đảm bảo in tiếng Việt có dấu an toàn trên Terminal Windows
+# Dam bao in tieng Viet co dau an toan tren Terminal Windows
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-# Import trực tiếp hàm lõi từ hybrid_service
+# Import truc tiep ham loi tu hybrid_service
 sys.path.append(os.path.abspath("ai-service"))
 import hybrid_service
 
-# Cấu hình kết nối MySQL
+# Cau hinh ket noi MySQL
 DB_HOST = os.getenv("DB_HOST", "localhost")
 DB_PORT = int(os.getenv("DB_PORT", "3306"))
 DB_USER = os.getenv("DB_USER", "root")
@@ -38,16 +38,14 @@ def trace_user_hybrid_calculation(user_id: int, top_k: int = 5):
     print("   Công nghệ: Vector 384-d FAISS + Adjusted Cosine CF + Dynamic Weighting + Booking Boost")
     print("=" * 100)
 
-    # Nạp context FAISS và metadata nếu chưa có
+    # Nap context FAISS va metadata neu chua co
     hybrid_service.ensure_context_loaded()
     movies_meta = hybrid_service._movies_metadata
     id_to_idx = hybrid_service._id_to_idx
     movie_vectors = hybrid_service._movie_vectors
     global_max_pop = hybrid_service._global_max_pop
 
-    # -------------------------------------------------------------------------
-    # BƯỚC 1: TRÍCH XUẤT HỒ SƠ NGƯỜI DÙNG TỪ CƠ SỞ DỮ LIỆU
-    # -------------------------------------------------------------------------
+    # Buoc 1: Trich xuat ho so nguoi dung tu co so du lieu
     print(f"\n[BƯỚC 1] TRÍCH XUẤT HỒ SƠ NGƯỜI DÙNG TỪ DATABASE (User ID: {user_id})")
     conn = pymysql.connect(host=DB_HOST, port=DB_PORT, user=DB_USER, password=DB_PASS, database=DB_NAME, charset="utf8mb4")
     try:
@@ -62,7 +60,7 @@ def trace_user_hybrid_calculation(user_id: int, top_k: int = 5):
     else:
         print(f"  • Người dùng mới (ID {user_id} chưa lưu trong bảng users hoặc kiểm thử Cold-Start)")
 
-    # 1.1 Lịch sử đánh giá (Ratings)
+    # 1.1 Lich su danh gia (Ratings)
     user_ratings = hybrid_service.get_user_ratings_from_db(user_id)
     num_ratings = len(user_ratings)
     print(f"  • Tổng số lượt đánh giá phim: {num_ratings} ratings")
@@ -72,7 +70,7 @@ def trace_user_hybrid_calculation(user_id: int, top_k: int = 5):
         user_mean = np.mean(scores)
         print(f"  • Điểm đánh giá trung bình (r̄_u): {user_mean:.2f} / 10.0 điểm")
         
-        # In mẫu 4 phim đánh giá cao nhất
+        # In mau 4 phim danh gia cao nhat
         top_rated = sorted(user_ratings.items(), key=lambda x: x[1], reverse=True)[:4]
         print("  • Mẫu các phim đánh giá cao nhất:")
         for m_id, s in top_rated:
@@ -82,7 +80,7 @@ def trace_user_hybrid_calculation(user_id: int, top_k: int = 5):
         user_mean = 6.0
         print("  • Chưa có lịch sử đánh giá phim nào.")
 
-    # 1.2 Lịch sử đặt vé (Bookings)
+    # 1.2 Lich su dat ve (Bookings)
     booked_ids, booked_genres, booked_directors = hybrid_service.get_user_bookings_from_db(user_id)
     print(f"  • Tổng số vé xem phim đã đặt thành công: {len(booked_ids)} vé")
     if booked_ids:
@@ -92,9 +90,7 @@ def trace_user_hybrid_calculation(user_id: int, top_k: int = 5):
         print(f"  • Thể loại rạp yêu thích ghi nhận: {', '.join(sorted(list(booked_genres))) if booked_genres else 'Không rõ'}")
         print(f"  • Đạo diễn rạp yêu thích ghi nhận: {', '.join(sorted(list(booked_directors))) if booked_directors else 'Không rõ'}")
 
-    # -------------------------------------------------------------------------
-    # BƯỚC 2: XÁC ĐỊNH TRỌNG SỐ THÍCH ỨNG ĐỘNG (DYNAMIC ADAPTIVE WEIGHTS)
-    # -------------------------------------------------------------------------
+    # Buoc 2: Xac dinh trong so thich ung dong (Dynamic adaptive weights)
     print(f"\n" + "-" * 100)
     print("[BƯỚC 2] XÁC ĐỊNH TRỌNG SỐ LAI THÍCH ỨNG ĐỘNG α_u DỰA TRÊN SỐ LƯỢNG ĐÁNH GIÁ")
     alpha_cb, status_label = hybrid_service.compute_dynamic_alpha(num_ratings)
@@ -106,15 +102,13 @@ def trace_user_hybrid_calculation(user_id: int, top_k: int = 5):
     print(f"  • Trọng số Collaborative Filtering (α_cf): {alpha_cf:.2f} ({alpha_cf*100:.0f}%)")
     print(f"  --> Tổng kiểm tra chuẩn hóa: α_cb + α_cf = {alpha_cb + alpha_cf:.2f} = 100%")
 
-    # -------------------------------------------------------------------------
-    # BƯỚC 3: XÂY DỰNG VECTOR SỞ THÍCH NGƯỜI DÙNG & TÍNH ĐIỂM CONTENT-BASED
-    # -------------------------------------------------------------------------
+    # Buoc 3: Xay dung vector so thich nguoi dung & tinh diem content-based
     print(f"\n" + "-" * 100)
     print("[BƯỚC 3] TỔNG HỢP VECTOR SỞ THÍCH p_u (384-D) & TÍNH ĐIỂM CONTENT-BASED (S_CB)")
     profile_vector = np.zeros(384, dtype=np.float32)
     has_profile = False
 
-    # Phim đánh giá cao
+    # Phim danh gia cao
     rated_count_used = 0
     for m_id, score in user_ratings.items():
         if score >= 6.0 and m_id in id_to_idx:
@@ -124,12 +118,12 @@ def trace_user_hybrid_calculation(user_id: int, top_k: int = 5):
             has_profile = True
             rated_count_used += 1
 
-    # Phim đã đặt vé
+    # Phim da dat ve
     booked_count_used = 0
     for b_id in booked_ids:
         if b_id in id_to_idx:
             idx = id_to_idx[b_id]
-            profile_vector += 1.25 * movie_vectors[idx]  # Hệ số cam kết mạnh
+            profile_vector += 1.25 * movie_vectors[idx]  # He so cam ket manh
             has_profile = True
             booked_count_used += 1
 
@@ -146,7 +140,7 @@ def trace_user_hybrid_calculation(user_id: int, top_k: int = 5):
             profile_vector /= norm
         print(f"  • Sau chuẩn hóa L2: ||p_u|| = {np.linalg.norm(profile_vector):.4f} (sẵn sàng cho Cosine Similarity)")
 
-        # Tính Cosine Similarity
+        # Tinh Cosine Similarity
         cosine_sims = np.dot(movie_vectors, profile_vector)
         print("  • Công thức chấm điểm Content-Based đa tiêu chí:")
         print("      S_CB = 0.70 × Cosine_Similarity + 0.20 × Bayesian_Rating + 0.10 × Log_Popularity")
@@ -172,9 +166,7 @@ def trace_user_hybrid_calculation(user_id: int, top_k: int = 5):
             s_cb = 0.70 * bayesian + 0.30 * pop
             cb_scores[cand_id] = round(float(s_cb), 4)
 
-    # -------------------------------------------------------------------------
-    # BƯỚC 4: TÍNH ĐIỂM COLLABORATIVE FILTERING & CHUẨN HÓA MIN-MAX
-    # -------------------------------------------------------------------------
+    # Buoc 4: Tinh diem collaborative filtering & chuan hoa min-max
     print(f"\n" + "-" * 100)
     print("[BƯỚC 4] TÍNH ĐIỂM DỰ ĐOÁN COLLABORATIVE FILTERING & CHUẨN HÓA MIN-MAX (S_CF_norm)")
     cf_scores = {}
@@ -192,15 +184,13 @@ def trace_user_hybrid_calculation(user_id: int, top_k: int = 5):
     print("  • Công thức chuẩn hóa điểm CF về thang [0.0, 1.0]:")
     print("      S_CF_norm = (Predicted_Score - 1.0) / 9.0  (với fallback = r̄_u = {:.2f})".format(user_mean))
 
-    # -------------------------------------------------------------------------
-    # BƯỚC 5: TÍNH ĐIỂM LAI TỔNG HỢP & XÉT DUYỆT BOOKING BOOSTING (+20%)
-    # -------------------------------------------------------------------------
+    # Buoc 5: Tinh diem lai tong hop & xet duyet booking boosting (+20%)
     print(f"\n" + "-" * 100)
     print("[BƯỚC 5] TỔ HỢP ĐIỂM LAI & ÁP DỤNG HỆ SỐ KHUẾCH ĐẠI ĐẶT VÉ (BOOKING BOOST +20%)")
     print(f"  • Công thức điểm lai gốc : S_hybrid = ({alpha_cb:.2f} × S_CB) + ({alpha_cf:.2f} × S_CF_norm)")
     print(f"  • Điều kiện Booking Boost: Nếu phim cùng Đạo diễn hoặc cùng Thể loại user đã đặt vé -> S_final = S_hybrid × 1.20")
 
-    # Gọi hàm chính thức để lấy kết quả chuẩn
+    # Goi ham chinh thuc de lay ket qua chuan
     res = hybrid_service.generate_hybrid_recommendations(user_id=user_id, top_k=top_k)
 
     print("\n" + "=" * 100)

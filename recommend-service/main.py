@@ -18,7 +18,7 @@ try:
 except ImportError:  # pragma: no cover
     faiss = None
 
-# Nạp cấu hình môi trường
+# Nap bien moi truong
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 load_dotenv(os.path.join(BASE_DIR, "..", ".env"))
@@ -32,7 +32,7 @@ except (ImportError, ValueError):
 
 INTERNAL_SECRET = os.getenv("CF_INTERNAL_SECRET") or ""
 
-# Đường dẫn nạp Artifacts (Vectors, Metadata, FAISS)
+# Tim thu muc chua file embeddings
 def resolve_embeddings_dir() -> str:
     env_dir = os.getenv("EMBEDDINGS_DIR")
     if env_dir and os.path.isdir(env_dir):
@@ -69,10 +69,7 @@ def normalize_release_date(val: Any) -> str:
 
 
 def load_artifacts(allow_missing: bool = True) -> bool:
-    """
-    Nạp dữ liệu ma trận vector và metadata từ artifacts được chuẩn bị sẵn.
-    Hoàn toàn read-only, không sửa đổi file trên đĩa.
-    """
+    """Nap ma tran vector, metadata va FAISS index tu dia o che do chi doc."""
     global _last_loaded_mtime
     if not (os.path.exists(VECTORS_PATH) and os.path.exists(METADATA_PATH)):
         if allow_missing:
@@ -99,7 +96,7 @@ def load_artifacts(allow_missing: bool = True) -> bool:
 
         id_to_idx = {int(m["id"]): idx for idx, m in enumerate(movies_metadata)}
 
-        # Cập nhật context đồng bộ cho cả Content-Based và Hybrid
+        # Cap nhat context dung chung cho Content-Based va Hybrid
         hybrid.set_hybrid_context(
             faiss_index=faiss_index,
             movie_vectors=movie_vectors,
@@ -117,25 +114,23 @@ def load_artifacts(allow_missing: bool = True) -> bool:
             raise
         return False
 
-# LIFECYCLE MANAGEMENT
+# Quan ly vong doi ung dung
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Khởi động nạp artifacts
     load_artifacts(allow_missing=True)
 
-    # Khởi tạo và nạp CF rating cache qua Interaction Service Internal API
+    # Nap cache danh gia CF tu Interaction Service
     try:
         collaborative.load_data_from_db()
     except Exception as exc:
         print(f"[WARN] Khởi tạo CF cache thất bại: {exc}")
 
-    # Khởi động Background Scheduler làm mới CF cache định kỳ 5 phút
+    # Khoi dong tac vu nen cap nhat cache CF moi 5 phut
     collaborative.start_refresh_scheduler(interval_minutes=5)
     print("[INFO] Recommendation Service đã khởi động Background Task cập nhật cache.")
 
     yield
 
-    # Shutdown
     collaborative.stop_refresh_scheduler()
     print("[INFO] Recommendation Service đã tắt Background Task và giải phóng tài nguyên.")
 
@@ -168,7 +163,7 @@ app.add_middleware(
 )
 
 
-# HEALTH CHECKS
+# Kiem tra trang thai dich vu
 @app.get("/api/v1/recommend/health", tags=["Health"], summary="Kiểm tra trạng thái Recommendation Service", description="Kiểm tra sức khỏe dịch vụ đề xuất phim và trạng thái nạp dữ liệu vector.")
 @app.get("/health", tags=["Health"], summary="Kiểm tra trạng thái Recommendation Service (rút gọn)", description="Kiểm tra sức khỏe dịch vụ đề xuất phim.")
 def recommend_health():
@@ -198,13 +193,10 @@ def cf_health():
     }
 
 
-# CONTENT-BASED RECOMMENDATION
+# Endpoint goi y theo noi dung
 @app.get("/api/v1/recommend/similar/{movie_id}", tags=["Content-Based"], summary="Gợi ý phim tương tự nội dung", description="Gợi ý các bộ phim có nội dung tương tự nhất dựa trên Exact Vector Cosine Similarity và điểm chất lượng tổng hợp.")
 def get_similar_movies(movie_id: int, top_k: int = Query(default=10, ge=1, le=100)):
-    """
-    Gợi ý các bộ phim có nội dung tương tự nhất dựa trên Exact Vector Cosine Similarity
-    và điểm chất lượng tổng hợp S_CB = 0.70 * sim + 0.20 * bayesian + 0.10 * pop_norm.
-    """
+    """Goi y danh sach phim tuong tu noi dung voi movie_id."""
     ctx = content_based.get_context()
     if ctx is None or ctx.total_movies == 0:
         raise HTTPException(status_code=503, detail="Dữ liệu phim và vector chưa sẵn sàng trên Recommendation Service")
@@ -261,7 +253,7 @@ def get_similar_movies(movie_id: int, top_k: int = Query(default=10, ge=1, le=10
     }
 
 
-# COLLABORATIVE FILTERING ENDPOINTS
+# Endpoint loc cong tac
 @app.post(
     "/api/v1/cf/recommend",
     response_model=collaborative.CollaborativeResponse,
@@ -283,7 +275,7 @@ def collaborative_recommend(request: collaborative.CollaborativeRequest):
 
 @app.post("/api/v1/cf/refresh", tags=["Collaborative Filtering"], include_in_schema=False)
 def refresh_cache(x_internal_secret: Optional[str] = Header(None)):
-    """API làm mới cache đánh giá thủ công, bắt buộc Header bảo mật (fail-closed)."""
+    """Lam moi cache danh gia thu cong, yeu cau khoa bao mat noi bo."""
     configured_secret = collaborative.INTERNAL_SECRET
     if not configured_secret:
         raise HTTPException(
@@ -306,18 +298,14 @@ def refresh_cache(x_internal_secret: Optional[str] = Header(None)):
     }
 
 
-# HYBRID RECOMMENDATION ROUTER
 app.include_router(hybrid.router)
 
 
-# ARTIFACTS SYNC & RELOAD ENDPOINT (INTERNAL)
+# Endpoint noi bo tai lai artifacts sau khi dong bo phim
 @app.post("/api/v1/recommend/sync/reload", tags=["Sync"], include_in_schema=False)
 @app.post("/api/v1/recommend/reload", tags=["Sync"], include_in_schema=False)
 def reload_artifacts_endpoint(x_internal_secret: Optional[str] = Header(None)):
-    """
-    Endpoint bảo vệ nội bộ nhận tín hiệu từ ai-service sau khi Movie Sync hoàn tất
-    để nạp lại movie_vectors.npy và movies_metadata.pkl mà không cần restart container.
-    """
+    """Tai lai vector va metadata tu dia khi nhan tin hieu dong bo tu ai-service."""
     configured_secret = collaborative.INTERNAL_SECRET
     if not configured_secret:
         raise HTTPException(

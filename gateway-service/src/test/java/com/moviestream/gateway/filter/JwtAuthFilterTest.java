@@ -241,7 +241,7 @@ class JwtAuthFilterTest {
         MockServerHttpRequest request = MockServerHttpRequest
                 .get("/api/v1/user/profile")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                .header("X-User-Role", "ADMIN") // Attacker sends spoofed header
+                .header("X-User-Role", "ADMIN") // Gia lap client gui header gia mao
                 .build();
         ServerWebExchange exchange = MockServerWebExchange.from(request);
 
@@ -254,7 +254,7 @@ class JwtAuthFilterTest {
         filter.filter(exchange, chain).block();
 
         assertThat(filteredExchange.get()).isNotNull();
-        // The forwarded role MUST be USER (from claims), not ADMIN
+        // Quyen chuyen tiep phai la USER tu claims, khong phai ADMIN
         assertThat(filteredExchange.get().getRequest().getHeaders().getFirst("X-User-Role")).isEqualTo("USER");
     }
 
@@ -429,11 +429,11 @@ class JwtAuthFilterTest {
         MockServerHttpRequest req = MockServerHttpRequest.get("/api/v1//admin/users").build();
         ServerWebExchange exchange = MockServerWebExchange.from(req);
 
-        // Không có token -> 401
+        // Khong co token -> 401
         filter.filter(exchange, ex -> Mono.empty()).block();
         assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
 
-        // Có token USER -> 403 Forbidden
+        // Co token USER -> 403 Forbidden
         String userToken = createToken("user@test.com", "USER", 1, "Tester", Duration.ofHours(1));
         MockServerHttpRequest userReq = MockServerHttpRequest.get("/api/v1//admin/users")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken)

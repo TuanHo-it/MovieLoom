@@ -11,10 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
-/**
- * Internal API phục vụ liên lạc giữa các microservices (không công khai qua Gateway).
- * Được bảo vệ bắt buộc bởi InternalSecretFilter (X-Internal-Secret).
- */
+// API noi bo giua cac service, bao ve bang X-Internal-Secret
 @Hidden
 @RestController
 @RequestMapping("/internal")
@@ -26,10 +23,7 @@ public class InternalUserController {
         this.userRepository = userRepository;
     }
 
-    /**
-     * GET /internal/users/{id}
-     * Trả về thông tin tối thiểu (id, email) để Recommend Service ánh xạ legacy booking user_id.
-     */
+    // Tra ve id va email de Recommend Service anh xa user_id
     @GetMapping("/users/{id}")
     public ResponseEntity<?> getInternalUserLookup(@PathVariable Long id) {
         return userRepository.findById(id)

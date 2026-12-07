@@ -1,7 +1,4 @@
-/* 
- * swagger-custom.css — Centralized Gateway Swagger UI Custom Styles
- * Disables 'Try it out' for VNPay Return and IPN callbacks to enforce read-only specification.
- */
+/* An nut Try it out cho cac callback VNPay de chi xem tai lieu */
 .opblock[id*="vnpay-return"] .try-out,
 .opblock[id*="vnpay_return"] .try-out,
 .opblock[id*="vnpay-ipn"] .try-out,

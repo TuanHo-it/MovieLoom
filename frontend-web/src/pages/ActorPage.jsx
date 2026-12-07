@@ -9,7 +9,7 @@ import { apiUrl } from '../config/api';
 
 const TMDB_KEY = import.meta.env.VITE_TMDB_API_KEY;
 
-// Lấy ảnh diễn viên từ TMDB API
+// Lay anh dien vien tu TMDB
 async function fetchActorFromTMDB(actorName) {
   if (!TMDB_KEY || TMDB_KEY === 'your_tmdb_api_key_here') return null;
   try {
@@ -34,7 +34,7 @@ async function fetchActorFromTMDB(actorName) {
   }
 }
 
-// Helper tạo avatar initials khi không có ảnh
+// Tao avatar chu cai dau khi khong co anh
 function ActorInitials({ name, size = 'md' }) {
   const initials = name
     .split(' ')
@@ -49,7 +49,7 @@ function ActorInitials({ name, size = 'md' }) {
     lg: 'w-28 h-28 text-3xl sm:w-36 sm:h-36',
   };
 
-  // Generate a consistent hue from name
+  // Tao mau nen co dinh theo ten
   let hash = 0;
   for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
   const hue = Math.abs(hash) % 360;
@@ -74,7 +74,6 @@ export default function ActorPage() {
   const [loadingActor, setLoadingActor] = useState(true);
   const [loadingMovies, setLoadingMovies] = useState(true);
 
-  // Fetch actor info from TMDB
   useEffect(() => {
     if (!actorName) return;
     setLoadingActor(true);
@@ -84,7 +83,6 @@ export default function ActorPage() {
     });
   }, [actorName]);
 
-  // Fetch movies from local backend
   useEffect(() => {
     if (!actorName) return;
     setLoadingMovies(true);
@@ -102,7 +100,6 @@ export default function ActorPage() {
       <Navbar />
 
       <div className="max-w-6xl mx-auto px-4 sm:px-8 lg:px-12 pt-6 pb-16">
-        {/* Back button */}
         <button
           onClick={() => navigate(-1)}
           className="flex items-center gap-2 text-xs text-slate-500 hover:text-[#ffb800] transition mb-8 cursor-pointer font-mono"
@@ -110,9 +107,8 @@ export default function ActorPage() {
           <ArrowLeft size={15} /> Quay lại
         </button>
 
-        {/* Actor Hero */}
+        {/* Thong tin dien vien */}
         <div className="flex flex-col sm:flex-row items-center sm:items-end gap-7 pb-8 border-b border-white/[0.06] mb-10">
-          {/* Avatar */}
           <div className="shrink-0">
             {loadingActor ? (
               <Skeleton className="w-28 h-28 sm:w-36 sm:h-36 rounded-full" />
@@ -127,7 +123,6 @@ export default function ActorPage() {
             )}
           </div>
 
-          {/* Info */}
           <div className="text-center sm:text-left">
             <p className="text-xs font-mono text-slate-500 uppercase tracking-widest mb-1">Diễn viên</p>
             <h1 className="text-3xl sm:text-4xl font-black text-white">{actorName}</h1>
@@ -149,7 +144,7 @@ export default function ActorPage() {
           </div>
         </div>
 
-        {/* Movie Grid */}
+        {/* Danh sach phim da tham gia */}
         <div>
           <h2 className="text-lg font-bold text-white mb-5">
             Phim đã tham gia

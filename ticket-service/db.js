@@ -1,14 +1,9 @@
-/**
- * db.js — MySQL Database connection and table initialization for Ticket Service
- *
- * Kết nối tới MySQL database sử dụng connection pool.
- * Đảm bảo cô lập database kiểm thử và an toàn schema.
- */
+// Ket noi MySQL pool va khoi tao bang cho Ticket Service
 
 const mysql = require('mysql2/promise');
 const { DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, DB_SSL, DB_SSL_REJECT_UNAUTHORIZED, NODE_ENV } = require('./config/env');
 
-// Kiểm tra phòng ngừa lỗi ghi nhầm vào production/development database khi chạy test
+// Chan ket noi nham vao database chinh khi chay test
 if (NODE_ENV === 'test' && (DB_NAME === 'movieloom_db' || DB_NAME === 'movieloom_ticket_db')) {
     throw new Error(`[SECURITY FATAL] Tuyệt đối không được kết nối đến ${DB_NAME} trong môi trường kiểm thử!`);
 }
@@ -27,9 +22,7 @@ const pool = mysql.createPool({
     keepAliveInitialDelay: 0,
 });
 
-/**
- * Khởi tạo cấu trúc bảng trong cơ sở dữ liệu nếu chưa tồn tại
- */
+// Khoi tao hoac xac thuc cau truc bang trong database
 async function initDatabase() {
     let connection;
     try {
@@ -38,14 +31,14 @@ async function initDatabase() {
 
         const shouldAutoInit = NODE_ENV === 'test' || process.env.DB_AUTO_INIT === 'true';
         if (!shouldAutoInit) {
-            // Schema được quản lý bằng versioned migrations; tài khoản runtime chỉ có quyền DML.
+            // Schema quan ly qua migration, runtime chi kiem tra bang ton tai
             await connection.query('SELECT 1 FROM bookings LIMIT 1');
             await connection.query('SELECT 1 FROM booking_seats LIMIT 1');
             console.log(`[DB] Đã xác thực schema bookings & booking_seats trên ${DB_NAME} (validate mode)`);
             return true;
         }
 
-        // 1. Tạo bảng bookings
+        // Tao bang bookings
         await connection.query(`
             CREATE TABLE IF NOT EXISTS bookings (
                 id VARCHAR(50) PRIMARY KEY COMMENT 'Mã đặt vé duy nhất',
@@ -81,7 +74,7 @@ async function initDatabase() {
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
         `);
 
-        // 2. Tạo bảng booking_seats (chi tiết ghế để tra cứu và chống đặt trùng)
+        // Tao bang booking_seats de tra cuu va chong dat trung
         await connection.query(`
             CREATE TABLE IF NOT EXISTS booking_seats (
                 id BIGINT AUTO_INCREMENT PRIMARY KEY,

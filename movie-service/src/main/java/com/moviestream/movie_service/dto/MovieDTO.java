@@ -50,7 +50,6 @@ public class MovieDTO {
         this.createdAt = createdAt;
     }
 
-    // Static Mapper Method
     public static MovieDTO fromEntity(Movie entity) {
         if (entity == null) {
             return null;

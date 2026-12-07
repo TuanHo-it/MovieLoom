@@ -19,10 +19,8 @@ DB_USER = os.getenv("DB_USER", "root")
 DB_PASS = os.getenv("DB_PASS", "123456")
 DB_NAME = os.getenv("DB_NAME", "movieloom_db")
 
-# ==============================================================================
-# PHÂN CỤM DANH MỤC PHIM MỞ RỘNG (160 PHIM TỪ TMDB DATASET)
-# Các ID đều tồn tại trong bảng movies và có vector embedding FAISS 384-chiều
-# ==============================================================================
+# Phan cum danh muc phim mo rong (160 Phim tu TMDB dataset)
+# Cac ID deu ton tai trong bang movies va co vector embedding FAISS 384-chieu
 GENRE_POOLS = {
     "scifi_action": [
         155, 1891, 157336, 27205, 11, 122, 120, 121, 105, 111,
@@ -56,15 +54,15 @@ def generate_benchmark_data(num_users=100, min_ratings=28, max_ratings=36, seed=
     ratings_data = []
     bookings_data = []
 
-    # Start date for timeline (khoảng thời gian 9 tháng để mô phỏng tương tác thực)
+    # Start date for timeline (khoang thoi gian 9 thang de mo phong tuong tac thuc)
     base_start_date = datetime(2026, 1, 10, 8, 0, 0)
 
     for uid in range(1, num_users + 1):
-        email = f"user_{uid}@movieloom.vn" if uid > 10 else None  # Giữ nguyên email cho 10 user gốc
+        email = f"user_{uid}@movieloom.vn" if uid > 10 else None  # Giu nguyen email cho 10 user goc
         full_name = f"MovieLoom Tester {uid}"
         users_data.append((uid, email, full_name))
 
-        # Phân chia persona người dùng theo tỷ lệ chuẩn
+        # Phan chia persona nguoi dung theo ty le chuan
         persona_bucket = uid % 5
         if persona_bucket == 1:
             primary, secondary, dislike = "scifi_action", "fantasy_adventure", "animation_family"
@@ -74,28 +72,28 @@ def generate_benchmark_data(num_users=100, min_ratings=28, max_ratings=36, seed=
             primary, secondary, dislike = "drama_classics", "scifi_action", "animation_family"
         elif persona_bucket == 4:
             primary, secondary, dislike = "fantasy_adventure", "animation_family", "drama_classics"
-        else:  # Bridge/Omnivore users (Đa gu: giúp kết nối ma trận Adjusted Cosine)
+        else:  # Bridge/Omnivore users (Da gu: giup ket noi ma tran Adjusted Cosine)
             primary, secondary, dislike = "scifi_action", "drama_classics", None
 
-        # Mỗi user đánh giá từ min_ratings đến max_ratings
+        # Moi user danh gia tu min_ratings den max_ratings
         num_ratings = random.randint(min_ratings, max_ratings)
         chosen_movies = []
 
-        # 1. 55% từ thể loại yêu thích chính (Điểm cao: 8, 9, 10)
+        # 1. 55% tu the loai yeu thich chinh (Diem cao: 8, 9, 10)
         p_count = int(num_ratings * 0.55)
         p_candidates = [m for m in GENRE_POOLS[primary] if m not in [x[0] for x in chosen_movies]]
         for m in random.sample(p_candidates, min(p_count, len(p_candidates))):
             score = random.choices([8, 9, 10], weights=[0.25, 0.45, 0.30])[0]
             chosen_movies.append((m, score))
 
-        # 2. 25% từ thể loại phụ (Điểm khá: 7, 8, 9)
+        # 2. 25% tu the loai phu (Diem kha: 7, 8, 9)
         s_count = int(num_ratings * 0.25)
         s_candidates = [m for m in GENRE_POOLS[secondary] if m not in [x[0] for x in chosen_movies]]
         for m in random.sample(s_candidates, min(s_count, len(s_candidates))):
             score = random.choices([7, 8, 9], weights=[0.35, 0.45, 0.20])[0]
             chosen_movies.append((m, score))
 
-        # 3. 15% từ thể loại không thích (Điểm thấp: 2, 3, 4, 5)
+        # 3. 15% tu the loai khong thich (Diem thap: 2, 3, 4, 5)
         if dislike:
             d_count = num_ratings - len(chosen_movies)
             d_candidates = [m for m in GENRE_POOLS[dislike] if m not in [x[0] for x in chosen_movies]]
@@ -103,10 +101,10 @@ def generate_benchmark_data(num_users=100, min_ratings=28, max_ratings=36, seed=
                 score = random.choices([2, 3, 4, 5], weights=[0.20, 0.35, 0.30, 0.15])[0]
                 chosen_movies.append((m, score))
 
-        # Xáo trộn ngẫu nhiên trước khi gán mốc thời gian để điểm cao và điểm thấp phân bổ tự nhiên trong năm
+        # Xao tron ngau nhien truoc khi gan moc thoi gian de diem cao va diem thap phan bo tu nhien trong nam
         random.shuffle(chosen_movies)
 
-        # Sắp xếp thời gian đánh giá tăng dần theo chuỗi thời gian (Chronological Timestamps)
+        # Sap xep thoi gian danh gia tang dan theo chuoi thoi gian (Chronological Timestamps)
         user_start_day = random.randint(0, 20)
         curr_time = base_start_date + timedelta(days=user_start_day)
 
@@ -115,8 +113,8 @@ def generate_benchmark_data(num_users=100, min_ratings=28, max_ratings=36, seed=
             created_at = curr_time.strftime("%Y-%m-%d %H:%M:%S")
             ratings_data.append((uid, mid, score, created_at, created_at))
 
-        # 4. Sinh dữ liệu Đặt vé (Bookings) cho các users (kích hoạt tính năng Booking Boosting)
-        # 50 users đầu tiên sẽ có 1 - 2 lượt đặt vé các phim bom tấn trong gu của họ
+        # 4. Sinh du lieu Dat ve (Bookings) cho cac users (kich hoat tinh nang Booking Boosting)
+        # 50 users dau tien se co 1 - 2 luot dat ve cac phim bom tan trong gu cua ho
         if uid <= 50:
             top_movies_of_user = [m for m, sc in chosen_movies if sc >= 9]
             if top_movies_of_user:
@@ -169,19 +167,19 @@ def seed_database(num_users=100, min_ratings=28, max_ratings=36):
 
     try:
         with conn.cursor() as cur:
-            # 1. Đảm bảo người dùng trong bảng users (id 11 đến num_users)
+            # 1. Dam bao nguoi dung trong bang users (id 11 den num_users)
             user_insert = """
                 INSERT INTO users (id, email, full_name, password, role, created_at)
                 VALUES (%s, %s, %s, '$2a$10$DUMMY_BENCHMARK_HASH', 'USER', NOW(6))
                 ON DUPLICATE KEY UPDATE full_name = VALUES(full_name);
             """
             for uid, email, full_name in users_data:
-                if email:  # Không ghi đè email của 10 users mẫu đầu tiên
+                if email:  # Khong ghi de email cua 10 users mau dau tien
                     cur.execute(user_insert, (uid, email, full_name))
             conn.commit()
             print(f"[1/3] Đã đồng bộ tài khoản người dùng (users table).")
 
-            # 2. Xóa sạch bảng movie_ratings và nạp mới toàn bộ bộ benchmark mở rộng
+            # 2. Xoa sach bang movie_ratings va nap moi toan bo bo benchmark mo rong
             cur.execute("DELETE FROM movie_ratings WHERE user_id > 0")
             rating_insert = """
                 INSERT INTO movie_ratings (user_id, movie_id, score, created_at, updated_at)
@@ -191,8 +189,8 @@ def seed_database(num_users=100, min_ratings=28, max_ratings=36):
             conn.commit()
             print(f"[2/3] Đã nạp thành công {len(ratings_data)} ratings vào bảng 'movie_ratings'!")
 
-            # 3. Nạp dữ liệu đặt vé mẫu vào bảng bookings để kích hoạt Booking Boosting
-            # Xóa các booking benchmark cũ nếu có
+            # 3. Nap du lieu dat ve mau vao bang bookings de kich hoat Booking Boosting
+            # Xoa cac booking benchmark cu neu co
             cur.execute("DELETE FROM bookings WHERE qr_code LIKE 'QR_BENCHMARK_%' OR id LIKE 'BK_BENCHMARK_%'")
             booking_insert = """
                 INSERT INTO bookings (
@@ -211,7 +209,7 @@ def seed_database(num_users=100, min_ratings=28, max_ratings=36):
             conn.commit()
             print(f"[3/3] Đã nạp thành công {len(bookings_data)} vé xem phim (status='CONFIRMED') vào 'bookings' kèm thông tin phim chuẩn!")
 
-            # 4. Xuất file backup SQL: benchmark_movie_ratings.sql
+            # 4. Xuat file backup SQL: benchmark_movie_ratings.sql
             sql_file_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "benchmark_movie_ratings.sql")
             with open(sql_file_path, "w", encoding="utf-8") as f:
                 f.write("-- ==============================================================================\n")

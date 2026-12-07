@@ -15,7 +15,7 @@ export default function MyTicketsPage() {
     const [error, setError] = useState(null);
     const [cancellingId, setCancellingId] = useState(null);
     const [payingId, setPayingId] = useState(null);
-    const [filter, setFilter] = useState('all'); // all | CONFIRMED | PENDING_PAYMENT | CANCELLED
+    const [filter, setFilter] = useState('all'); // Gia tri: all, CONFIRMED, PENDING_PAYMENT, CANCELLED
 
     const loadTickets = async () => {
         setLoading(true);
@@ -45,7 +45,7 @@ export default function MyTicketsPage() {
         setCancellingId(ticketId);
         try {
             await cancelTicket(ticketId);
-            // Cập nhật local state thay vì gọi lại API
+            // Cap nhat trang thai tren giao dien thay vi goi lai API
             setTickets(prev => prev.map(t =>
                 t.id === ticketId
                     ? { ...t, status: 'CANCELLED', paymentStatus: t.paymentStatus === 'PAID' ? 'PAID' : 'FAILED' }
@@ -94,7 +94,6 @@ export default function MyTicketsPage() {
             <Navbar />
 
             <div className="max-w-5xl mx-auto px-4 sm:px-8 lg:px-12 pt-6 pb-16">
-                {/* Header */}
                 <button
                     onClick={() => navigate(-1)}
                     className="flex items-center gap-2 text-xs font-mono text-gray-400 hover:text-[#ffb800] transition mb-5 cursor-pointer"
@@ -119,7 +118,7 @@ export default function MyTicketsPage() {
                     </button>
                 </div>
 
-                {/* Stats */}
+                {/* Thong ke so luong ve */}
                 {!loading && tickets.length > 0 && (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
                         {[
@@ -136,7 +135,7 @@ export default function MyTicketsPage() {
                     </div>
                 )}
 
-                {/* Filter tabs */}
+                {/* Bo loc trang thai ve */}
                 {!loading && tickets.length > 0 && (
                     <div className="flex flex-wrap gap-2 mb-5">
                         {[
@@ -157,7 +156,6 @@ export default function MyTicketsPage() {
                     </div>
                 )}
 
-                {/* Loading */}
                 {loading && (
                     <div className="flex flex-col items-center justify-center py-24 gap-3">
                         <Loader2 size={36} className="animate-spin text-[#ffb800]" />
@@ -165,7 +163,6 @@ export default function MyTicketsPage() {
                     </div>
                 )}
 
-                {/* Error */}
                 {!loading && error && (
                     <div className="flex flex-col items-center gap-4 py-16">
                         <div className="flex items-center gap-3 p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-sm">
@@ -180,7 +177,6 @@ export default function MyTicketsPage() {
                     </div>
                 )}
 
-                {/* Empty state */}
                 {!loading && !error && tickets.length === 0 && (
                     <div className="flex flex-col items-center justify-center py-24 gap-5 text-center">
                         <div className="w-20 h-20 rounded-full bg-white/5 flex items-center justify-center">
@@ -199,7 +195,7 @@ export default function MyTicketsPage() {
                     </div>
                 )}
 
-                {/* Tickets list */}
+                {/* Danh sach ve */}
                 {!loading && !error && filteredTickets.length > 0 && (
                     <div className="space-y-4">
                         {filteredTickets.map(ticket => {
@@ -218,7 +214,6 @@ export default function MyTicketsPage() {
                                             : 'border-white/8 bg-white/[0.02]'}`}
                                 >
                                     <div className="flex flex-col sm:flex-row gap-4 p-4">
-                                        {/* Poster */}
                                         {ticket.moviePoster && (
                                             <div className="shrink-0">
                                                 <img
@@ -229,7 +224,6 @@ export default function MyTicketsPage() {
                                             </div>
                                         )}
 
-                                        {/* Info */}
                                         <div className="flex-1 min-w-0">
                                             <div className="flex items-start justify-between gap-2 flex-wrap">
                                                 <div>
@@ -321,7 +315,7 @@ export default function MyTicketsPage() {
                                         </div>
                                     </div>
 
-                                    {/* QR Code bar (decorative) */}
+                                    {/* Thanh ma ve trang tri */}
                                     {isConfirmed && (
                                         <div className="flex items-center gap-3 px-4 py-2 bg-white/[0.02] border-t border-white/10">
                                             <div className="flex gap-0.5">

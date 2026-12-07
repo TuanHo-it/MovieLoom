@@ -1,17 +1,13 @@
 import React from 'react';
 import Skeleton from '../ui/Skeleton';
 
-/**
- * Skeleton cho từng thẻ phim đơn lẻ (Hỗ trợ cả dạng Grid đứng 2:3 lẫn dạng Row ngang)
- */
+// Skeleton cho the phim dang luoi hoac hang ngang
 export function MovieCardSkeleton({ viewMode = 'grid' }) {
   if (viewMode === 'row') {
     return (
       <div className="flex gap-4 p-4 rounded-2xl bg-[#121215] border border-white/10 overflow-hidden">
-        {/* Poster 2:3 */}
         <Skeleton className="w-28 sm:w-36 aspect-[2/3] shrink-0 rounded-xl" />
 
-        {/* Nội dung bên phải */}
         <div className="flex-1 flex flex-col justify-between py-1 space-y-3">
           <div>
             <div className="flex items-center gap-2 mb-2">
@@ -34,19 +30,16 @@ export function MovieCardSkeleton({ viewMode = 'grid' }) {
     );
   }
 
-  // Dạng Grid 2:3 chuẩn theo MovieRowCard & MoviesPage
+  // Dang luoi 2:3
   return (
     <div className="w-full h-full flex flex-col justify-between rounded-2xl border border-white/10 bg-[#121215] overflow-hidden">
-      {/* Poster */}
       <div className="relative aspect-[2/3] w-full">
         <Skeleton className="w-full h-full rounded-none" />
-        {/* Giả lập badge góc trên */}
         <div className="absolute top-2.5 left-2.5">
           <Skeleton className="h-5 w-14 rounded-md" />
         </div>
       </div>
 
-      {/* Thông tin bên dưới */}
       <div className="p-3 space-y-2">
         <Skeleton className="h-4 w-3/4 rounded" />
         <div className="flex items-center justify-between pt-1">
@@ -58,9 +51,7 @@ export function MovieCardSkeleton({ viewMode = 'grid' }) {
   );
 }
 
-/**
- * Skeleton cho chế độ xem màn ảnh rộng (Widescreen / Backdrop 16:9) trong MoviesPage
- */
+// Skeleton cho che do xem man anh rong 16:9
 export function WidescreenCardSkeleton() {
   return (
     <div className="flex flex-col overflow-hidden rounded-xl border border-white/[0.06] bg-[#0d1117]">
@@ -78,25 +69,19 @@ export function WidescreenCardSkeleton() {
   );
 }
 
-/**
- * Skeleton cho HeroBanner billboard tại trang chủ
- */
+// Skeleton cho banner chinh trang chu
 export function HeroBannerSkeleton() {
   return (
     <div className="w-full bg-[#000000] text-white px-4 sm:px-8 lg:px-12 pt-20 pb-6 sm:pt-24 sm:pb-8 font-sans select-none">
       <div className="max-w-7xl mx-auto flex flex-col lg:flex-row gap-6 items-stretch">
-        {/* Cột trái: Main Banner 68% */}
+        {/* Cot trai: banner chinh */}
         <div className="w-full lg:w-[68%] relative rounded-2xl overflow-hidden bg-[#101014] border border-white/10 aspect-[16/9] shadow-2xl flex flex-col justify-end p-4 sm:p-6 shrink-0">
           <Skeleton className="absolute inset-0 w-full h-full rounded-none" />
-          {/* Lớp phủ mờ */}
           <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent pointer-events-none" />
 
-          {/* Nội dung bên dưới của Hero */}
           <div className="relative z-10 flex items-end gap-4">
-            {/* Poster nổi nhỏ */}
             <Skeleton className="hidden sm:block w-24 sm:w-28 aspect-[2/3] rounded-xl border border-white/20 shrink-0" />
             
-            {/* Tiêu đề và nút bấm */}
             <div className="flex-1 space-y-3">
               <Skeleton className="h-4 w-32 rounded" />
               <Skeleton className="h-7 sm:h-9 w-3/4 rounded" />
@@ -108,7 +93,7 @@ export function HeroBannerSkeleton() {
           </div>
         </div>
 
-        {/* Cột phải: Up next 32% */}
+        {/* Cot phai: danh sach tiep theo */}
         <div className="w-full lg:w-[32%] flex flex-col justify-between rounded-2xl bg-[#0d0d10] border border-white/10 p-4 shadow-xl shrink-0 space-y-3">
           <div className="flex items-center justify-between pb-2 border-b border-white/10">
             <Skeleton className="h-4 w-24 rounded" />
@@ -133,13 +118,10 @@ export function HeroBannerSkeleton() {
   );
 }
 
-/**
- * Skeleton cho cả một hàng phim MovieRow (Header + 6 thẻ phim)
- */
+// Skeleton cho mot hang phim
 export function MovieRowSkeleton({ titleWidth = 'w-56', subtitleWidth = 'w-72', count = 6 }) {
   return (
     <section className="font-sans bg-[#09090A]">
-      {/* Header Row */}
       <div className="flex items-end justify-between mb-3">
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
@@ -150,7 +132,6 @@ export function MovieRowSkeleton({ titleWidth = 'w-56', subtitleWidth = 'w-72', 
           <Skeleton className={`h-3 ${subtitleWidth} rounded ml-3.5`} />
         </div>
 
-        {/* Nút điều hướng giả */}
         <div className="flex items-center gap-2">
           <Skeleton className="h-7 w-7 rounded-lg" />
           <Skeleton className="h-7 w-7 rounded-lg" />
@@ -159,7 +140,6 @@ export function MovieRowSkeleton({ titleWidth = 'w-56', subtitleWidth = 'w-72', 
 
       <div className="h-[1px] bg-gradient-to-r from-[#FFB800]/20 via-white/5 to-transparent mb-4" />
 
-      {/* Grid 6 phim */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
         {Array.from({ length: count }).map((_, i) => (
           <MovieCardSkeleton key={i} />
@@ -169,13 +149,10 @@ export function MovieRowSkeleton({ titleWidth = 'w-56', subtitleWidth = 'w-72', 
   );
 }
 
-/**
- * Skeleton cho hàng Top 10 thịnh hành (Top 3 thẻ lớn + Top 4-10 thẻ nhỏ)
- */
+// Skeleton cho hang top 10 thinh hanh
 export function Top10RowSkeleton() {
   return (
     <section className="font-sans bg-[#09090A]">
-      {/* Header */}
       <div className="flex items-end justify-between mb-3">
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
@@ -186,7 +163,7 @@ export function Top10RowSkeleton() {
         </div>
       </div>
 
-      {/* Top 1, 2, 3 thẻ to */}
+      {/* Top 1 den 3 */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-5">
         {[1, 2, 3].map((i) => (
           <div key={i} className="flex gap-4 p-4 rounded-2xl bg-[#121215] border border-white/10 min-h-[260px]">
@@ -203,7 +180,7 @@ export function Top10RowSkeleton() {
         ))}
       </div>
 
-      {/* Top 4 đến 10 thẻ nhỏ */}
+      {/* Top 4 den 10 */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
         {Array.from({ length: 7 }).map((_, i) => (
           <div key={i} className="rounded-xl overflow-hidden bg-[#121215] border border-white/10 flex flex-col justify-between shadow-md">
@@ -218,16 +195,13 @@ export function Top10RowSkeleton() {
   );
 }
 
-/**
- * Skeleton hoàn chỉnh cho trang MovieDetailPage
- */
+// Skeleton cho trang chi tiet phim
 export function MovieDetailSkeleton() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 pt-6 pb-16 space-y-8 animate-fade-in">
-      {/* Back button */}
       <Skeleton className="h-4 w-32 rounded mb-4" />
 
-      {/* Header Info & Scoreboard */}
+      {/* Thong tin tieu de va diem danh gia */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-white/10">
         <div className="space-y-3">
           <Skeleton className="h-9 sm:h-12 w-80 sm:w-96 rounded-xl" />
@@ -238,16 +212,14 @@ export function MovieDetailSkeleton() {
           </div>
         </div>
 
-        {/* Scoreboard blocks */}
         <div className="flex items-center gap-4">
           <Skeleton className="h-14 w-28 rounded-xl" />
           <Skeleton className="h-14 w-28 rounded-xl" />
         </div>
       </div>
 
-      {/* Media Hero: Poster (left) + Trailer/Backdrop (right) */}
+      {/* Poster ben trai va khung trailer ben phai */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Poster + Buttons (4 cols) */}
         <div className="lg:col-span-4 space-y-4">
           <Skeleton className="aspect-[2/3] w-full rounded-2xl border border-white/10" />
           <div className="grid grid-cols-2 gap-3">
@@ -256,18 +228,15 @@ export function MovieDetailSkeleton() {
           </div>
         </div>
 
-        {/* Right Backdrop / Video player (8 cols) */}
         <div className="lg:col-span-8 space-y-6">
           <Skeleton className="aspect-[16/9] w-full rounded-2xl border border-white/10" />
           
-          {/* Genre chips */}
           <div className="flex items-center gap-2">
             <Skeleton className="h-7 w-20 rounded-full" />
             <Skeleton className="h-7 w-24 rounded-full" />
             <Skeleton className="h-7 w-18 rounded-full" />
           </div>
 
-          {/* Storyline paragraphs */}
           <div className="space-y-2 pt-2">
             <Skeleton className="h-5 w-40 rounded mb-2" />
             <Skeleton className="h-4 w-full rounded" />
@@ -275,7 +244,6 @@ export function MovieDetailSkeleton() {
             <Skeleton className="h-4 w-4/5 rounded" />
           </div>
 
-          {/* Cast row */}
           <div className="pt-4 space-y-3">
             <Skeleton className="h-5 w-32 rounded" />
             <div className="flex items-center gap-4 overflow-hidden">

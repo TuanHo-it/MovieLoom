@@ -15,7 +15,7 @@ public class MovieSpecification {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
-            // 1. Tìm kiếm theo từ khóa (Tiêu đề, Tiêu đề gốc, Đạo diễn, Diễn viên)
+            // Tim kiem theo tu khoa tren tieu de, dao dien, dien vien
             if (StringUtils.hasText(keyword)) {
                 String pattern = "%" + keyword.trim().toLowerCase() + "%";
                 Predicate titlePred = cb.like(cb.lower(root.get("title")), pattern);
@@ -25,13 +25,13 @@ public class MovieSpecification {
                 predicates.add(cb.or(titlePred, origTitlePred, directorPred, topCastPred));
             }
 
-            // 2. Lọc theo thể loại
+            // Loc theo the loai
             if (StringUtils.hasText(genre) && !"all".equalsIgnoreCase(genre.trim())) {
                 String genrePattern = "%" + genre.trim().toLowerCase() + "%";
                 predicates.add(cb.like(cb.lower(root.get("genresText")), genrePattern));
             }
 
-            // 3. Lọc theo trạng thái phát hành (upcoming / released)
+            // Loc theo trang thai phat hanh
             if (StringUtils.hasText(status) && !"all".equalsIgnoreCase(status.trim())) {
                 String normalizedStatus = status.trim().toLowerCase();
                 LocalDate today = LocalDate.now();

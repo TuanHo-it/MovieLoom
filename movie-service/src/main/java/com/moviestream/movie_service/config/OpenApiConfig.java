@@ -17,11 +17,7 @@ import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
 
-/**
- * OpenAPI 3.0 Configuration for MovieLoom Movie Catalog Service. Documents
- * movie discovery, search, filtering, admin movie CRUD and AI recommendation
- * proxy.
- */
+// Cau hinh OpenAPI 3.0 cho dich vu danh muc phim
 @Configuration
 public class OpenApiConfig {
 
@@ -76,7 +72,7 @@ public class OpenApiConfig {
             String className = handlerMethod.getBeanType().getSimpleName();
             String methodName = handlerMethod.getMethod().getName();
 
-            // Bổ sung và chuẩn hóa Tiếng Việt cho summary và description nếu chưa có
+            // Bo sung summary va description tieng Viet neu chua co
             String[] doc = MOVIE_DOCS.get(className + "." + methodName);
             if (doc != null) {
                 if (operation.getSummary() == null || operation.getSummary().isBlank()) {
@@ -88,17 +84,17 @@ public class OpenApiConfig {
             }
 
             if ("AdminMovieController".equals(className)) {
-                // Endpoint quản trị: yêu cầu quyền ADMIN
+                // Endpoint quan tri yeu cau quyen ADMIN
                 operation.setSecurity(List.of(new SecurityRequirement().addList("bearerAuth")));
                 String currentDesc = operation.getDescription() != null ? operation.getDescription() : "";
                 if (!currentDesc.contains("Yêu cầu quyền ADMIN")) {
                     operation.setDescription((currentDesc.isEmpty() ? "" : currentDesc + " ") + "[Yêu cầu quyền ADMIN]");
                 }
             } else if ("CollaborativeFilteringController".equals(className)) {
-                // Đề xuất phim cá nhân hóa theo hành vi (CF): yêu cầu Bearer JWT
+                // Goi y phim theo hanh vi yeu cau Bearer JWT
                 operation.setSecurity(List.of(new SecurityRequirement().addList("bearerAuth")));
             } else {
-                // Endpoint công khai: khám phá phim, chi tiết phim, đề xuất tổng quát (ổ khóa mở)
+                // Endpoint cong khai khong yeu cau xac thuc
                 operation.setSecurity(Collections.emptyList());
             }
             return operation;

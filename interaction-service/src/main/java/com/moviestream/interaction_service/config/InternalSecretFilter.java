@@ -14,9 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.List;
 
-/**
- * Filter bảo vệ các endpoint /internal/** bằng header X-Internal-Secret (fail-closed).
- */
+// Kiem tra header X-Internal-Secret cho cac endpoint /internal/**
 public class InternalSecretFilter extends OncePerRequestFilter {
 
     private final String internalSecret;

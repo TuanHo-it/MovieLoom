@@ -1,6 +1,4 @@
-/**
- * routes/payments.js — Payment Routes for Payment Service (Port 8004)
- */
+// Cac route xu ly thanh toan VNPay
 
 const express = require('express');
 const router = express.Router();
@@ -12,10 +10,7 @@ const {
     reconcilePendingTransactions,
 } = require('../services/paymentService');
 
-/**
- * POST /payments/create-url
- * Tạo URL thanh toán VNPay Sandbox
- */
+// Tao URL thanh toan VNPay Sandbox
 router.post('/create-url', requireAuth, async (req, res) => {
     const { bookingId, returnUrl, bankCode } = req.body;
     const clientIp =
@@ -43,10 +38,7 @@ router.post('/create-url', requireAuth, async (req, res) => {
     }
 });
 
-/**
- * GET /payments/vnpay-return
- * Tiếp nhận callback từ cổng VNPay Sandbox khi trình duyệt người dùng quay lại
- */
+// Nhan callback tra ve tu trinh duyet sau khi thanh toan
 router.get('/vnpay-return', async (req, res) => {
     try {
         const result = await processPaymentReturn(req.query);
@@ -60,10 +52,7 @@ router.get('/vnpay-return', async (req, res) => {
     }
 });
 
-/**
- * GET /payments/vnpay-ipn
- * Webhook Server-to-Server từ VNPay Sandbox
- */
+// Nhan webhook IPN tu may chu VNPay
 router.get('/vnpay-ipn', async (req, res) => {
     try {
         const result = await processPaymentIpn(req.query);
@@ -74,10 +63,7 @@ router.get('/vnpay-ipn', async (req, res) => {
     }
 });
 
-/**
- * POST /payments/reconcile
- * Endpoint hỗ trợ kích hoạt thủ công đối soát reconciliation
- */
+// Kich hoat doi soat giao dich thu cong
 router.post('/reconcile', async (req, res) => {
     const internalSecret = req.headers['x-internal-secret'];
     const isAdmin = req.user && req.user.role === 'ADMIN';

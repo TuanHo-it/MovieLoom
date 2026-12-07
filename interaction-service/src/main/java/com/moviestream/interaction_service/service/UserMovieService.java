@@ -27,7 +27,7 @@ public class UserMovieService {
         this.movieFavoriteRepository = movieFavoriteRepository;
     }
 
-    // ── Watchlist ─────────────────────────────────────────────────────
+    // Danh sach xem sau
 
     public void addToWatchlist(Long userId, Long movieId) {
         if (!watchlistRepository.findByUserIdAndMovieId(userId, movieId).isPresent()) {
@@ -51,7 +51,7 @@ public class UserMovieService {
         return watchlistRepository.findByUserIdOrderByAddedAtDesc(userId);
     }
 
-    // ── Watch History ─────────────────────────────────────────────────
+    // Lich su xem phim
 
     public void markAsWatched(Long userId, Long movieId) {
         if (!watchHistoryRepository.findByUserIdAndMovieId(userId, movieId).isPresent()) {
@@ -75,7 +75,7 @@ public class UserMovieService {
         return watchHistoryRepository.findByUserIdOrderByWatchedAtDesc(userId);
     }
 
-    // ── Favorites (Phim yêu thích) ───────────────────────────────────
+    // Phim yeu thich
 
     public void addToFavorites(Long userId, Long movieId) {
         if (!movieFavoriteRepository.findByUserIdAndMovieId(userId, movieId).isPresent()) {

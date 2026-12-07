@@ -14,10 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Internal API phục vụ đồng bộ dữ liệu ratings cho Recommend Service (không công khai qua Gateway).
- * Bảo vệ bằng InternalSecretFilter (X-Internal-Secret).
- */
+// API noi bo dong bo du lieu rating cho recommend-service
 @Hidden
 @RestController
 @RequestMapping("/internal/ratings")
@@ -29,10 +26,7 @@ public class InternalRatingController {
         this.ratingRepository = ratingRepository;
     }
 
-    /**
-     * GET /internal/ratings/snapshot?afterId=0&limit=1000
-     * Cursor-based pagination trả về snapshot (userId, movieId, score) phục vụ CF refresh.
-     */
+    // Phan trang dang cursor lay danh sach rating phuc vu cap nhat CF
     @GetMapping("/snapshot")
     public ResponseEntity<Map<String, Object>> getRatingsSnapshot(
             @RequestParam(value = "afterId", defaultValue = "0") long afterId,
@@ -68,10 +62,7 @@ public class InternalRatingController {
         ));
     }
 
-    /**
-     * GET /internal/ratings/user/{userId}
-     * Trả về danh sách ratings hiện hành của 1 user phục vụ Hybrid Recommendation.
-     */
+    // Lay danh sach rating cua mot nguoi dung cho goi y hybrid
     @GetMapping("/user/{userId}")
     public ResponseEntity<Map<String, Object>> getUserRatings(@PathVariable Long userId) {
         List<Map<String, Object>> ratings = ratingRepository.findAllByUserId(userId)

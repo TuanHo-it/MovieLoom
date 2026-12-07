@@ -1,10 +1,6 @@
--- ==============================================================================
--- MovieLoom R4.DB-2: Provision Logical Databases & Least-Privilege Accounts
--- Template script (replace <PLACEHOLDER_PASSWORD> via environment/secrets;
--- NEVER commit real passwords to source control).
--- ==============================================================================
+-- Mau tao cac database va tai khoan quyen toi thieu cho tung service
 
--- 1. Production / Staging Target Databases
+-- Tao database cho tung service
 CREATE DATABASE IF NOT EXISTS `movieloom_identity_db`
   CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 CREATE DATABASE IF NOT EXISTS `movieloom_movie_db`
@@ -16,7 +12,7 @@ CREATE DATABASE IF NOT EXISTS `movieloom_ticket_db`
 CREATE DATABASE IF NOT EXISTS `movieloom_payment_db`
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
--- 2. Least-Privilege Runtime Accounts (DML only on owned DB; zero cross-DB access)
+-- Tao tai khoan chi co quyen DML tren database rieng
 CREATE USER IF NOT EXISTS 'ml_identity'@'%' IDENTIFIED BY '<IDENTITY_DB_PASS>';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `movieloom_identity_db`.* TO 'ml_identity'@'%';
 

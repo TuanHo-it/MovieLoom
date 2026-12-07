@@ -1,17 +1,4 @@
-# ==============================================================================
-# MovieLoom — Production / Microsoft Azure Docker Compose Override (HTTPS Ready)
-#
-# Khởi chạy trên Azure VM:
-#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
-#
-# Đặc điểm bảo mật Production:
-# 1. Caddy Reverse Proxy mở cổng 80 & 443, tự động xin & gia hạn chứng chỉ SSL
-#    HTTPS miễn phí (Let's Encrypt) cho tên miền trong biến DOMAIN_NAME, tự động
-#    redirect HTTP -> HTTPS.
-# 2. Đóng toàn bộ cổng nội bộ (MySQL 3307, Microservices 8000-8083, Nginx 5173)
-#    khỏi host iptables (0.0.0.0).
-# 3. Bắt buộc fail-fast nếu thiếu biến bí mật (JWT_SECRET, CF_INTERNAL_SECRET, DB_PASS...).
-# ==============================================================================
+# Cau hinh override cho production: dung Caddy HTTPS va dong cong noi bo
 
 services:
   mysql:
@@ -95,7 +82,7 @@ services:
   frontend-web:
     ports: !reset []
 
-  # ─── 10. CADDY AUTOMATIC HTTPS GATEWAY (Ports 80 & 443) ────────────────────
+  # Reverse proxy Caddy tu dong cap SSL HTTPS (cong 80 va 443)
   caddy:
     image: caddy:2-alpine
     container_name: movieloom-caddy-https

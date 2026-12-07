@@ -69,11 +69,11 @@ export default function ChatBot({ onSelectMovie }) {
   return (
     <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end font-sans">
 
-      {/* 1. Cửa sổ Chatbot khi mở */}
+      {/* Cua so chatbot */}
       {isOpen && (
         <div className="w-[360px] sm:w-[400px] h-[520px] bg-[#121215] border border-white/10 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col mb-4 animate-in fade-in slide-in-from-bottom-5 duration-200">
 
-          {/* Header Widget */}
+          {/* Tieu de widget */}
           <div className="bg-gradient-to-r from-[#17171c] via-[#121215] to-[#0a0a0d] p-3.5 border-b border-white/10 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <div className="p-1.5 bg-[#ffb800]/15 border border-[#ffb800]/30 rounded-lg text-[#ffd34d]">
@@ -109,7 +109,7 @@ export default function ChatBot({ onSelectMovie }) {
             </div>
           </div>
 
-          {/* Danh sách tin nhắn */}
+          {/* Danh sach tin nhan */}
           <div className="flex-1 overflow-y-auto p-3 space-y-3 bg-[#0a0a0d]/80 text-xs">
             {messages.map((msg, index) => (
               <div
@@ -131,11 +131,8 @@ export default function ChatBot({ onSelectMovie }) {
                   <div className="text-xs sm:text-sm leading-relaxed">
                     <ReactMarkdown
                       components={{
-                        // Tùy chỉnh thẻ in đậm (strong)
                         strong: ({ node, ...props }) => <strong className="font-bold text-[#ffb800]" {...props} />,
-                        // Tùy chỉnh đoạn văn (p)
                         p: ({ node, ...props }) => <p className="mb-2 last:mb-0" {...props} />,
-                        // Tùy chỉnh danh sách (ul/li)
                         ul: ({ node, ...props }) => <ul className="list-disc pl-4 mb-2" {...props} />,
                         li: ({ node, ...props }) => <li className="mb-1" {...props} />
                       }}
@@ -144,7 +141,7 @@ export default function ChatBot({ onSelectMovie }) {
                     </ReactMarkdown>
                   </div>
 
-                  {/* Truyền callback onSelectMovie xuống từng MovieCard */}
+                  {/* Danh sach phim de xuat */}
                   {msg.movies && msg.movies.length > 0 && (
                     <div className="mt-2 pt-2 border-t border-white/10 space-y-1.5">
                       <p className="text-[10px] font-bold text-[#ffb800] uppercase tracking-wider">
@@ -180,7 +177,7 @@ export default function ChatBot({ onSelectMovie }) {
             <div ref={chatEndRef} />
           </div>
 
-          {/* Form nhập liệu */}
+          {/* Form nhap tin nhan */}
           <form onSubmit={handleSendMessage} className="p-2.5 bg-[#121215] border-t border-white/10 flex gap-2">
             <input
               type="text"
@@ -200,7 +197,7 @@ export default function ChatBot({ onSelectMovie }) {
         </div>
       )}
 
-      {/* 2. Nút Bật/Tắt Chatbot Tròn Floating */}
+      {/* Nut mo va dong chatbot */}
       <button
         onClick={() => setIsOpen(!isOpen)}
         className="bg-[#ffb800] hover:bg-[#ffc72c] text-[#09090a] p-3.5 rounded-full shadow-[0_8px_25px_rgba(255,184,0,0.4)] flex items-center justify-center transition-all duration-300 hover:scale-110 active:scale-95 cursor-pointer group relative"

@@ -1,7 +1,4 @@
--- ==============================================================================
--- Interaction Service (interaction-service) — V1 Schema
--- Target database: movieloom_interaction_db / movieloom_interaction_test_db
--- ==============================================================================
+-- Khoi tao cac bang tuong tac cho Interaction Service
 
 CREATE TABLE IF NOT EXISTS `movie_ratings` (
   `id` bigint NOT NULL AUTO_INCREMENT,

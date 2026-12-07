@@ -86,8 +86,8 @@ public class RecommendationController {
 
     private static RestTemplate createDefaultRestTemplate() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(5000); // 5 giây
-        factory.setReadTimeout(60000);   // 60 giây (đảm bảo đủ thời gian sync batch lớn sang AI Service)
+        factory.setConnectTimeout(5000); // 5 giay
+        factory.setReadTimeout(60000);   // 60 giay de du thoi gian dong bo batch lon sang AI Service
         return new RestTemplate(factory);
     }
 
@@ -114,7 +114,7 @@ public class RecommendationController {
             System.err.println("AI Hybrid call failed, fallback to popularity: " + e.getMessage());
         }
 
-        // Chế độ dự phòng MySQL khi AI service bận
+        // Du phong tu MySQL khi AI service ban
         return ResponseEntity.ok(getFallbackHybridMovies(topK));
     }
 
@@ -135,7 +135,7 @@ public class RecommendationController {
             System.err.println("AI similar call failed, fallback to DB: " + e.getMessage());
         }
 
-        // Chế độ dự phòng: Lấy phim cùng thể loại từ MySQL
+        // Du phong lay phim cung the loai tu MySQL
         return ResponseEntity.ok(getFallbackSimilarMovies(movieId, topK));
     }
 

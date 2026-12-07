@@ -54,12 +54,11 @@ public class MovieRatingService {
         rating.setMovieId(movieId);
         rating.setScore(score);
 
-        // Dùng saveAndFlush để đẩy lệnh thay đổi xuống DB ngay lập tức
+        // Day thay doi xuong DB ngay truoc khi bao FastAPI lam moi cache
         ratingRepository.saveAndFlush(rating);
         System.out.println("[DEBUG] Lưu rating thành công! UserID: " + userId
                 + " | MovieID: " + movieId
                 + " | Score: " + score);
-        // Gọi hàm thông báo cho FastAPI
         notifyFastApiToRefreshCache();
 
         return getRating(movieId, userId);
@@ -92,9 +91,9 @@ public class MovieRatingService {
         ratingRepository.findByUserIdAndMovieId(userId, movieId)
                 .ifPresent(rating -> {
                     ratingRepository.delete(rating);
-                    ratingRepository.flush(); // Ép xóa ngay lập tức
+                    ratingRepository.flush(); // Ep xoa ngay xuong DB
                     System.out.println("[DEBUG] Xóa rating thành công! UserID: " + userId + " | MovieID: " + movieId);
-                    notifyFastApiToRefreshCache(); // AI làm mới dữ liệu
+                    notifyFastApiToRefreshCache();
                 });
     }
 

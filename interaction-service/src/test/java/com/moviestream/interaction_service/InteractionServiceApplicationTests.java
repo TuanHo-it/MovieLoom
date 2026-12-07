@@ -6,7 +6,7 @@ class InteractionServiceApplicationTests {
 
     @Test
     void contextLoads() {
-        // Simple sanity test
+        // Kiem tra khoi tao co ban
     }
 }
 

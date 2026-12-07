@@ -10,9 +10,6 @@ import { apiUrl } from '../config/api';
 import { getPosterUrl } from '../utils/movieHelper';
 import './admin.css';
 
-/* ════════════════════════════════════════════════════════════════════
-   Constants
-   ════════════════════════════════════════════════════════════════════ */
 const TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'bookings', label: 'Quản lý Vé & Doanh thu', icon: Ticket },
@@ -34,9 +31,6 @@ const EMPTY_MOVIE = {
   director: '', topCast: '', genresText: '', status: 'released'
 };
 
-/* ════════════════════════════════════════════════════════════════════
-   Helper: auth headers
-   ════════════════════════════════════════════════════════════════════ */
 function authHeaders() {
   const token = localStorage.getItem('authToken');
   return {
@@ -45,9 +39,6 @@ function authHeaders() {
   };
 }
 
-/* ════════════════════════════════════════════════════════════════════
-   Toast Component
-   ════════════════════════════════════════════════════════════════════ */
 function Toast({ message, type, onClose }) {
   useEffect(() => {
     const t = setTimeout(onClose, 3000);
@@ -61,9 +52,6 @@ function Toast({ message, type, onClose }) {
   );
 }
 
-/* ════════════════════════════════════════════════════════════════════
-   Confirm Dialog
-   ════════════════════════════════════════════════════════════════════ */
 function ConfirmDialog({ message, onConfirm, onCancel }) {
   return (
     <div className="admin-modal-overlay" onClick={onCancel}>
@@ -80,9 +68,6 @@ function ConfirmDialog({ message, onConfirm, onCancel }) {
   );
 }
 
-/* ════════════════════════════════════════════════════════════════════
-   Movie Form Modal
-   ════════════════════════════════════════════════════════════════════ */
 function MovieFormModal({ movie, onClose, onSave }) {
   const [form, setForm] = useState(movie || EMPTY_MOVIE);
   const [saving, setSaving] = useState(false);
@@ -217,9 +202,6 @@ function MovieFormModal({ movie, onClose, onSave }) {
   );
 }
 
-/* ════════════════════════════════════════════════════════════════════
-   Pagination Component
-   ════════════════════════════════════════════════════════════════════ */
 function Pagination({ page, totalPages, totalElements, onPageChange }) {
   if (totalPages <= 1) return null;
   const pages = [];
@@ -249,9 +231,7 @@ function Pagination({ page, totalPages, totalElements, onPageChange }) {
   );
 }
 
-/* ════════════════════════════════════════════════════════════════════
-   TAB: Dashboard
-   ════════════════════════════════════════════════════════════════════ */
+// Tab tong quan he thong
 function DashboardTab() {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -294,7 +274,7 @@ function DashboardTab() {
         ))}
       </div>
 
-      {/* Recent movies table */}
+      {/* Bang phim moi them gan day */}
       {stats.recentMovies?.length > 0 && (
         <div className="admin-table-wrapper">
           <div className="admin-toolbar">
@@ -334,9 +314,7 @@ function DashboardTab() {
   );
 }
 
-/* ════════════════════════════════════════════════════════════════════
-   TAB: Movies Management
-   ════════════════════════════════════════════════════════════════════ */
+// Tab quan ly phim
 function MoviesTab({ showToast }) {
   const [movies, setMovies] = useState([]);
   const [page, setPage] = useState(0);
@@ -346,7 +324,7 @@ function MoviesTab({ showToast }) {
   const [genre, setGenre] = useState('');
   const [loading, setLoading] = useState(true);
   const [syncingAi, setSyncingAi] = useState(false);
-  const [modalMovie, setModalMovie] = useState(null);   // null = closed, {} = new, {...} = edit
+  const [modalMovie, setModalMovie] = useState(null);   // null: dong, {}: them moi, co id: chinh sua
   const [deleteTarget, setDeleteTarget] = useState(null);
 
   const fetchMovies = useCallback(() => {
@@ -414,7 +392,7 @@ function MoviesTab({ showToast }) {
     }
   };
 
-  // Debounce search
+  // Cho dung go truoc khi tim kiem
   const [searchInput, setSearchInput] = useState('');
   useEffect(() => {
     const t = setTimeout(() => { setKeyword(searchInput); setPage(0); }, 400);
@@ -528,9 +506,7 @@ function MoviesTab({ showToast }) {
   );
 }
 
-/* ════════════════════════════════════════════════════════════════════
-   TAB: Users Management
-   ════════════════════════════════════════════════════════════════════ */
+// Tab quan ly nguoi dung
 function UsersTab({ showToast }) {
   const [users, setUsers] = useState([]);
   const [page, setPage] = useState(0);
@@ -681,15 +657,12 @@ function UsersTab({ showToast }) {
   );
 }
 
-/* ════════════════════════════════════════════════════════════════════
-   MAIN: AdminPage
-   ════════════════════════════════════════════════════════════════════ */
 export default function AdminPage() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('dashboard');
   const [toast, setToast] = useState(null);
 
-  // Auth guard
+  // Kiem tra quyen quan tri
   useEffect(() => {
     const token = localStorage.getItem('authToken');
     const authUser = JSON.parse(localStorage.getItem('authUser') || '{}');
@@ -704,7 +677,7 @@ export default function AdminPage() {
 
   return (
     <div className="admin-layout">
-      {/* ── Sidebar ── */}
+      {/* Thanh dieu huong ben trai */}
       <aside className="admin-sidebar">
         <div className="admin-sidebar-logo">
           <h1>MovieLoom</h1>
@@ -732,7 +705,7 @@ export default function AdminPage() {
         </div>
       </aside>
 
-      {/* ── Main Content ── */}
+      {/* Noi dung tab dang chon */}
       <main className="admin-main">
         {activeTab === 'dashboard' && <DashboardTab />}
         {activeTab === 'bookings' && <BookingsTab showToast={showToast} />}
@@ -740,7 +713,6 @@ export default function AdminPage() {
         {activeTab === 'users' && <UsersTab showToast={showToast} />}
       </main>
 
-      {/* ── Toast ── */}
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
     </div>
   );

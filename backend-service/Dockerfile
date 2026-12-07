@@ -1,4 +1,4 @@
-# ─── Stage 1: Build Application ───
+# Buoc 1: Build ung dung
 FROM maven:3.9.9-eclipse-temurin-21 AS builder
 WORKDIR /build
 
@@ -6,10 +6,10 @@ COPY pom.xml .
 COPY src ./src
 
 RUN --mount=type=cache,target=/root/.m2 \
-    mvn clean package -DskipTests && \
-    cp target/*-SNAPSHOT.jar /build/app.jar
+  mvn clean package -DskipTests && \
+  cp target/*-SNAPSHOT.jar /build/app.jar
 
-# ─── Stage 2: Minimal Runtime ───
+# Buoc 2: Chay ung dung
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 

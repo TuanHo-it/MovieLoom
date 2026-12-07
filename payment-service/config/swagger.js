@@ -1,8 +1,4 @@
-/**
- * config/swagger.js — OpenAPI 3.0 Specification and Swagger UI for Payment Service (Port 8004)
- * Aligned with VNPay v2.1.0 (HMAC-SHA512), Financial Ledger Durability, Gateway routing and accurate schemas.
- * Includes read-only callback/webhook specifications with disabled Try-it-out.
- */
+// Cau hinh OpenAPI 3.0 va Swagger UI cho Payment Service
 
 const paymentOpenApiSpec = {
     openapi: '3.0.3',
@@ -239,7 +235,7 @@ const swaggerHtml = `<!DOCTYPE html>
   <style>
     body { margin: 0; background: #fafafa; }
     .topbar { display: none; }
-    /* Vô hiệu hóa nút Try-it-out đối với Return và IPN Callbacks */
+    /* An nut Try-it-out cho cac callback VNPay */
     .opblock[id*="vnpay-return"] .try-out,
     .opblock[id*="vnpay_return"] .try-out,
     .opblock[id*="vnpay-ipn"] .try-out,
@@ -253,14 +249,14 @@ const swaggerHtml = `<!DOCTYPE html>
 <div id="swagger-ui"></div>
 <script src="https://unpkg.com/swagger-ui-dist@5.11.0/swagger-ui-bundle.js" crossorigin></script>
 <script>
-  // Plugin vô hiệu hóa nút Try-it-out cho các endpoint Read-Only Callback
+  // Vo hieu hoa nut Try-it-out cho cac endpoint callback
   const DisableTryItOutForCallbacksPlugin = function() {
     return {
       wrapComponents: {
         TryItOutButton: (Original, system) => (props) => {
           const path = (props && props.path) || '';
           if (path.includes('vnpay-return') || path.includes('vnpay-ipn')) {
-            return null; // Không render nút Try it out
+            return null;
           }
           return React.createElement(Original, props);
         }

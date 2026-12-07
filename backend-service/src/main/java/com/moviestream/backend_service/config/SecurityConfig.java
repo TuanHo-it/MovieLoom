@@ -44,7 +44,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/auth/**").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/user/**").authenticated()
-                        // Booking proxy: rạp, suất chiếu & payment callback public, đặt vé cần auth
+                        // Tra cuu rap, suat chieu va callback thanh toan public; dat ve can dang nhap
                         .requestMatchers(HttpMethod.GET, "/api/v1/booking/cinemas/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/booking/showtimes/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/booking/payments/vnpay-return").permitAll()

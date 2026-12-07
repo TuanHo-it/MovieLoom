@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { apiUrl } from '../config/api';
 
-// Backdrop images for the cinematic background 
+// Anh nen cho trang dang nhap
 const BACKDROPS = [
   'https://image.tmdb.org/t/p/original/xJWPZIYOEFIjZpBL7volatile7c.jpg',
   'https://images.unsplash.com/photo-1536440136628-849c177e76a1?q=80&w=1450&auto=format&fit=crop',
@@ -26,7 +26,6 @@ export default function AuthPage({ mode = 'login' }) {
     confirmPassword: ''
   });
 
-  // Pick a random backdrop
   const backdrop = useMemo(
     () => BACKDROPS[Math.floor(Math.random() * BACKDROPS.length)],
     []
@@ -91,7 +90,7 @@ export default function AuthPage({ mode = 'login' }) {
   return (
     <div className="min-h-screen bg-black text-white font-sans flex flex-col">
 
-      {/* ── Full-screen cinematic backdrop ── */}
+      {/* Anh nen toan man hinh */}
       <div className="fixed inset-0 z-0">
         <img
           src={BACKDROPS[1]}
@@ -99,15 +98,12 @@ export default function AuthPage({ mode = 'login' }) {
           className="w-full h-full object-cover opacity-40"
           onError={(e) => { e.target.style.display = 'none'; }}
         />
-        {/* Multi-layer gradient for readability */}
         <div className="absolute inset-0 bg-gradient-to-t from-black via-black/70 to-black/40" />
         <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-transparent to-black/60" />
       </div>
 
-      {/* ── Top nav bar ── */}
       <header className="relative z-20 px-6 sm:px-12 py-5 flex items-center justify-between">
         <Link to="/" className="flex items-center gap-2.5 group">
-          {/* Logo mark */}
           <div className="w-8 h-8 rounded bg-[#ffb800] flex items-center justify-center shrink-0">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
               <path d="M2 3h2.5L6 6H2V3zM6.5 3h3L11 6H7.5L6.5 3zM11.5 3H14v3h-3.5l1-3zM2 7h12v6H2V7z" fill="#0a0a0a" />
@@ -126,11 +122,10 @@ export default function AuthPage({ mode = 'login' }) {
         </Link>
       </header>
 
-      {/* ── Main content ── */}
       <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-10">
         <div className="w-full max-w-[400px]">
 
-          {/* Form card — semi-transparent, blurred */}
+          {/* Khung form dang nhap va dang ky */}
           <div className="bg-black/75 backdrop-blur-md rounded-2xl px-8 py-10 sm:px-10 shadow-2xl border border-white/[0.06]">
 
             <h1 className="text-2xl sm:text-3xl font-bold text-white mb-1">
@@ -144,7 +139,6 @@ export default function AuthPage({ mode = 'login' }) {
 
             <form onSubmit={handleSubmit} className="space-y-4">
 
-              {/* Full name (register only) */}
               {isRegisterMode && (
                 <div>
                   <label htmlFor="fullName" className="block text-xs font-semibold text-slate-300 mb-1.5">
@@ -162,7 +156,6 @@ export default function AuthPage({ mode = 'login' }) {
                 </div>
               )}
 
-              {/* Email */}
               <div>
                 <label htmlFor="email" className="block text-xs font-semibold text-slate-300 mb-1.5">
                   Email
@@ -179,7 +172,6 @@ export default function AuthPage({ mode = 'login' }) {
                 />
               </div>
 
-              {/* Password */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label htmlFor="password" className="text-xs font-semibold text-slate-300">
@@ -213,7 +205,6 @@ export default function AuthPage({ mode = 'login' }) {
                 </div>
               </div>
 
-              {/* Confirm password (register only) */}
               {isRegisterMode && (
                 <div>
                   <label htmlFor="confirmPassword" className="block text-xs font-semibold text-slate-300 mb-1.5">
@@ -233,7 +224,6 @@ export default function AuthPage({ mode = 'login' }) {
                 </div>
               )}
 
-              {/* Status message */}
               {submitMessage && (
                 <p className={`text-xs px-3 py-2.5 rounded-lg border ${isError
                     ? 'bg-red-500/10 border-red-500/30 text-red-400'
@@ -243,7 +233,6 @@ export default function AuthPage({ mode = 'login' }) {
                 </p>
               )}
 
-              {/* Submit */}
               <button
                 type="submit"
                 disabled={isSubmitting}
@@ -255,7 +244,6 @@ export default function AuthPage({ mode = 'login' }) {
               </button>
             </form>
 
-            {/* Switch mode */}
             <p className="text-sm text-slate-500 mt-6 text-center">
               {isRegisterMode ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}{' '}
               <Link
@@ -269,7 +257,6 @@ export default function AuthPage({ mode = 'login' }) {
         </div>
       </main>
 
-      {/* ── Footer ── */}
       <footer className="relative z-10 text-center pb-6 px-4">
         <p className="text-xs text-slate-700">
           © 2026 MovieLoom · All Rights Reserved

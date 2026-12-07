@@ -1,21 +1,10 @@
-/**
- * services/paymentService.js — Core Payment Business Logic & Failure Recovery
- *
- * Handles:
- * - VNPay Sandbox URL generation
- * - Return and IPN callback processing
- * - Payment transaction persistence and idempotency
- * - Distributed reconciliation with Ticket Service
- */
+// Xu ly nghiep vu thanh toan VNPay va doi soat voi Ticket Service
 
 const crypto = require('crypto');
 const { pool } = require('../db');
 const { buildPaymentUrl, verifyReturnUrl } = require('../utils/vnpay');
 const { ticketClient } = require('./ticketClient');
 
-/**
- * Sinh ID giao dịch nội bộ duy nhất
- */
 function generateTransactionId() {
     return `TX${Date.now().toString(36).toUpperCase()}${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 }
@@ -26,7 +15,7 @@ function normalizeClientIpv4(clientIp) {
     }
     let ip = clientIp.split(',')[0].trim();
     ip = ip.replace(/^::ffff:/i, '');
-    // Loại bỏ hậu tố :port do Azure Load Balancer / Application Gateway gắn thêm (vd: 20.198.1.2:54321)
+    // Bo hau to :port neu co tu proxy hoac load balancer
     const ipv4WithPort = ip.match(/^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/);
     if (ipv4WithPort) {
         ip = ipv4WithPort[1];
@@ -37,15 +26,13 @@ function normalizeClientIpv4(clientIp) {
     return ip || '127.0.0.1';
 }
 
-/**
- * 1. Tạo URL thanh toán VNPay Sandbox cho một đơn vé
- */
+// Tao URL thanh toan VNPay cho don ve
 async function createPaymentUrl({ bookingId, returnUrl, bankCode, user, clientIp = '127.0.0.1' }) {
     if (!bookingId) {
         return { status: 400, error: 'Thiếu bookingId' };
     }
 
-    // Lấy thông tin đáng tin cậy từ Ticket Service
+    // Lay thong tin don ve tu Ticket Service
     const bookingRes = await ticketClient.getBooking(bookingId);
     if (!bookingRes.success) {
         return { status: bookingRes.status || 500, error: bookingRes.error };
@@ -53,7 +40,7 @@ async function createPaymentUrl({ bookingId, returnUrl, bankCode, user, clientIp
 
     const booking = bookingRes.booking;
 
-    // Kiểm tra quyền sở hữu đơn vé
+    // Kiem tra quyen so huu don ve
     const isOwner = (booking.userId === user.id || booking.userId === user.email);
     if (!isOwner && user.role !== 'ADMIN') {
         return { status: 403, error: 'Bạn không có quyền thanh toán cho đơn vé này' };
@@ -67,7 +54,7 @@ async function createPaymentUrl({ bookingId, returnUrl, bankCode, user, clientIp
         return { status: 400, error: 'Đơn vé đã được thanh toán trước đó' };
     }
 
-    // Ghi nhận bản ghi giao dịch INITIATED vào bảng payment_transactions (Bắt buộc bền vững)
+    // Luu ban ghi giao dich INITIATED vao bang payment_transactions
     const txnId = generateTransactionId();
     try {
         await pool.query(
@@ -106,11 +93,7 @@ async function createPaymentUrl({ bookingId, returnUrl, bankCode, user, clientIp
     };
 }
 
-/**
- * Tra cứu và phân giải payment attempt cùng bookingId từ vnp_TxnRef.
- * Bắt buộc gọi SAU KHI đã kiểm tra chữ ký HMAC-SHA512.
- * Hỗ trợ URL mới (vnp_TxnRef = paymentAttemptId) và Legacy URL (vnp_TxnRef = bookingId).
- */
+// Tra cuu attempt va bookingId tu vnp_TxnRef sau khi da xac thuc chu ky
 async function resolveAttemptAndBooking(txnRef) {
     if (!txnRef || typeof txnRef !== 'string') {
         return { bookingId: null, attemptId: null, isLegacy: false, attemptRecord: null };
@@ -120,7 +103,7 @@ async function resolveAttemptAndBooking(txnRef) {
         return { bookingId: null, attemptId: null, isLegacy: false, attemptRecord: null };
     }
 
-    // 1. Kiểm tra xem cleanRef có phải là ID của một lượt thanh toán (payment attempt) đã lưu trong payment_transactions không
+    // Tim theo ID luot thanh toan trong payment_transactions
     const [txnRows] = await pool.query(
         `SELECT id, booking_id, user_id, amount, status, ticket_synced, payment_transaction_no
          FROM payment_transactions
@@ -139,8 +122,7 @@ async function resolveAttemptAndBooking(txnRef) {
         };
     }
 
-    // 2. Nếu cleanRef có tiền tố attemptId mới (/^TX/i) nhưng không tìm thấy trong DB -> fail closed!
-    // Tuyệt đối không tùy tiện coi là legacy bookingId.
+    // Neu co tien to TX ma khong ton tai trong DB thi tu choi ngay
     if (/^TX/i.test(cleanRef)) {
         return {
             bookingId: null,
@@ -151,7 +133,7 @@ async function resolveAttemptAndBooking(txnRef) {
         };
     }
 
-    // 3. Không tìm thấy theo ID attempt và không phải format TX -> URL tương thích ngược (Legacy URL có vnp_TxnRef = bookingId)
+    // Tuong thich nguoc voi URL cu dung bookingId lam vnp_TxnRef
     return {
         bookingId: cleanRef,
         attemptId: null,
@@ -162,9 +144,7 @@ async function resolveAttemptAndBooking(txnRef) {
 
 const ACTIVE_PAYMENT_ATTEMPT_MS = 15 * 60 * 1000;
 
-/**
- * Phân loại các attempt khác của cùng một booking để bảo vệ an toàn giao dịch
- */
+// Kiem tra don ve co giao dich thanh cong hoac luot khac dang hoat dong khong
 function classifyOtherAttempts(rows, nowMs = Date.now()) {
     const hasRecordedSuccess = rows.some(row => row.status === 'SUCCESS');
     const hasOtherActiveAttempt = rows.some(row => {
@@ -177,9 +157,7 @@ function classifyOtherAttempts(rows, nowMs = Date.now()) {
     return { hasRecordedSuccess, hasOtherActiveAttempt };
 }
 
-/**
- * 2. Xử lý Callback Return URL từ trình duyệt người dùng
- */
+// Xu ly callback Return URL tu trinh duyet nguoi dung
 async function processPaymentReturn(queryParams) {
     const rawTxnRef = queryParams.vnp_TxnRef;
     if (!rawTxnRef) {
@@ -192,7 +170,7 @@ async function processPaymentReturn(queryParams) {
         };
     }
 
-    // 1. Xác thực tính toàn vẹn chữ ký số HMAC-SHA512
+    // Xac thuc chu ky HMAC-SHA512
     const verifyResult = verifyReturnUrl(queryParams);
     if (!verifyResult.isVerified) {
         console.warn('[VNPAY SECURITY ALERT] Chữ ký không hợp lệ từ return callback');
@@ -207,7 +185,7 @@ async function processPaymentReturn(queryParams) {
         };
     }
 
-    // 2. Tra cứu và phân giải payment attempt / bookingId sau khi chữ ký đã được xác minh
+    // Phan giai luot thanh toan va bookingId
     let resolved;
     try {
         resolved = await resolveAttemptAndBooking(rawTxnRef);
@@ -240,7 +218,7 @@ async function processPaymentReturn(queryParams) {
         };
     }
 
-    // 3. Tra cứu thông tin đáng tin cậy từ Ticket Service (kèm fallback sang CSDL cục bộ nếu Ticket Service tạm thời rớt mạng)
+    // Lay thong tin don ve tu Ticket Service, fallback DB cuc bo neu mat ket noi
     let currentBooking = null;
     const bookingRes = await ticketClient.getBooking(bookingId);
     if (bookingRes.success) {
@@ -272,7 +250,7 @@ async function processPaymentReturn(queryParams) {
         };
     }
 
-    // 4. Đối soát số tiền thanh toán chính xác tuyệt đối
+    // Doi soat so tien thanh toan
     const expectedVnpAmount = String(Math.round(Number(currentBooking.totalAmount)) * 100);
     if (String(queryParams.vnp_Amount) !== expectedVnpAmount) {
         console.warn(`[VNPAY AMOUNT MISMATCH] Đơn ${bookingId}: Cổng gửi ${queryParams.vnp_Amount} != Kỳ vọng ${expectedVnpAmount}`);
@@ -287,7 +265,7 @@ async function processPaymentReturn(queryParams) {
         };
     }
 
-    // 5. Kiểm tra Idempotency & Ghi nhận giao dịch nếu đơn đã thanh toán thành công trước đó
+    // Xu ly truong hop don ve da thanh toan truoc do
     if (currentBooking.paymentStatus === 'PAID') {
         if (verifyResult.isSuccess) {
             let recorded;
@@ -337,10 +315,7 @@ async function processPaymentReturn(queryParams) {
             }
         }
 
-        // Với callback đã xử lý của giao dịch chính:
-        // giữ nguyên response success hiện hữu.
-        // Với callback FAILED muộn:
-        // giữ nguyên logic bảo vệ booking PAID hiện tại.
+        // Giu nguyen phan hoi thanh cong cho don da PAID
         return {
             status: 200,
             data: {
@@ -360,10 +335,9 @@ async function processPaymentReturn(queryParams) {
         };
     }
 
-    // 6. Kiểm tra trường hợp đơn vé đã bị hủy trước đó (Late Success/Failure Callback)
+    // Xu ly callback den muon cho don ve da bi huy
     if (currentBooking.status === 'CANCELLED') {
-        // Ghi nhận đúng kết quả tài chính (SUCCESS hoặc FAILED) vào payment_transactions để đối soát,
-        // nhưng KHÔNG gọi confirmPayment sang Ticket Service để cấp lại vé đã hủy.
+        // Ghi nhan ket qua tai chinh de doi soat, khong cap lai ve da huy
         const financialStatus = verifyResult.isSuccess ? 'SUCCESS' : 'FAILED';
         let txnRecord = null;
         try {
@@ -408,12 +382,11 @@ async function processPaymentReturn(queryParams) {
         };
     }
 
-    // 7. Xử lý theo phân định trạng thái VNPay
     if (verifyResult.isSuccess) {
-        // 7A. Giao dịch THÀNH CÔNG
+        // Giao dich thanh cong
         const paymentTime = new Date().toISOString();
 
-        // Ghi nhận bản ghi thanh toán SUCCESS vào bảng payment_transactions (Bắt buộc bền vững)
+        // Luu ban ghi thanh toan SUCCESS vao DB
         let txnRecord = null;
         try {
             txnRecord = await recordPaymentTransaction({
@@ -452,7 +425,7 @@ async function processPaymentReturn(queryParams) {
             };
         }
 
-        // Fix A: Nếu attempt đã bị ràng buộc với mã ngân hàng khác, không cấp thêm vé, chuyển sang đối soát thủ công
+        // Neu attempt da gan voi ma giao dich khac thi chuyen doi soat thu cong
         if (txnRecord.isDifferentTransactionOnBoundAttempt) {
             console.warn(`[BOUND ATTEMPT CONFLICT] Đơn vé ${bookingId}: Lượt thanh toán ${attemptId} đã gán transaction khác. Lưu bản ghi đối soát thủ công ${txnRecord.id}. Không cấp thêm vé.`);
             return {
@@ -473,7 +446,7 @@ async function processPaymentReturn(queryParams) {
 
         const txnRecordId = txnRecord.id;
 
-        // Gọi đồng bộ sang Ticket Service qua HTTP nội bộ
+        // Dong bo ket qua thanh toan sang Ticket Service
         const confirmRes = await ticketClient.confirmPayment(bookingId, {
             bookingId,
             paymentTransactionNo: queryParams.vnp_TransactionNo,
@@ -499,7 +472,7 @@ async function processPaymentReturn(queryParams) {
                 paymentBankCode: queryParams.vnp_BankCode,
                 paymentTime,
             };
-            // Đánh dấu đã sync thành công trong DB của Payment Service
+            // Danh dau da dong bo thanh cong
             if (txnRecordId) {
                 await markTicketSynced(txnRecordId, true);
             }
@@ -524,8 +497,7 @@ async function processPaymentReturn(queryParams) {
                     },
                 };
             }
-            // Khi Ticket Service offline: Không tự ý khẳng định booking đã CONFIRMED!
-            // Giữ nguyên trạng thái PENDING_PAYMENT / UNPAID và thông báo đang đồng bộ xác nhận vé
+            // Khi Ticket Service khong phan hoi, giu trang thai cho va thu dong bo lai
             responseMessage = 'Thanh toán đã được ghi nhận thành công. Đang đồng bộ xác nhận vé với hệ thống đặt vé.';
             console.warn(`[PAYMENT SYNC PENDING] Ticket service unavailable for booking ${bookingId}. Error: ${confirmRes.error}`);
             triggerAsyncRetry(txnRecordId, bookingId, queryParams, currentBooking);
@@ -550,7 +522,7 @@ async function processPaymentReturn(queryParams) {
             },
         };
     } else if (verifyResult.isFinalFailure) {
-        // 7B. Giao dịch THẤT BẠI DỨT KHOÁT HOẶC NGƯỜI DÙNG CHỦ ĐỘNG HỦY
+        // Giao dich that bai hoac nguoi dung huy
         if (currentBooking.paymentStatus === 'PAID' || currentBooking.status === 'CONFIRMED') {
             return {
                 status: 200,
@@ -564,7 +536,7 @@ async function processPaymentReturn(queryParams) {
             };
         }
 
-        // Ghi nhận bản ghi FAILED vào bảng payment_transactions (Bắt buộc bền vững - Fix A & Fix 2)
+        // Luu ban ghi FAILED vao DB
         let txnRecord = null;
         try {
             txnRecord = await recordPaymentTransaction({
@@ -591,7 +563,7 @@ async function processPaymentReturn(queryParams) {
                     },
                 };
             }
-            // Fix A: Nếu ghi FAILED transaction thất bại, TUYỆT ĐỐI KHÔNG gọi Ticket Service để hủy booking!
+            // Khong huy booking neu luu giao dich FAILED vao DB that bai
             console.error('[PAYMENT FAILED RECORD ERROR]', dbErr.message);
             return {
                 status: 500,
@@ -604,8 +576,7 @@ async function processPaymentReturn(queryParams) {
             };
         }
 
-        // Fix B & Task 1/2: Nếu giao dịch này đã là SUCCESS (idempotent / duplicate callback đến sau)
-        // TUYỆT ĐỐI KHÔNG gọi Ticket Service để CANCEL, và TUYỆT ĐỐI KHÔNG đánh dấu ticket_synced=true nếu SUCCESS này chưa được sync!
+        // Khong huy ve neu giao dich nay da duoc ghi nhan SUCCESS truoc do
         if (txnRecord.isTerminalSuccess || txnRecord.status === 'SUCCESS') {
             console.warn(`[TERMINAL SUCCESS SHIELD] Đơn vé ${bookingId} giao dịch này đã là SUCCESS (txn: ${txnRecord.id}). Chặn hủy đơn vé từ Return FAILED.`);
             return {
@@ -641,14 +612,14 @@ async function processPaymentReturn(queryParams) {
 
         const failTxnId = txnRecord.id;
 
-        // TOCTOU Shield: Đọc fresh từ CSDL xem cùng booking này đã có giao dịch SUCCESS hoặc attempt nào khác đang hoạt động không
+        // Kiem tra don ve co giao dich SUCCESS hoac luot khac dang hoat dong khong
         const [otherAttempts] = await pool.query(
             `SELECT id, status, created_at FROM payment_transactions WHERE booking_id = ? AND id != ?`,
             [bookingId, failTxnId]
         );
         const { hasRecordedSuccess, hasOtherActiveAttempt } = classifyOtherAttempts(otherAttempts);
 
-        // Task 2 & Fix 1: Không coi một attempt thất bại là chứng cứ toàn bộ đơn vé thất bại nếu đơn vé vẫn còn attempt khác đang hợp lệ hoặc đã thành công
+        // Khong huy don ve neu con luot thanh toan hop le khac
         if (hasRecordedSuccess || hasOtherActiveAttempt) {
             console.warn(`[TERMINAL SUCCESS SHIELD] Đơn vé ${bookingId} có giao dịch SUCCESS hoặc attempt khác đang hoạt động. Chặn hủy đơn vé từ Return FAILED.`);
             if (hasRecordedSuccess && failTxnId) {
@@ -671,7 +642,7 @@ async function processPaymentReturn(queryParams) {
             };
         }
 
-        // Thông báo Ticket Service hủy đơn và giải phóng ghế
+        // Gui yeu cau huy don va giai phong ghe sang Ticket Service
         const cancelRes = await ticketClient.confirmPayment(bookingId, {
             bookingId,
             paymentStatus: 'FAILED',
@@ -706,7 +677,7 @@ async function processPaymentReturn(queryParams) {
             },
         };
     } else {
-        // 6C. Giao dịch NGHI VẤN / ĐANG XỬ LÝ: Không hủy vé, không giải phóng ghế
+        // Giao dich dang cho xu ly, khong huy ve
         return {
             status: 200,
             data: {
@@ -722,23 +693,21 @@ async function processPaymentReturn(queryParams) {
     }
 }
 
-/**
- * 3. Xử lý Webhook IPN từ VNPay (Server-to-Server)
- */
+// Xu ly webhook IPN tu may chu VNPay
 async function processPaymentIpn(queryParams) {
     const rawTxnRef = queryParams.vnp_TxnRef;
     if (!rawTxnRef) {
         return { status: 200, data: { RspCode: '01', Message: 'Order not found' } };
     }
 
-    // 1. Kiểm tra chữ ký số
+    // Kiem tra chu ky
     const verifyResult = verifyReturnUrl(queryParams);
     if (!verifyResult.isVerified) {
         console.warn('[VNPAY IPN SECURITY ALERT] Chữ ký không hợp lệ từ IPN');
         return { status: 200, data: { RspCode: '97', Message: 'Invalid Checksum' } };
     }
 
-    // 2. Tra cứu và phân giải payment attempt / bookingId sau khi chữ ký đã được xác minh
+    // Phan giai luot thanh toan va bookingId
     let resolved;
     try {
         resolved = await resolveAttemptAndBooking(rawTxnRef);
@@ -753,7 +722,7 @@ async function processPaymentIpn(queryParams) {
         return { status: 200, data: { RspCode: '01', Message: 'Order not found' } };
     }
 
-    // 3. Tra cứu booking từ Ticket Service (kèm fallback CSDL cục bộ)
+    // Lay thong tin booking tu Ticket Service, fallback DB cuc bo neu loi mang
     let currentBooking = null;
     const bookingRes = await ticketClient.getBooking(bookingId);
     if (bookingRes.success) {
@@ -778,13 +747,13 @@ async function processPaymentIpn(queryParams) {
         return { status: 200, data: { RspCode: '01', Message: 'Order not found' } };
     }
 
-    // 4. Đối soát số tiền
+    // Doi soat so tien
     const expectedVnpAmount = String(Math.round(Number(currentBooking.totalAmount)) * 100);
     if (String(queryParams.vnp_Amount) !== expectedVnpAmount) {
         return { status: 200, data: { RspCode: '04', Message: 'Invalid amount' } };
     }
 
-    // 5. Kiểm tra Idempotency & Ghi nhận giao dịch nếu đơn đã thanh toán thành công trước đó
+    // Xu ly truong hop don ve da thanh toan truoc do
     if (currentBooking.paymentStatus === 'PAID') {
         if (verifyResult.isSuccess) {
             try {
@@ -842,7 +811,6 @@ async function processPaymentIpn(queryParams) {
         return { status: 200, data: { RspCode: '02', Message: 'Order already cancelled' } };
     }
 
-    // 6. Cập nhật theo kết quả giao dịch
     if (verifyResult.isSuccess) {
         let txnRecord = null;
         try {
@@ -867,12 +835,12 @@ async function processPaymentIpn(queryParams) {
                 console.warn(`[IPN OWNERSHIP MISMATCH] ${dbErr.message}`);
                 return { status: 200, data: { RspCode: '01', Message: 'Transaction ownership mismatch' } };
             }
-            // Fix 2: Bắt buộc bền vững. Nếu lỗi DB khác, KHÔNG gọi Ticket confirm và KHÔNG trả 00
+            // Loi DB khi luu giao dich thi khong xac nhan ve
             console.error('[VNPAY IPN DB ERROR] Không thể lưu giao dịch thanh toán:', dbErr.message);
             return { status: 200, data: { RspCode: '99', Message: 'Database error: không thể lưu dữ liệu thanh toán' } };
         }
 
-        // Fix A: Nếu attempt đã bị ràng buộc với mã ngân hàng khác, không cấp thêm vé
+        // Neu attempt da gan ma giao dich khac thi khong cap them ve
         if (txnRecord.isDifferentTransactionOnBoundAttempt) {
             console.warn(`[IPN BOUND ATTEMPT CONFLICT] Đơn vé ${bookingId}: Lượt thanh toán ${attemptId} đã gán transaction khác. Không cấp thêm vé.`);
             return {
@@ -942,8 +910,7 @@ async function processPaymentIpn(queryParams) {
             return { status: 200, data: { RspCode: '99', Message: 'Database error on recording failure' } };
         }
 
-        // Fix B & Task 1/2: Nếu giao dịch này đã là SUCCESS (idempotent / duplicate IPN đến sau)
-        // TUYỆT ĐỐI KHÔNG gọi Ticket Service để CANCEL, và TUYỆT ĐỐI KHÔNG đánh dấu ticket_synced=true nếu SUCCESS này chưa được sync!
+        // Khong huy ve neu giao dich nay da duoc ghi nhan SUCCESS truoc do
         if (txnRecord.isTerminalSuccess || txnRecord.status === 'SUCCESS') {
             console.warn(`[IPN TERMINAL SUCCESS SHIELD] Đơn vé ${bookingId} giao dịch này đã là SUCCESS. Chặn hủy đơn vé từ IPN FAILED.`);
             return { status: 200, data: { RspCode: '02', Message: 'Order already confirmed' } };
@@ -956,14 +923,13 @@ async function processPaymentIpn(queryParams) {
 
         const failTxnId = txnRecord.id;
 
-        // TOCTOU Shield: Kiểm tra atomic / fresh từ CSDL xem cùng booking này đã có giao dịch SUCCESS hoặc attempt nào khác đang hoạt động không
+        // Kiem tra lai DB xem don ve co luot SUCCESS hoac dang hoat dong khong
         const [otherAttempts] = await pool.query(
             `SELECT id, status, created_at FROM payment_transactions WHERE booking_id = ? AND id != ?`,
             [bookingId, failTxnId]
         );
         const { hasRecordedSuccess, hasOtherActiveAttempt } = classifyOtherAttempts(otherAttempts);
 
-        // Task 2 & Fix 1: Nếu booking có SUCCESS hoặc attempt khác đang hoạt động, chặn hủy đơn vé
         if (hasRecordedSuccess || hasOtherActiveAttempt) {
             console.warn(`[IPN TERMINAL SUCCESS SHIELD] Đơn vé ${bookingId} có giao dịch SUCCESS hoặc attempt khác đang hoạt động. Chặn hủy đơn vé từ IPN FAILED.`);
             if (hasRecordedSuccess && failTxnId) {
@@ -999,12 +965,9 @@ async function processPaymentIpn(queryParams) {
     }
 }
 
-// ─── Database Helpers ─────────────────────────────────────────────────────────
+// Cac ham thao tac DB giao dich
 
-/**
- * Kiểm tra xem một bản ghi duplicate có phải là bản ghi đối soát thủ công
- * được tạo ra do xung đột mã ngân hàng trên attempt đã bị ràng buộc hay không.
- */
+// Kiem tra ban ghi trung co phai ban ghi doi soat thu cong do xung dot attempt khong
 async function findBoundAttemptManualDuplicate(row, { attemptId, bookingId, amount, vnpTxnNo }) {
     if (!row || !attemptId || row.id === attemptId) {
         return null;
@@ -1061,14 +1024,7 @@ async function findBoundAttemptManualDuplicate(row, { attemptId, bookingId, amou
     };
 }
 
-/**
- * Đồng bộ và cập nhật trạng thái bản ghi đối soát thủ công (manual-review row)
- * Xử lý 4 trường hợp chuyển trạng thái:
- * 1. Stored SUCCESS + incoming SUCCESS: Idempotent 200, không ghi lại
- * 2. Stored SUCCESS + incoming FAILED: Giữ nguyên SUCCESS (terminal status protection)
- * 3. Stored FAILED + incoming FAILED: Idempotent 200, không ghi lại
- * 4. Stored FAILED + incoming SUCCESS: Cập nhật atomic FAILED -> SUCCESS trong CSDL
- */
+// Dong bo trang thai ban ghi doi soat thu cong, bao ve trang thai SUCCESS
 async function syncBoundAttemptManualDuplicate(manualDuplicate, { bookingId, vnpTxnNo, status, queryParams }) {
     if (!manualDuplicate) return null;
 
@@ -1077,7 +1033,7 @@ async function syncBoundAttemptManualDuplicate(manualDuplicate, { bookingId, vnp
         (queryParams.vnp_ResponseCode === '00' || queryParams.vnp_ResponseCode === 0) &&
         (queryParams.vnp_TransactionStatus === '00' || queryParams.vnp_TransactionStatus === 0 || !queryParams.vnp_TransactionStatus);
 
-    // Trường hợp 1 & 2: Bản ghi đã lưu là SUCCESS -> Giữ nguyên SUCCESS (Terminal protection & Idempotency)
+    // Giu nguyen SUCCESS neu ban ghi da thanh cong
     if (manualDuplicate.status === 'SUCCESS') {
         return {
             id: manualDuplicate.id,
@@ -1088,7 +1044,7 @@ async function syncBoundAttemptManualDuplicate(manualDuplicate, { bookingId, vnp
         };
     }
 
-    // Trường hợp 3: Bản ghi đã lưu là FAILED và incoming callback cũng là FAILED -> Idempotent
+    // Bo qua neu ca ban ghi va callback deu la FAILED
     if (manualDuplicate.status === 'FAILED' && !isIncomingSuccess) {
         return {
             id: manualDuplicate.id,
@@ -1099,7 +1055,7 @@ async function syncBoundAttemptManualDuplicate(manualDuplicate, { bookingId, vnp
         };
     }
 
-    // Trường hợp 4: Bản ghi đã lưu là FAILED nhưng incoming callback là SUCCESS hợp lệ -> Cập nhật atomic sang SUCCESS
+    // Cap nhat atomic tu FAILED sang SUCCESS khi nhan callback hop le
     if (manualDuplicate.status === 'FAILED' && isIncomingSuccess) {
         await pool.query(
             `UPDATE payment_transactions
@@ -1125,7 +1081,7 @@ async function syncBoundAttemptManualDuplicate(manualDuplicate, { bookingId, vnp
             ]
         );
 
-        // Đọc lại row thực tế từ CSDL để đảm bảo tính nhất quán (hoặc chấp nhận cập nhật từ request đồng thời)
+        // Doc lai ban ghi tu DB de xac nhan ket qua cap nhat
         const [freshRows] = await pool.query(
             `SELECT id, status, ticket_synced, response_code, transaction_status
              FROM payment_transactions
@@ -1150,7 +1106,6 @@ async function syncBoundAttemptManualDuplicate(manualDuplicate, { bookingId, vnp
         };
     }
 
-    // Mặc định an toàn
     return {
         id: manualDuplicate.id,
         status: manualDuplicate.status,
@@ -1180,7 +1135,7 @@ async function recordPaymentTransaction({
 }) {
     const vnpTxnNo = normalizeVnpTransactionNo(queryParams.vnp_TransactionNo);
 
-    // 1. Kiểm tra xem transaction đã tồn tại với payment_transaction_no này chưa (Idempotency & Duplicate handling)
+    // Kiem tra giao dich da ton tai theo payment_transaction_no chua
     if (vnpTxnNo) {
         const [existing] = await pool.query(
             `SELECT id, booking_id, amount, ticket_synced, status, response_code, transaction_status, raw_vnpay_params, sync_retry_count, last_sync_error
@@ -1193,7 +1148,7 @@ async function recordPaymentTransaction({
         if (existing.length > 0) {
             const existingRow = existing[0];
 
-            // Kiểm tra quyền sở hữu giao dịch và tính toàn vẹn số tiền
+            // Kiem tra quyen so huu don ve va so tien
             if (existingRow.booking_id !== bookingId) {
                 const err = new Error(`Mã giao dịch VNPay ${vnpTxnNo} đã thuộc về đơn vé ${existingRow.booking_id}, không thể ghi đè cho đơn vé ${bookingId}`);
                 err.code = 'TRANSACTION_OWNERSHIP_MISMATCH';
@@ -1206,7 +1161,7 @@ async function recordPaymentTransaction({
                 throw err;
             }
 
-            // Fix B & Fix 2 & R3.2 Final Status Correction: Nếu cùng booking nhưng thuộc attempt khác -> kiểm tra và đồng bộ bản ghi manual review
+            // Xu ly truong hop trung ma giao dich nhung khac attempt trong cung booking
             if (attemptId && existingRow.id !== attemptId) {
                 const manualDup = await findBoundAttemptManualDuplicate(existingRow, {
                     attemptId,
@@ -1227,8 +1182,7 @@ async function recordPaymentTransaction({
                 throw err;
             }
 
-            // Bảo vệ trạng thái kết thúc (Terminal Status Protection) bằng Conditional UPDATE trực tiếp ở MySQL
-            // QUAN TRỌNG: Cột status được cập nhật cuối cùng để tránh lỗi MySQL Left-to-Right evaluation làm ghi đè metadata khi chuyển FAILED -> SUCCESS
+            // Cap nhat co dieu kien de khong ghi de trang thai SUCCESS, dat cot status o cuoi
             await pool.query(
                 `UPDATE payment_transactions
                  SET response_code = CASE WHEN status = 'SUCCESS' THEN response_code ELSE ? END,
@@ -1269,10 +1223,8 @@ async function recordPaymentTransaction({
         }
     }
 
-    // 2. Nếu vnpTxnNo chưa tồn tại: Xác định payment attempt record để cập nhật (tránh sinh orphan row)
+    // Cap nhat ban ghi attempt neu co; callback cu khong co attemptId se chen ban ghi moi
     let targetAttemptId = attemptId;
-    // QUAN TRỌNG: Không tự động tìm INITIATED khi !targetAttemptId (legacy callback)
-    // để tránh chiếm nhầm bản ghi attempt mới thuộc URL mới. Legacy sẽ được INSERT độc lập ở Bước 3.
 
     if (targetAttemptId) {
         const [targetRows] = await pool.query(
@@ -1297,8 +1249,7 @@ async function recordPaymentTransaction({
                 throw err;
             }
 
-            // Fix A: Enforce immutable bank transaction binding at atomic SQL level
-            // (payment_transaction_no IS NULL OR payment_transaction_no = ?)
+            // Chi cap nhat neu attempt chua gan ma giao dich khac
             try {
                 const [updateResult] = await pool.query(
                     `UPDATE payment_transactions
@@ -1349,8 +1300,7 @@ async function recordPaymentTransaction({
                     if (freshRows.length > 0) {
                         const freshRow = freshRows[0];
                         if (freshRow.payment_transaction_no && freshRow.payment_transaction_no !== vnpTxnNo) {
-                            // Fix A: Attempt này đã được liên kết với transaction khác!
-                            // Tuyệt đối không ghi đè dữ liệu cũ. Bảo toàn bằng chứng tài chính vào bản ghi mới và yêu cầu đối soát thủ công.
+                            // Attempt da gan giao dich khac, luu rieng ban ghi moi de doi soat thu cong
                             const extraTxnId = generateTransactionId();
                             await pool.query(
                                 `INSERT INTO payment_transactions
@@ -1445,7 +1395,7 @@ async function recordPaymentTransaction({
         }
     }
 
-    // 3. Nếu không tìm thấy target attempt: Chèn bản ghi mới
+    // Chen ban ghi giao dich moi
     const txnId = generateTransactionId();
     try {
         await pool.query(
@@ -1564,9 +1514,7 @@ async function recordPaymentTransaction({
     }
 }
 
-/**
- * Ghi nhận giao dịch SUCCESS cho đơn vé đã PAID (Bảo toàn số cái tài chính & Đối soát hoàn tiền)
- */
+// Ghi nhan giao dich SUCCESS bo sung cho don ve da PAID de doi soat hoan tien
 async function persistSuccessForPaidBooking(booking, queryParams, attemptId = null) {
     const txnNo = normalizeVnpTransactionNo(queryParams.vnp_TransactionNo) || '';
 
@@ -1609,10 +1557,7 @@ async function persistSuccessForPaidBooking(booking, queryParams, attemptId = nu
         }
     }
 
-    // Nhận biết callback trùng của giao dịch đã trả tiền.
-    // Nếu Ticket không cung cấp transaction number,
-    // chỉ xem là giao dịch chính khi có bằng chứng
-    // SUCCESS đã đồng bộ trong Payment DB.
+    // Xac dinh callback trung cua giao dich chinh hay khoan thanh toan thu hai
     const isKnownPrimary =
         (paidTxnNo !== '' && paidTxnNo === txnNo) ||
         (
@@ -1657,7 +1602,7 @@ async function markTicketSynced(txnId, synced = true) {
     }
 }
 
-// ─── Failure Recovery & Async Retry ──────────────────────────────────────────
+// Thu dong bo lai va doi soat giao dich
 
 function triggerAsyncRetry(txnId, bookingId, queryParams, currentBooking) {
     const backoffMs = [1000, 2000, 4000];
@@ -1713,9 +1658,7 @@ function triggerAsyncRetry(txnId, bookingId, queryParams, currentBooking) {
     setTimeout(retry, backoffMs[0]);
 }
 
-/**
- * Quét và đồng bộ lại các giao dịch (thành công hoặc thất bại) chưa sync sang Ticket Service
- */
+// Quet va dong bo lai cac giao dich chua cap nhat sang Ticket Service
 async function reconcilePendingTransactions() {
     try {
         const [rows] = await pool.query(
@@ -1726,7 +1669,7 @@ async function reconcilePendingTransactions() {
 
         for (const row of rows) {
             if (row.status === 'SUCCESS') {
-                // Safeguard: Check if booking is CANCELLED before calling confirmPayment
+                // Khong xac nhan ve neu don da bi huy
                 const bookingRes = await ticketClient.getBooking(row.booking_id);
                 if (bookingRes.success && bookingRes.booking.status === 'CANCELLED') {
                     console.warn(`[RECONCILIATION SAFEGUARD] Booking ${row.booking_id} is CANCELLED. Marking SUCCESS txn ${row.id} for manual refund.`);
@@ -1766,7 +1709,7 @@ async function reconcilePendingTransactions() {
                     }
                 }
             } else if (row.status === 'FAILED') {
-                // Safeguard: Kiểm tra xem cùng booking này đã có giao dịch SUCCESS hoặc attempt active nào khác chưa
+                // Kiem tra don ve co giao dich SUCCESS hoac luot khac dang hoat dong khong
                 const [otherAttempts] = await pool.query(
                     `SELECT id, status, created_at FROM payment_transactions WHERE booking_id = ? AND id != ?`,
                     [row.booking_id, row.id]
@@ -1784,7 +1727,6 @@ async function reconcilePendingTransactions() {
                     continue;
                 }
 
-                // Fix 3: Đối soát giao dịch FAILED chưa sync
                 const bookingRes = await ticketClient.getBooking(row.booking_id);
                 if (!bookingRes.success) {
                     await pool.query(
@@ -1795,21 +1737,21 @@ async function reconcilePendingTransactions() {
                 }
 
                 const currentBooking = bookingRes.booking;
-                // QUY TẮC AN TOÀN TUYỆT ĐỐI: KHÔNG BAO GIỜ hủy booking nếu Ticket Service báo booking đó đã CONFIRMED hoặc PAID
+                // Khong huy booking neu da CONFIRMED hoac PAID
                 if (currentBooking.paymentStatus === 'PAID' || currentBooking.status === 'CONFIRMED') {
                     console.warn(`[RECONCILIATION SAFEGUARD] Booking ${row.booking_id} is already CONFIRMED/PAID. Marking FAILED txn ${row.id} as synced without cancelling.`);
                     await pool.query('UPDATE payment_transactions SET ticket_synced = TRUE WHERE id = ?', [row.id]);
                     continue;
                 }
 
-                // Nếu booking đã CANCELLED rồi (ghế đã được giải phóng)
+                // Danh dau da dong bo neu booking da CANCELLED
                 if (currentBooking.status === 'CANCELLED') {
                     await pool.query('UPDATE payment_transactions SET ticket_synced = TRUE WHERE id = ?', [row.id]);
                     console.log(`[RECONCILIATION FAILED] Booking ${row.booking_id} already CANCELLED. Marking transaction ${row.id} as synced.`);
                     continue;
                 }
 
-                // Nếu booking đang PENDING_PAYMENT: Gọi confirmPayment để hủy đơn và giải phóng ghế
+                // Gui yeu cau huy don va giai phong ghe neu dang PENDING_PAYMENT
                 const cancelRes = await ticketClient.confirmPayment(row.booking_id, {
                     bookingId: row.booking_id,
                     paymentStatus: 'FAILED',

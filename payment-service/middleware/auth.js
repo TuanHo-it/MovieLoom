@@ -1,8 +1,4 @@
-/**
- * middleware/auth.js — Authentication & Authorization Middleware for Payment Service
- *
- * HMAC-SHA256 JWT Verification and Internal Service Secret Verification.
- */
+// Middleware xac thuc JWT va khoa noi bo cho Payment Service
 
 const crypto = require('crypto');
 const { JWT_SECRET, INTERNAL_SECRET } = require('../config/env');
@@ -12,9 +8,7 @@ const ALLOWED_JWT_ALGORITHMS = Object.freeze({
     HS512: 'sha512',
 });
 
-/**
- * Giải mã và kiểm tra chữ ký số của token JWT
- */
+// Giai ma va kiem tra chu ky JWT
 function verifyJwtToken(token) {
     if (!token || typeof token !== 'string') return null;
     const parts = token.trim().split('.');
@@ -22,7 +16,7 @@ function verifyJwtToken(token) {
 
     const [headerB64, payloadB64, signatureB64] = parts;
 
-    // 1. Kiểm tra Header & Strict Algorithm Allowlist (HS256, HS512)
+    // Kiem tra header va thuat toan cho phep
     let header;
     try {
         header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'));
@@ -39,7 +33,7 @@ function verifyJwtToken(token) {
 
     const hmacAlgorithm = ALLOWED_JWT_ALGORITHMS[header.alg];
 
-    // 2. Xác thực chữ ký số HMAC tương ứng với thuật toán trong allowlist
+    // Xac thuc chu ky HMAC
     if (!JWT_SECRET) return null;
     const hmac = crypto.createHmac(hmacAlgorithm, JWT_SECRET);
     const expectedSig = hmac.update(`${headerB64}.${payloadB64}`).digest('base64url');
@@ -49,7 +43,6 @@ function verifyJwtToken(token) {
     const expBuf = Buffer.from(expectedSig);
     if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
 
-    // 3. Giải mã Payload
     let payload;
     try {
         payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
@@ -61,7 +54,7 @@ function verifyJwtToken(token) {
 
     const nowSec = Math.floor(Date.now() / 1000);
 
-    // 4. BẮT BUỘC có claim 'exp'
+    // Bat buoc co claim exp
     if (payload.exp === undefined || payload.exp === null || typeof payload.exp !== 'number' || isNaN(payload.exp)) {
         return null;
     }
@@ -78,14 +71,12 @@ function verifyJwtToken(token) {
         return null;
     }
 
-    // 5. Kiểm tra định danh
     const sub = typeof payload.sub === 'string' ? payload.sub.trim() : '';
     const userId = payload.userId != null ? String(payload.userId).trim() : sub;
     if (!userId && !sub) {
         return null;
     }
 
-    // 6. Kiểm tra Role
     if (payload.role !== undefined && typeof payload.role !== 'string') {
         return null;
     }
@@ -102,9 +93,7 @@ function verifyJwtToken(token) {
     };
 }
 
-/**
- * Middleware xác thực danh tính người dùng từ Bearer JWT
- */
+// Xac thuc nguoi dung tu Bearer JWT hoac khoa noi bo
 function authenticate(req, res, next) {
     req.user = null;
     req.authError = null;

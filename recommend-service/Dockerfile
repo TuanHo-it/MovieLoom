@@ -2,21 +2,21 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# Cài đặt system dependencies cho FAISS-CPU, OpenMP và curl (health check)
+# Cai dat thu vien he thong cho FAISS-CPU, OpenMP va curl
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     libgomp1 \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Cài đặt Python dependencies (nhẹ, không PyTorch, không SentenceTransformer, không Gemini)
+# Cai dat cac goi Python can thiet
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Sao chép mã nguồn Recommendation Service
+# Sao chep ma nguon
 COPY . .
 
-# Thư mục chứa embeddings (mount read-only từ host)
+# Tao thu muc embeddings (mount chi doc tu host)
 RUN mkdir -p /app/embeddings
 
 ENV PYTHONUNBUFFERED=1

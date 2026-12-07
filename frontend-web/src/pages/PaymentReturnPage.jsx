@@ -21,7 +21,7 @@ export default function PaymentReturnPage() {
     const location = useLocation();
     const navigate = useNavigate();
 
-    const [status, setStatus] = useState('loading'); // 'loading' | 'success' | 'failed' | 'error'
+    const [status, setStatus] = useState('loading'); // Trang thai: loading, success, failed, error
     const [result, setResult] = useState(null);
     const [errorMsg, setErrorMsg] = useState('');
 
@@ -73,7 +73,7 @@ export default function PaymentReturnPage() {
             <Navbar />
 
             <div className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-10 flex flex-col justify-center">
-                {/* ── 1. LOADING ── */}
+                {/* Dang xac thuc giao dich */}
                 {status === 'loading' && (
                     <div className="flex flex-col items-center justify-center py-16 text-center space-y-4">
                         <div className="relative">
@@ -85,10 +85,9 @@ export default function PaymentReturnPage() {
                     </div>
                 )}
 
-                {/* ── 2. SUCCESS ── */}
+                {/* Thanh toan thanh cong */}
                 {status === 'success' && booking && (
                     <div className="space-y-6">
-                        {/* Header Banner */}
                         <div className="text-center space-y-3">
                             <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-green-500/15 border border-green-500/30 text-green-400 shadow-lg shadow-green-500/10 mb-1">
                                 <CheckCircle size={44} />
@@ -104,9 +103,8 @@ export default function PaymentReturnPage() {
                             </p>
                         </div>
 
-                        {/* Ticket Card Details */}
+                        {/* Thong tin chi tiet ve */}
                         <div className="rounded-2xl border border-white/10 bg-white/[0.02] backdrop-blur-md overflow-hidden shadow-2xl">
-                            {/* Movie Header */}
                             <div className="p-5 sm:p-6 bg-gradient-to-r from-white/[0.05] to-transparent border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                 <div>
                                     <span className="text-xs text-[#ffb800] font-mono font-bold uppercase tracking-wider">
@@ -124,7 +122,6 @@ export default function PaymentReturnPage() {
                                 </div>
                             </div>
 
-                            {/* Ticket Info Grid */}
                             <div className="p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 gap-5 text-sm font-mono border-b border-white/10">
                                 <div className="space-y-3">
                                     <div>
@@ -162,7 +159,7 @@ export default function PaymentReturnPage() {
                                 </div>
                             </div>
 
-                            {/* VNPay Transaction Metadata */}
+                            {/* Thong tin giao dich VNPay */}
                             <div className="px-5 py-4 bg-black/40 text-xs font-mono text-gray-400 flex flex-wrap items-center justify-between gap-3">
                                 <div>
                                     <span className="text-gray-500">Mã GD VNPay: </span>
@@ -181,7 +178,6 @@ export default function PaymentReturnPage() {
                             </div>
                         </div>
 
-                        {/* Action Buttons */}
                         <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2">
                             <Link
                                 to="/my-tickets"
@@ -199,7 +195,7 @@ export default function PaymentReturnPage() {
                     </div>
                 )}
 
-                {/* ── 3. FAILED / CANCELLED ── */}
+                {/* Thanh toan that bai hoac da huy */}
                 {status === 'failed' && (
                     <div className="max-w-md mx-auto text-center space-y-6 py-8">
                         <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-red-500/15 border border-red-500/30 text-red-400 shadow-lg shadow-red-500/10">
@@ -240,7 +236,7 @@ export default function PaymentReturnPage() {
                     </div>
                 )}
 
-                {/* ── 4. SYSTEM ERROR ── */}
+                {/* Loi xac thuc giao dich */}
                 {status === 'error' && (
                     <div className="max-w-md mx-auto text-center space-y-6 py-8">
                         <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400">

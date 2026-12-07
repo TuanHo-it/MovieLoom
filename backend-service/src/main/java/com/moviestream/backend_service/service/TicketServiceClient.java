@@ -71,10 +71,8 @@ public class TicketServiceClient {
         return headers;
     }
 
-    // ─── Cinemas ──────────────────────────────────────────────────────────────
-    /**
-     * Lấy danh sách rạp, lọc theo movieId và/hoặc city
-     */
+    // Rap chieu
+    // Lay danh sach rap theo movieId va city
     public Map<String, Object> getCinemas(String movieId, String city) {
         UriComponentsBuilder builder = UriComponentsBuilder
                 .fromUriString(ticketServiceUrl + "/cinemas");
@@ -96,9 +94,7 @@ public class TicketServiceClient {
         return response.getBody();
     }
 
-    /**
-     * Lấy chi tiết 1 rạp
-     */
+    // Lay chi tiet mot rap
     public Map<String, Object> getCinemaById(String cinemaId) {
         String url = ticketServiceUrl + "/cinemas/" + cinemaId;
         ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
@@ -111,10 +107,8 @@ public class TicketServiceClient {
         return response.getBody();
     }
 
-    // ─── Showtimes ────────────────────────────────────────────────────────────
-    /**
-     * Lấy suất chiếu theo rạp + phim + ngày
-     */
+    // Suat chieu
+    // Lay suat chieu theo rap, phim va ngay
     public Map<String, Object> getShowtimes(String cinemaId, String movieId, String date) {
         UriComponentsBuilder builder = UriComponentsBuilder
                 .fromUriString(ticketServiceUrl + "/showtimes")
@@ -135,9 +129,7 @@ public class TicketServiceClient {
         return response.getBody();
     }
 
-    /**
-     * Lấy sơ đồ ghế theo showtimeId
-     */
+    // Lay so do ghe theo showtimeId
     public Map<String, Object> getSeats(String showtimeId) {
         String url = ticketServiceUrl + "/showtimes/" + showtimeId + "/seats";
         ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
@@ -150,10 +142,8 @@ public class TicketServiceClient {
         return response.getBody();
     }
 
-    // ─── Bookings ─────────────────────────────────────────────────────────────
-    /**
-     * Đặt vé — gửi request tới ticket service
-     */
+    // Dat ve
+    // Gui yeu cau dat ve toi ticket service
     public Map<String, Object> createBooking(Map<String, Object> bookingPayload) {
         HttpHeaders headers = buildAuthHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -169,9 +159,7 @@ public class TicketServiceClient {
         return response.getBody();
     }
 
-    /**
-     * Lấy lịch sử vé của user
-     */
+    // Lay lich su ve theo nguoi dung
     public Map<String, Object> getBookingsByUser(String userId) {
         String url = ticketServiceUrl + "/bookings?userId=" + userId;
         HttpHeaders headers = buildAuthHeaders();
@@ -187,9 +175,6 @@ public class TicketServiceClient {
         return response.getBody();
     }
 
-    /**
-     * Hủy vé
-     */
     public Map<String, Object> cancelBooking(String bookingId, String userId) {
         String url = ticketServiceUrl + "/bookings/" + bookingId + "?userId=" + userId;
         HttpHeaders headers = buildAuthHeaders();
@@ -205,10 +190,8 @@ public class TicketServiceClient {
         return response.getBody();
     }
 
-    // ─── Payments (VNPay Sandbox) ─────────────────────────────────────────────
-    /**
-     * Tạo URL thanh toán VNPay Sandbox
-     */
+    // Thanh toan VNPay
+    // Tao URL thanh toan VNPay Sandbox
     public Map<String, Object> createPaymentUrl(Map<String, Object> payload) {
         HttpHeaders headers = buildAuthHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -224,9 +207,7 @@ public class TicketServiceClient {
         return response.getBody();
     }
 
-    /**
-     * Xác thực kết quả thanh toán VNPay Sandbox khi redirect về
-     */
+    // Xac thuc ket qua thanh toan khi VNPay redirect ve
     public Map<String, Object> verifyPaymentReturn(Map<String, String> allParams) {
         UriComponentsBuilder builder = UriComponentsBuilder
                 .fromUriString(paymentServiceUrl + "/payments/vnpay-return");
@@ -245,10 +226,8 @@ public class TicketServiceClient {
         return response.getBody();
     }
 
-    // ─── Admin Bookings & Revenue Management ──────────────────────────────────
-    /**
-     * Lấy danh sách toàn bộ vé dành cho Admin (có phân trang, search, lọc)
-     */
+    // Quan ly ve va doanh thu cho admin
+    // Lay danh sach toan bo ve cho admin
     public Map<String, Object> getAdminBookings(Map<String, String> queryParams) {
         UriComponentsBuilder builder = UriComponentsBuilder
                 .fromUriString(ticketServiceUrl + "/admin/bookings");
@@ -274,9 +253,7 @@ public class TicketServiceClient {
         return response.getBody();
     }
 
-    /**
-     * Lấy thống kê doanh thu, số vé, dữ liệu biểu đồ
-     */
+    // Lay thong ke doanh thu va so luong ve
     public Map<String, Object> getAdminBookingStats() {
         String url = ticketServiceUrl + "/admin/stats";
         HttpHeaders headers = buildAuthHeaders();
@@ -292,9 +269,7 @@ public class TicketServiceClient {
         return response.getBody();
     }
 
-    /**
-     * Cập nhật trạng thái đơn vé từ trang Admin
-     */
+    // Cap nhat trang thai don ve tu trang admin
     public Map<String, Object> updateAdminBookingStatus(String bookingId, Map<String, Object> payload) {
         String url = ticketServiceUrl + "/admin/bookings/" + bookingId + "/status";
         HttpHeaders headers = buildAuthHeaders();

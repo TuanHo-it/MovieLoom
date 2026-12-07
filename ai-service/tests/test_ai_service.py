@@ -1,11 +1,4 @@
-"""
-ai-service/tests/test_ai_service.py
-Bộ kiểm thử độc lập & hồi quy cho AI Service (Port 8000):
-1. AI Core Health Check (/api/v1/health) & Route isolation
-2. Gemini Chatbot exception/timeout fallback & natural fallback queries (/api/v1/recommend)
-3. Movie Sync (/api/v1/movies/sync): X-Internal-Secret auth, release_year extraction, preserving backdrop_path/runtime, soup re-encoding
-4. Structured Filter: release_year_min/max, genre synonyms ("Sci-Fi"), empty-pool relaxation, NaN release_date handling, direct title lookup
-"""
+"""Bo kiem thu cho AI Service."""
 
 import json
 import os
@@ -76,7 +69,7 @@ def _load_isolated_ai_main(tmpdir: str, raw_vectors: np.ndarray, raw_metadata: l
 
 class TestAiServiceCore(unittest.TestCase):
     def test_ai_service_has_no_recommend_logic_duplicates(self):
-        """Xác nhận ai-service/main.py không chứa các import hoặc logic CB/CF/Hybrid cũ."""
+        """Kiem tra ai-service/main.py khong chua logic CB, CF hoac Hybrid."""
         with open(os.path.join(AI_SERVICE_DIR, "main.py"), "r", encoding="utf-8") as f:
             src = f.read()
 
@@ -88,7 +81,7 @@ class TestAiServiceCore(unittest.TestCase):
         self.assertNotIn("recommend_similar_movies", src)
 
     def test_ai_core_routes_and_sync(self):
-        """[BUG-07 & BUG-03] Kiểm tra routes qua app.routes, ẩn /movies/sync trên OpenAPI, bảo vệ secret và sync cơ bản."""
+        """Kiem tra dang ky route, an /movies/sync tren OpenAPI, bao mat secret va sync phim."""
         with tempfile.TemporaryDirectory() as tmpdir:
             dim = 8
             raw_vectors = np.ones((5, dim), dtype=np.float32) / np.sqrt(dim)
@@ -108,7 +101,7 @@ class TestAiServiceCore(unittest.TestCase):
                 tmpdir, raw_vectors, raw_metadata, internal_secret="unit-test-secret"
             )
             try:
-                # Kiểm tra đăng ký route thực tế qua app.routes (do /api/v1/movies/sync đặt include_in_schema=False)
+                # Kiem tra route thuc te qua app.routes
                 registered_routes = {getattr(r, "path", None) for r in ai_main.app.routes}
                 self.assertIn("/api/v1/health", registered_routes)
                 self.assertIn("/api/v1/recommend", registered_routes)
@@ -119,17 +112,16 @@ class TestAiServiceCore(unittest.TestCase):
                 self.assertIn("/api/v1/recommend", openapi_paths)
                 self.assertNotIn("/api/v1/movies/sync", openapi_paths)
 
-                # Xác nhận các route gợi ý CB/CF/Hybrid đã được gỡ bỏ khỏi ai-service
+                # Dam bao cac route CB/CF/Hybrid khong ton tai o ai-service
                 self.assertNotIn("/api/v1/recommend/similar/{movie_id}", registered_routes)
                 self.assertNotIn("/api/v1/recommend/hybrid", registered_routes)
                 self.assertNotIn("/api/v1/cf/recommend", registered_routes)
 
-                # Health check
                 health = ai_main.health_check()
                 self.assertEqual(health["status"], "ok")
                 self.assertEqual(health["movies_loaded"], 5)
 
-                # Xác nhận chặn truy cập /api/v1/movies/sync khi thiếu hoặc sai X-Internal-Secret
+                # Chan truy cap /api/v1/movies/sync khi sai X-Internal-Secret
                 with self.assertRaises(HTTPException) as ctx_unauth:
                     ai_main.sync_movies_batch(
                         [ai_main.MovieSyncItem(id=999, title="Blocked Movie")],
@@ -137,7 +129,7 @@ class TestAiServiceCore(unittest.TestCase):
                     )
                 self.assertEqual(ctx_unauth.exception.status_code, 403)
 
-                # Kiểm tra Movie Sync hợp lệ và ghi nguyên tử
+                # Kiem tra dong bo phim moi hop le
                 with patch.object(ai_main, "notify_recommend_service_reload") as mock_notify:
                     sync_res = ai_main.sync_movies_batch(
                         [
@@ -163,7 +155,7 @@ class TestAiServiceCore(unittest.TestCase):
                 env_patcher.stop()
 
     def test_gemini_exception_and_natural_fallback_queries(self):
-        """[BUG-01] Gemini ném lỗi/timeout hoặc text=None phải fallback về 200 OK; câu hỏi không có chữ 'phim' vẫn gợi ý."""
+        """Kiem tra fallback khi Gemini loi hoac tra rong va xu ly cau chao hoi."""
         with tempfile.TemporaryDirectory() as tmpdir:
             dim = 8
             raw_vectors = np.ones((4, dim), dtype=np.float32) / np.sqrt(dim)
@@ -182,7 +174,7 @@ class TestAiServiceCore(unittest.TestCase):
 
             ai_main, _, env_patcher, st_patcher = _load_isolated_ai_main(tmpdir, raw_vectors, raw_metadata)
             try:
-                # (a) Giả lập Gemini ném lỗi 429 Quota / Timeout -> vẫn trả về 200 OK qua fallback
+                # Gia lap Gemini loi quota, van tra ket qua qua fallback
                 mock_client = MagicMock()
                 mock_client.models.generate_content.side_effect = RuntimeError("429 RESOURCE_EXHAUSTED")
                 with patch.object(ai_main, "ai_client", mock_client):
@@ -194,7 +186,7 @@ class TestAiServiceCore(unittest.TestCase):
                     called_cfg = mock_client.models.generate_content.call_args.kwargs["config"]
                     self.assertEqual(called_cfg.http_options.api_version, "v1beta")
 
-                # Giả lập Gemini bị safety block trả text=None -> vẫn fallback an toàn
+                # Gia lap Gemini tra text=None, van fallback an toan
                 empty_res = MagicMock()
                 empty_res.text = None
                 mock_client.models.generate_content.side_effect = None
@@ -206,7 +198,7 @@ class TestAiServiceCore(unittest.TestCase):
                     self.assertEqual(res_none["status"], "success")
                     self.assertEqual(len(res_none["recommended_movies"]), 2)
 
-                # (b) Câu chào hỏi ngắn thuần túy ở chế độ fallback không cần trả danh sách phim
+                # Cau chao hoi ngan khong tra ve danh sach phim
                 res_greet = ai_main.recommend_pipeline(
                     ai_main.RecommendRequest(user_query="Xin chào!", top_k=3)
                 )
@@ -217,7 +209,7 @@ class TestAiServiceCore(unittest.TestCase):
                 env_patcher.stop()
 
     def test_sync_release_year_and_preserve_existing_backdrop_runtime(self):
-        """[BUG-03] Sync phim mới tự sinh release_year vượt qua release_year_min; cập nhật phim giữ nguyên backdrop_path/runtime sẵn có."""
+        """Kiem tra tu dong lay release_year khi sync va giu nguyen backdrop/runtime san co."""
         with tempfile.TemporaryDirectory() as tmpdir:
             dim = 8
             raw_vectors = np.ones((2, dim), dtype=np.float32) / np.sqrt(dim)
@@ -253,7 +245,7 @@ class TestAiServiceCore(unittest.TestCase):
             )
             try:
                 with patch.object(ai_main, "notify_recommend_service_reload"):
-                    # (c) Sync phim mới phát hành năm 2025 -> phải có release_year = 2025
+                    # Sync phim moi nam 2025 phai tu sinh release_year = 2025
                     ai_main.sync_movies_batch(
                         [
                             ai_main.MovieSyncItem(
@@ -286,7 +278,7 @@ class TestAiServiceCore(unittest.TestCase):
                     self.assertIn(303, returned_ids)
                     self.assertNotIn(301, returned_ids)
 
-                    # (d) Sync cập nhật phim 301 với backdrop_path="" / runtime=0 & đổi tên -> giữ nguyên backdrop/runtime và cập nhật title_to_idx + re-encode
+                    # Cap nhat phim 301 voi gia tri rong khong ghi de backdrop/runtime va encode lai khi doi ten
                     upd_res = ai_main.sync_movies_batch(
                         [
                             ai_main.MovieSyncItem(
@@ -315,7 +307,7 @@ class TestAiServiceCore(unittest.TestCase):
                 env_patcher.stop()
 
     def test_nan_release_date_and_structured_filters(self):
-        """[BUG-05 & BUG-08] Xử lý release_date=NaN, lọc release_year_max, từ đồng nghĩa 'Sci-Fi' và nới lỏng thể loại khi rỗng."""
+        """Kiem tra xu ly release_date NaN, loc theo nam, tu dong nghia the loai va noi long bo loc."""
         with tempfile.TemporaryDirectory() as tmpdir:
             dim = 8
             raw_vectors = np.ones((3, dim), dtype=np.float32) / np.sqrt(dim)
@@ -351,7 +343,7 @@ class TestAiServiceCore(unittest.TestCase):
 
             ai_main, _, env_patcher, st_patcher = _load_isolated_ai_main(tmpdir, raw_vectors, raw_metadata)
             try:
-                # (e) Phim có release_date = float('nan') không bị phân loại nhầm sang upcoming và không hiển thị chuỗi 'nan'
+                # Phim co release_date NaN khong bi nham thanh upcoming
                 mock_client = MagicMock()
 
                 def mock_intent_response(payload: dict):
@@ -376,7 +368,7 @@ class TestAiServiceCore(unittest.TestCase):
                     upcoming_ids = [m["id"] for m in upcoming_res["recommended_movies"]]
                     self.assertNotIn(401, upcoming_ids)
 
-                # Kiểm tra phim 401 nằm đúng trong nhóm released và release_date là chuỗi rỗng ""
+                # Phim 401 thuoc nhom released va release_date duoc chuan hoa thanh chuoi rong
                 released_res = ai_main.recommend_pipeline(
                     ai_main.RecommendRequest(user_query="bí ẩn kịch tính", top_k=5)
                 )
@@ -384,7 +376,7 @@ class TestAiServiceCore(unittest.TestCase):
                 self.assertIsNotNone(movie_401)
                 self.assertEqual(movie_401["release_date"], "")
 
-                # (f) Lọc release_year_max=2005 kết hợp từ đồng nghĩa thể loại "Sci-Fi" -> khớp "Science Fiction" năm 1999
+                # Loc theo release_year_max va tu dong nghia Sci-Fi
                 mock_client.models.generate_content.return_value = mock_intent_response(
                     {
                         "is_recommendation_needed": True,
@@ -407,7 +399,7 @@ class TestAiServiceCore(unittest.TestCase):
                     scifi_ids = [m["id"] for m in scifi_res["recommended_movies"]]
                     self.assertEqual(scifi_ids, [402])
 
-                # Nới lỏng filter thể loại khi thể loại yêu cầu không có phim nào khớp trong pool
+                # Noi long bo loc the loai khi khong co phim nao khop
                 mock_client.models.generate_content.return_value = mock_intent_response(
                     {
                         "is_recommendation_needed": True,

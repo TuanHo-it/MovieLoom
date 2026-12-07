@@ -1,11 +1,4 @@
-/**
- * bookingService.js — Frontend service layer cho tính năng đặt vé
- *
- * Tất cả call đều đi qua Spring Boot (:8080), không gọi thẳng ticket service.
- * Kiến trúc: Frontend → Spring Boot → Ticket Service (Express.js)
- *
- * Để swap sang API thật sau này: chỉ cần sửa các hàm ở đây, không cần đụng UI.
- */
+// Goi API dat ve thong qua Spring Boot gateway
 
 import { apiUrl } from '../config/api';
 import { getValidToken } from '../utils/authHelper';
@@ -15,11 +8,7 @@ const getAuthHeaders = () => {
     return token ? { Authorization: `Bearer ${token}` } : {};
 };
 
-// ─── Cinemas ──────────────────────────────────────────────────────────────────
-
-/**
- * Lấy danh sách rạp đang chiếu phim (lọc theo movieId và/hoặc city)
- */
+// Lay danh sach rap dang chieu phim
 export const getCinemas = async ({ movieId, city } = {}) => {
     const params = new URLSearchParams();
     if (movieId) params.set('movieId', movieId);
@@ -30,14 +19,7 @@ export const getCinemas = async ({ movieId, city } = {}) => {
     return res.json();
 };
 
-// ─── Showtimes ────────────────────────────────────────────────────────────────
-
-/**
- * Lấy suất chiếu của 1 rạp cho 1 phim, theo ngày
- * @param {string} cinemaId
- * @param {string|number} movieId
- * @param {string} date — "YYYY-MM-DD"
- */
+// Lay suat chieu cua rap theo phim va ngay (YYYY-MM-DD)
 export const getShowtimes = async (cinemaId, movieId, date) => {
     const params = new URLSearchParams({ cinemaId, movieId });
     if (date) params.set('date', date);
@@ -47,22 +29,14 @@ export const getShowtimes = async (cinemaId, movieId, date) => {
     return res.json();
 };
 
-/**
- * Lấy sơ đồ ghế của 1 suất chiếu
- * @param {string} showtimeId
- */
+// Lay so do ghe cua mot suat chieu
 export const getSeats = async (showtimeId) => {
     const res = await fetch(apiUrl(`/api/v1/booking/showtimes/${showtimeId}/seats`));
     if (!res.ok) throw new Error('Không thể tải sơ đồ ghế');
     return res.json();
 };
 
-// ─── Bookings ─────────────────────────────────────────────────────────────────
-
-/**
- * Đặt vé — yêu cầu đăng nhập
- * @param {Object} payload — thông tin đặt vé
- */
+// Dat ve (yeu cau dang nhap)
 export const bookTicket = async (payload) => {
     const token = localStorage.getItem('authToken');
     if (!token) throw new Error('Bạn cần đăng nhập để đặt vé');
@@ -83,9 +57,7 @@ export const bookTicket = async (payload) => {
     return res.json();
 };
 
-/**
- * Lấy lịch sử vé của user đang đăng nhập
- */
+// Lay lich su ve cua nguoi dung dang dang nhap
 export const getMyTickets = async () => {
     const token = localStorage.getItem('authToken');
     if (!token) throw new Error('Bạn cần đăng nhập');
@@ -97,10 +69,7 @@ export const getMyTickets = async () => {
     return res.json();
 };
 
-/**
- * Hủy vé
- * @param {string} bookingId
- */
+// Huy don dat ve
 export const cancelTicket = async (bookingId) => {
     const token = localStorage.getItem('authToken');
     if (!token) throw new Error('Bạn cần đăng nhập');
@@ -116,12 +85,7 @@ export const cancelTicket = async (bookingId) => {
     return res.json();
 };
 
-// ─── Payments (VNPay Sandbox) ─────────────────────────────────────────────────
-
-/**
- * Xác thực kết quả thanh toán từ VNPay Sandbox callback
- * @param {string} searchParams — window.location.search (chuỗi query param từ VNPay)
- */
+// Xac thuc ket qua thanh toan tu callback VNPay
 export const verifyVNPayReturn = async (searchParams) => {
     const res = await fetch(apiUrl(`/api/v1/booking/payments/vnpay-return${searchParams}`));
     if (!res.ok) {
@@ -131,10 +95,7 @@ export const verifyVNPayReturn = async (searchParams) => {
     return res.json();
 };
 
-/**
- * Tạo URL thanh toán VNPay Sandbox cho một đơn vé
- * @param {string} bookingId
- */
+// Tao URL thanh toan VNPay cho don ve
 export const createVNPayUrl = async (bookingId) => {
     const token = localStorage.getItem('authToken');
     if (!token) throw new Error('Bạn cần đăng nhập');
@@ -158,11 +119,7 @@ export const createVNPayUrl = async (bookingId) => {
     return res.json();
 };
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-/**
- * Lấy 7 ngày từ hôm nay theo múi giờ Việt Nam GMT+7 (format YYYY-MM-DD)
- */
+// Lay 7 ngay tinh tu hom nay theo mui gio GMT+7 (YYYY-MM-DD)
 export const getNext7Days = () => {
     const days = [];
     const nowMs = Date.now();
@@ -173,9 +130,7 @@ export const getNext7Days = () => {
     return days;
 };
 
-/**
- * Format ngày VN: "2026-09-15" → "T3, 15/09"
- */
+// Dinh dang ngay sang kieu "T3, 15/09"
 export const formatDateVN = (dateStr) => {
     const d = /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ''))
         ? new Date(`${dateStr}T00:00:00+07:00`)
@@ -187,15 +142,10 @@ export const formatDateVN = (dateStr) => {
     return `${dayName}, ${dd}/${mm}`;
 };
 
-/**
- * Format giá tiền VN
- */
 export const formatPrice = (amount) =>
     new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
 
-/**
- * Màu sắc và label cho loại ghế
- */
+// Cau hinh nhan, mau sac va gia theo loai ghe
 export const SEAT_TYPE_CONFIG = {
     STANDARD: { label: 'Thường', color: '#4ade80', price: 85000 },
     VIP: { label: 'VIP', color: '#facc15', price: 120000 },

@@ -6,18 +6,16 @@ import { getPosterUrl, parseGenres } from '../utils/movieHelper';
 export default function MovieCard({ movie, onSelectMovie }) {
   if (!movie) return null;
 
-  //  Tính điểm AI match hoặc Fallback
+  // Tinh phan tram phu hop tu diem xep hang
   const matchScore = movie.final_ranking_score ?? movie.finalRankingScore ?? movie.score;
   const matchPercentage = matchScore ? (matchScore * 100).toFixed(0) : null;
 
-  //  Parse mảng thể loại (hỗ trợ cả Array lẫn String, bảo toàn cụm từ ghép "Science Fiction")
+  // Tach mang the loai tu chuoi hoac mang
   const rawGenres = movie.genres || movie.genres_text || movie.genresText || '';
   const genres = parseGenres(rawGenres);
 
-  //  Lấy poster qua Helper (hỗ trợ cả movie object hoặc path)
   const poster = getPosterUrl(movie.posterPath || movie.poster_path || movie.poster || movie.img, 'w185');
 
-  //  Lấy năm phát hành từ release_date / releaseDate (vd: "2009-12-10" -> "2009")
   const rawDate = movie.release_date || movie.releaseDate || movie.year || '';
   const releaseYear = rawDate ? String(rawDate).substring(0, 4) : '';
 
@@ -37,15 +35,14 @@ export default function MovieCard({ movie, onSelectMovie }) {
         active:translate-y-0 active:scale-[0.995]
       "
     >
-      {/* Ánh glow góc phải trên khi hover */}
+      {/* Hieu ung phat sang khi hover */}
       <span className="
         pointer-events-none absolute -top-16 -right-16 w-40 h-40 rounded-full
         bg-[#ffb800]/10 blur-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-500
       " />
 
-      {/* Header: Poster + Title + Match Badge */}
+      {/* Phan dau: poster, tieu de va diem phu hop */}
       <div className="flex items-start gap-3 mb-2.5">
-        {/* Poster thumbnail nhỏ */}
         <div className="
           relative shrink-0 w-12 h-16 rounded-lg overflow-hidden bg-black/60
           ring-1 ring-white/15 group-hover:ring-[#ffb800]/60
@@ -60,7 +57,6 @@ export default function MovieCard({ movie, onSelectMovie }) {
           <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
         </div>
 
-        {/* Title + Year */}
         <div className="flex-1 min-w-0">
           <h4 className="
             font-bold text-sm sm:text-base text-[#f4f4f6] leading-snug
@@ -83,7 +79,6 @@ export default function MovieCard({ movie, onSelectMovie }) {
           </div>
         </div>
 
-        {/* Match Badge */}
         {matchPercentage && (
           <span className="
             relative inline-flex items-center gap-1 shrink-0 overflow-hidden
@@ -98,7 +93,7 @@ export default function MovieCard({ movie, onSelectMovie }) {
         )}
       </div>
 
-      {/* Genre Chips */}
+      {/* The loai phim */}
       {genres.length > 0 && genres[0] !== '' && (
         <div className="flex flex-wrap gap-1.5 mb-2.5">
           {genres.slice(0, 3).map((g, idx) => (
@@ -115,7 +110,7 @@ export default function MovieCard({ movie, onSelectMovie }) {
         </div>
       )}
 
-      {/* Metadata Info */}
+      {/* Dao dien va dien vien */}
       {(director || topCast) && (
         <div className="text-[11.5px] text-[#8f8f98] space-y-1.5 mb-1">
           {director && (
@@ -139,7 +134,7 @@ export default function MovieCard({ movie, onSelectMovie }) {
         </div>
       )}
 
-      {/* Overview */}
+      {/* Tom tat phim */}
       {movie.overview && (
         <p className="
           text-[11.5px] text-[#b7b2a6] line-clamp-2 leading-relaxed
@@ -149,7 +144,7 @@ export default function MovieCard({ movie, onSelectMovie }) {
         </p>
       )}
 
-      {/* CTA hint hiện khi hover */}
+      {/* Goi y hanh dong khi hover */}
       <div className="
         flex items-center justify-end gap-1 mt-2
         text-[11px] font-bold text-[#ffb800]

@@ -9,7 +9,7 @@ import pickle
 import numpy as np
 import pymysql
 
-# Tự động chuyển sang môi trường ảo .venv của ai-service nếu thiếu package
+# Tu dong chuyen sang moi truong ao .venv cua ai-service neu thieu package
 VENV_PYTHON = os.path.abspath(os.path.join(os.path.dirname(__file__), "ai-service", ".venv", "Scripts", "python.exe"))
 try:
     import faiss
@@ -20,11 +20,11 @@ except ModuleNotFoundError:
     else:
         raise
 
-# Thiết lập encoding UTF-8
+# Thiet lap encoding UTF-8
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-# Cấu hình Database
+# Cau hinh Database
 DB_HOST = os.getenv("DB_HOST", "localhost")
 DB_PORT = int(os.getenv("DB_PORT", "3306"))
 DB_USER = os.getenv("DB_USER", "root")
@@ -33,11 +33,11 @@ DB_NAME = os.getenv("DB_NAME", "movieloom_db")
 
 def load_data():
     """
-    Nạp dữ liệu đánh giá và đặt vé từ MySQL:
-    - Xử lý rating trùng (Deduplication): Nếu user đánh giá cùng 1 phim nhiều lần,
-      chỉ giữ bản ghi mới nhất theo created_at để tránh trùng lặp giữa Train và Test.
-    - Nạp kèm timestamp booked_at để phân tách Train/Test theo thời gian,
-      loại bỏ hoàn toàn rò rỉ dữ liệu (Temporal Data Leakage).
+    Nap du lieu danh gia va dat ve tu MySQL:
+    - Xu ly rating trung (Deduplication): Neu user danh gia cung 1 phim nhieu lan,
+      chi giu ban ghi moi nhat theo created_at de tranh trung lap giua Train va Test.
+    - Nap kem timestamp booked_at de phan tach Train/Test theo thoi gian,
+      loai bo hoan toan ro ri du lieu (Temporal Data Leakage).
     """
     conn = pymysql.connect(
         host=DB_HOST,
@@ -49,7 +49,7 @@ def load_data():
     )
     try:
         with conn.cursor() as cur:
-            # Lấy ratings sắp xếp theo user và thời gian tạo tăng dần
+            # Lay ratings sap xep theo user va thoi gian tao tang dan
             cur.execute("""
                 SELECT user_id, movie_id, score, created_at 
                 FROM movie_ratings 
@@ -58,7 +58,7 @@ def load_data():
             """)
             rating_rows = cur.fetchall()
 
-            # Lấy thông tin bookings đã xác nhận kèm thời gian đặt vé booked_at
+            # Lay thong tin bookings da xac nhan kem thoi gian dat ve booked_at
             cur.execute("""
                 SELECT user_id, movie_id, booked_at 
                 FROM bookings 
@@ -66,14 +66,14 @@ def load_data():
             """)
             booking_rows = cur.fetchall()
 
-            # Lấy thông tin phim
+            # Lay thong tin phim
             cur.execute("SELECT id, title, vote_average, popularity FROM movies")
             movie_rows = cur.fetchall()
             movie_meta_db = {r[0]: {"title": r[1], "vote_avg": float(r[2] or 0.0), "pop": float(r[3] or 0.0)} for r in movie_rows}
     finally:
         conn.close()
 
-    # 1. Xử lý rating trùng: Chỉ giữ lại rating mới nhất của mỗi cặp (user, movie)
+    # 1. Xu ly rating trung: Chi giu lai rating moi nhat cua moi cap (user, movie)
     latest_user_ratings = {}
     for u, m, s, t in rating_rows:
         latest_user_ratings[(int(u), int(m))] = (float(s), t)
@@ -82,11 +82,11 @@ def load_data():
     for (u, m), (s, t) in latest_user_ratings.items():
         user_ratings[u].append((m, s, t))
 
-    # Sắp xếp lại lịch sử tương tác của từng user theo thời gian tăng dần
+    # Sap xep lai lich su tuong tac cua tung user theo thoi gian tang dan
     for u in user_ratings:
         user_ratings[u].sort(key=lambda x: x[2])
 
-    # 2. user_bookings lưu danh sách tuple (movie_id, booked_at)
+    # 2. user_bookings luu danh sach tuple (movie_id, booked_at)
     user_bookings = defaultdict(list)
     for u, m, b_at in booking_rows:
         try:
@@ -135,10 +135,10 @@ def dcg_at_k(relevance_scores, k):
 
 def ndcg_at_k(recommended_ids, test_items, k, rel_threshold=7.0):
     """
-    Thống nhất định nghĩa Relevance giữa NDCG và các chỉ số Precision/Recall/HitRate/MAP:
-    - Nếu s < rel_threshold: rel = 0.0 (không tính là item thích hợp, không đóng góp gain)
-    - Nếu s >= rel_threshold: rel = s - rel_threshold + 1.0 (Graded Relevance: 7->1, 8->2, 9->3, 10->4)
-    - Ideal DCG chỉ tính trên các item thực sự thỏa mãn s >= rel_threshold.
+    Thong nhat dinh nghia Relevance giua NDCG va cac chi so Precision/Recall/HitRate/MAP:
+    - Neu s < rel_threshold: rel = 0.0 (khong tinh la item thich hop, khong dong gop gain)
+    - Neu s >= rel_threshold: rel = s - rel_threshold + 1.0 (Graded Relevance: 7->1, 8->2, 9->3, 10->4)
+    - Ideal DCG chi tinh tren cac item thuc su thoa man s >= rel_threshold.
     """
     actual_rels = []
     for mid in recommended_ids[:k]:
@@ -151,7 +151,7 @@ def ndcg_at_k(recommended_ids, test_items, k, rel_threshold=7.0):
 
     dcg = dcg_at_k(actual_rels, k)
 
-    # Ideal ranking: chỉ lấy các tác phẩm người dùng thực sự thích (score >= rel_threshold)
+    # Ideal ranking: chi lay cac tac pham nguoi dung thuc su thich (score >= rel_threshold)
     ideal_rels = sorted(
         [s - rel_threshold + 1.0 for s in test_items.values() if s >= rel_threshold],
         reverse=True
@@ -169,9 +169,7 @@ def run_hybrid_comprehensive_evaluation(train_ratio=0.8, rel_threshold=7.0):
     total_users = len(user_ratings)
     total_ratings = sum(len(h) for h in user_ratings.values())
 
-    # =========================================================================
-    # 1. THỰC NGHIỆM I: THEO CHUỖI THỜI GIAN (TEMPORAL EVALUATION 80/20)
-    # =========================================================================
+    # 1. Thuc nghiem I: Theo chuoi thoi gian (Temporal evaluation 80/20)
     train_ratings_by_user = defaultdict(dict)
     train_ratings_by_item = defaultdict(dict)
     test_ratings_by_user = defaultdict(dict)
@@ -188,11 +186,11 @@ def run_hybrid_comprehensive_evaluation(train_ratio=0.8, rel_threshold=7.0):
         for m, s, _ in hist[n_train:]:
             test_ratings_by_user[u][m] = s
 
-    # Loại bỏ data leakage: global_mean được tính THUẦN TÚY từ tập Train (quá khứ)
+    # Loai bo data leakage: global_mean duoc tinh THUAN TUY tu tap Train (qua khu)
     user_means = {u: sum(r.values()) / len(r) for u, r in train_ratings_by_user.items() if r}
     global_mean = sum(train_flat_scores) / len(train_flat_scores) if train_flat_scores else 6.5
 
-    # Caching tương đồng Item-Item Adjusted Cosine (Đồng bộ với collaborative_service.py)
+    # Caching tuong dong Item-Item Adjusted Cosine (Dong bo voi collaborative_service.py)
     sim_cache = {}
 
     def cf_item_similarity(item_a, item_b):
@@ -246,7 +244,7 @@ def run_hybrid_comprehensive_evaluation(train_ratio=0.8, rel_threshold=7.0):
         if not test_items:
             continue
 
-        # Kiểm tra ứng viên test: Chỉ giữ lại các phim có trong kho catalog embeddings
+        # Kiem tra ung vien test: Chi giu lai cac phim co trong kho catalog embeddings
         valid_test_items = {m: s for m, s in test_items.items() if m in id_to_idx}
         relevant_test = {m: s for m, s in valid_test_items.items() if s >= rel_threshold}
         if not relevant_test:
@@ -257,24 +255,22 @@ def run_hybrid_comprehensive_evaluation(train_ratio=0.8, rel_threshold=7.0):
         n_train_u = len(train_u_ratings)
         cutoff = cutoff_times[u]
 
-        # Loại bỏ data leakage: Chỉ sử dụng các đơn đặt vé trước mốc cutoff thời gian
+        # Loai bo data leakage: Chi su dung cac don dat ve truoc moc cutoff thoi gian
         u_train_bookings = set(
             m for m, b_at in user_bookings.get(u, [])
             if b_at is not None and b_at <= cutoff
         )
 
-        # Tránh bỏ sót phim relevant: Các phim trong test set không được loại trừ khỏi cand_ids!
+        # Tranh bo sot phim relevant: Cac phim trong test set khong duoc loai tru khoi cand_ids!
         interacted_train = (set(train_u_ratings.keys()) | u_train_bookings) - set(valid_test_items.keys())
         cand_ids = [mid for mid in all_candidate_ids if mid not in interacted_train]
 
-        # Đảm bảo 100% phim relevant trong test set đều có mặt trong không gian ứng viên đề xuất
+        # Dam bao 100% phim relevant trong test set deu co mat trong khong gian ung vien de xuat
         missing_from_candidates = set(relevant_test.keys()) - set(cand_ids)
         if missing_from_candidates:
             cand_ids.extend([m for m in missing_from_candidates if m in id_to_idx])
 
-        # ---------------------------------------------------------------------
         # 1. Content-Based (CB)
-        # ---------------------------------------------------------------------
         profile_vector = np.zeros(384, dtype=np.float32)
         has_profile = False
         for mid, score in train_u_ratings.items():
@@ -308,10 +304,8 @@ def run_hybrid_comprehensive_evaluation(train_ratio=0.8, rel_threshold=7.0):
                 pop = np.log1p(float(cand_m.get("popularity", 1.0))) / np.log1p(global_max_pop)
                 cb_scores[cand_id] = 0.70 * bayesian + 0.30 * pop
 
-        # ---------------------------------------------------------------------
-        # 2. Collaborative Filtering (Đồng bộ với collaborative_service.py)
-        # Chỉ dự đoán điểm cho các item có similarity_total > 0, cắt ngưỡng [1.0, 10.0]
-        # ---------------------------------------------------------------------
+        # 2. Collaborative Filtering (Dong bo voi collaborative_service.py)
+        # Chi du doan diem cho cac item co similarity_total > 0, cat nguong [1.0, 10.0]
         cf_predictions = {}
         for cand_id in cand_ids:
             weighted_score = 0.0
@@ -324,16 +318,14 @@ def run_hybrid_comprehensive_evaluation(train_ratio=0.8, rel_threshold=7.0):
             if similarity_total > 0:
                 cf_predictions[cand_id] = min(max(weighted_score / similarity_total, 1.0), 10.0)
 
-        # Mô hình Collaborative thuần túy: Xếp hạng các item có similarity support trước
+        # Mo hinh Collaborative thuan tuy: Xep hang cac item co similarity support truoc
         cf_ranked_supported = sorted(cf_predictions.keys(), key=lambda mid: cf_predictions[mid], reverse=True)
         cf_ranked = cf_ranked_supported + [mid for mid in cand_ids if mid not in cf_predictions]
 
         u_mean = user_means.get(u, global_mean)
 
-        # ---------------------------------------------------------------------
-        # 3. Trọng số thích ứng động (Dynamic Alpha) & Phối hợp Hybrid
-        # Đồng bộ logic với compute_dynamic_alpha trong hybrid_service.py
-        # ---------------------------------------------------------------------
+        # 3. Trong so thich ung dong (Dynamic Alpha) & Phoi hop Hybrid
+        # Dong bo logic voi compute_dynamic_alpha trong hybrid_service.py
         if n_train_u == 0:
             alpha_cb, alpha_cf = 1.0, 0.0
         elif 1 <= n_train_u <= 4:
@@ -355,7 +347,7 @@ def run_hybrid_comprehensive_evaluation(train_ratio=0.8, rel_threshold=7.0):
         hybrid_with_boost = {}
         for cand_id in cand_ids:
             s_cb = cb_scores.get(cand_id, 0.5)
-            # Trong hybrid_service: nếu CF có dự đoán thì dùng, nếu không thì fallback về user_mean
+            # Trong hybrid_service: neu CF co du doan thi dung, neu khong thi fallback ve user_mean
             cf_pred = cf_predictions.get(cand_id, u_mean)
             s_cf_norm = max(0.0, min(1.0, (cf_pred - 1.0) / 9.0))
             s_hyb = (alpha_cb * s_cb) + (alpha_cf * s_cf_norm)
@@ -399,7 +391,7 @@ def run_hybrid_comprehensive_evaluation(train_ratio=0.8, rel_threshold=7.0):
                         sum_p += running_hits / (rank_idx + 1)
                 map_k = sum_p / min(len(relevant_test), k) if min(len(relevant_test), k) > 0 else 0.0
 
-                # Thống nhất relevance: truyền rel_threshold vào ndcg_at_k
+                # Thong nhat relevance: truyen rel_threshold vao ndcg_at_k
                 ndcg = ndcg_at_k(top_k_ids, valid_test_items, k, rel_threshold=rel_threshold)
 
                 results[m_name][k]["precision"].append(prec)
@@ -408,7 +400,7 @@ def run_hybrid_comprehensive_evaluation(train_ratio=0.8, rel_threshold=7.0):
                 results[m_name][k]["map"].append(map_k)
                 results[m_name][k]["ndcg"].append(ndcg)
 
-    # In kết quả Thực nghiệm 1
+    # In ket qua Thuc nghiem 1
     print("=" * 96)
     print("    ĐÁNH GIÁ ĐỘ CHÍNH XÁC THỰC NGHIỆM CHỨC NĂNG HYBRID RECOMMENDATION SYSTEM")
     print(f"   Dữ liệu: {total_ratings} ratings (đã khử trùng) | {total_users} users | Phân tách chuỗi thời gian 80% Train - 20% Test")
@@ -436,13 +428,11 @@ def run_hybrid_comprehensive_evaluation(train_ratio=0.8, rel_threshold=7.0):
         cov_pct = (cov_count / len(all_candidate_ids)) * 100
         print(f"  • {m_name:<28}: Đã đề xuất {cov_count:>3} phim độc nhất ({cov_pct:.2f}% toàn bộ kho phim)")
 
-    # =========================================================================
-    # 2. THỰC NGHIỆM II: KỊCH BẢN KHỞI ĐỘNG LẠNH (COLD-START USER SIMULATION)
-    # Giả lập người dùng mới chỉ có 1 - 2 tương tác đầu tiên.
-    # Định nghĩa Availability chuẩn xác:
-    # - Full Top-5 Availability: Tỷ lệ mô hình tìm đủ >= 5 gợi ý có căn cứ tin cậy.
-    # - Signal Availability: Tỷ lệ mô hình tìm được >= 1 gợi ý dựa trên tương quan.
-    # =========================================================================
+    # 2. Thuc nghiem ii: Kich ban khoi dong lanh (Cold-start user simulation)
+    # Gia lap nguoi dung moi chi co 1 - 2 tuong tac dau tien.
+    # Dinh nghia Availability chuan xac:
+    # Full Top-5 Availability: Ty le mo hinh tim du >= 5 goi y co can cu tin cay.
+    # Signal Availability: Ty le mo hinh tim duoc >= 1 goi y dua tren tuong quan.
     print("\n" + "=" * 96)
     print("[PHẦN 3: KIỂM THỬ KỊCH BẢN KHỞI ĐỘNG LẠNH (COLD-START SIMULATION: USER CHỈ CÓ 1-2 RATINGS ĐẦU)]")
     print("=" * 96)
@@ -465,7 +455,7 @@ def run_hybrid_comprehensive_evaluation(train_ratio=0.8, rel_threshold=7.0):
             continue
         total_cold_tested += 1
 
-        # Giả lập chỉ cho mô hình thấy 2 ratings đầu tiên
+        # Gia lap chi cho mo hinh thay 2 ratings dau tien
         mock_train = hist[:2]
         mock_cutoff = mock_train[-1][2]
         mock_test = {m: s for m, s, _ in hist[2:] if s >= rel_threshold and m in id_to_idx}
@@ -474,7 +464,7 @@ def run_hybrid_comprehensive_evaluation(train_ratio=0.8, rel_threshold=7.0):
 
         mock_train_ratings = {m: s for m, s, _ in mock_train}
 
-        # Loại bỏ data leakage: Chỉ lấy bookings trước thời điểm rating thứ 2
+        # Loai bo data leakage: Chi lay bookings truoc thoi diem rating thu 2
         u_mock_bookings = set(
             m for m, b_at in user_bookings.get(u, [])
             if b_at is not None and b_at <= mock_cutoff
@@ -485,9 +475,7 @@ def run_hybrid_comprehensive_evaluation(train_ratio=0.8, rel_threshold=7.0):
         if missing_cands_cold:
             cand_ids.extend([m for m in missing_cands_cold if m in id_to_idx])
 
-        # ---------------------------------------------------------------------
-        # 1. CF trong kịch bản Cold-Start (LOẠI TRỪ USER u KHỎI TẬP TƯƠNG ĐỒNG)
-        # ---------------------------------------------------------------------
+        # 1. CF trong kich ban Cold-Start (Loai tru user u khoi tap tuong dong)
         cf_cold_scores = {}
         for cand_id in cand_ids:
             r1 = train_ratings_by_item.get(cand_id, {})
@@ -499,7 +487,7 @@ def run_hybrid_comprehensive_evaluation(train_ratio=0.8, rel_threshold=7.0):
                 r2 = train_ratings_by_item.get(rated_m, {})
                 if not r2:
                     continue
-                # user u bị loại trừ khỏi tập người dùng chung để tránh leakage
+                # user u bi loai tru khoi tap nguoi dung chung de tranh leakage
                 common = set(r1).intersection(r2) - {u}
                 if len(common) < 2:
                     continue
@@ -520,7 +508,7 @@ def run_hybrid_comprehensive_evaluation(train_ratio=0.8, rel_threshold=7.0):
             if similarity_total > 0:
                 cf_cold_scores[cand_id] = min(max(weighted_score / similarity_total, 1.0), 10.0)
 
-        # Định nghĩa Availability khách quan:
+        # Dinh nghia Availability khach quan:
         cf_has_any_signal = len(cf_cold_scores) > 0
         cf_has_full_signal = len(cf_cold_scores) >= 5
 
@@ -533,9 +521,7 @@ def run_hybrid_comprehensive_evaluation(train_ratio=0.8, rel_threshold=7.0):
         if cf_has_full_signal:
             cold_results["Collaborative Filtering (CF)"]["full_available"] += 1
 
-        # ---------------------------------------------------------------------
-        # 2. Hybrid trong kịch bản Cold-Start (α = 0.70 dựa vào 2 ratings đầu)
-        # ---------------------------------------------------------------------
+        # 2. Hybrid trong kich ban Cold-Start (alpha = 0.70 dua vao 2 ratings dau)
         p_vec = np.zeros(384, dtype=np.float32)
         for mid, sc in mock_train_ratings.items():
             if mid in id_to_idx and sc >= 6.0:
@@ -558,17 +544,17 @@ def run_hybrid_comprehensive_evaluation(train_ratio=0.8, rel_threshold=7.0):
             pop = np.log1p(float(cand_m.get("popularity", 1.0))) / np.log1p(global_max_pop)
             s_cb = 0.70 * sim + 0.20 * bayesian + 0.10 * pop
 
-            # Alpha thích ứng: 70% CB, 30% CF
+            # Alpha thich ung: 70% CB, 30% CF
             cf_p = cf_cold_scores.get(cand_id, global_mean)
             cf_norm = max(0.0, min(1.0, (cf_p - 1.0) / 9.0))
             hyb_cold_scores[cand_id] = 0.70 * s_cb + 0.30 * cf_norm
 
-        # Hybrid luôn luôn đảm bảo đủ Top-5 nhờ Content-Based fallback
+        # Hybrid luon luon dam bao du Top-5 nho Content-Based fallback
         cold_results["MovieLoom Hybrid ReSys"]["full_available"] += 1
         cold_results["MovieLoom Hybrid ReSys"]["has_signal"] += 1
         hyb_cold_ranked = sorted(cand_ids, key=lambda mid: hyb_cold_scores.get(mid, 0.0), reverse=True)[:5]
 
-        # Đánh giá Top-5
+        # Danh gia Top-5
         for m_name, ranked in [("Collaborative Filtering (CF)", cf_cold_ranked), ("MovieLoom Hybrid ReSys", hyb_cold_ranked)]:
             hits = len(set(ranked).intersection(set(mock_test.keys())))
             prec = hits / 5.0

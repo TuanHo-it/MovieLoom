@@ -43,10 +43,7 @@ public class AdminBookingController {
         return ResponseEntity.status(e.getStatusCode()).body(Map.of("error", fallback));
     }
 
-    /**
-     * GET /api/v1/admin/bookings
-     * Lấy danh sách vé có phân trang, lọc theo trạng thái, tìm kiếm
-     */
+    // Lay danh sach ve phan trang, loc va tim kiem
     @GetMapping
     public ResponseEntity<?> getAdminBookings(@RequestParam Map<String, String> params) {
         try {
@@ -63,10 +60,7 @@ public class AdminBookingController {
         }
     }
 
-    /**
-     * GET /api/v1/admin/bookings/stats
-     * Lấy dữ liệu thống kê doanh thu và biểu đồ phân tích
-     */
+    // Lay thong ke doanh thu va du lieu bieu do
     @GetMapping("/stats")
     public ResponseEntity<?> getAdminBookingStats() {
         try {
@@ -83,10 +77,7 @@ public class AdminBookingController {
         }
     }
 
-    /**
-     * PUT /api/v1/admin/bookings/{id}/status
-     * Cập nhật trạng thái đơn vé (Hủy vé, Xác nhận thanh toán)
-     */
+    // Cap nhat trang thai don ve
     @PutMapping("/{id}/status")
     public ResponseEntity<?> updateBookingStatus(
             @PathVariable String id,

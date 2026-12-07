@@ -43,7 +43,7 @@ def item_similarity_adjusted_cosine(ratings_by_item, user_means, global_mean, fi
     r2 = ratings_by_item.get(second_id, {})
     common = set(r1).intersection(r2)
 
-    # Điều kiện ngưỡng: Cần tối thiểu 2 user chung cùng đánh giá
+    # Dieu kien nguong: Can toi thieu 2 user chung cung danh gia
     if len(common) < 2:
         return 0.0
 
@@ -79,8 +79,8 @@ def predict_score(ratings_by_user, ratings_by_item, user_means, global_mean, uid
 
     if similarity_total > 0:
         pred = min(max(weighted_score / similarity_total, 1.0), 10.0)
-        return pred, True  # True: Tính được bằng CF
-    return u_mean, False  # False: Fallback về trung bình user
+        return pred, True  # True: Tinh duoc bang CF
+    return u_mean, False  # False: Fallback ve trung binh user
 
 def run_evaluation(n_folds=5, threshold=7.0, seed=42):
     random.seed(seed)
@@ -91,7 +91,7 @@ def run_evaluation(n_folds=5, threshold=7.0, seed=42):
     for u, m, s in all_ratings:
         user_ratings[u].append((m, float(s)))
 
-    # Phân chia 5-Fold Cross Validation phân tầng theo từng user
+    # Phan chia 5-Fold Cross Validation phan tang theo tung user
     fold_test = [[] for _ in range(n_folds)]
     fold_train = [[] for _ in range(n_folds)]
 
@@ -113,7 +113,7 @@ def run_evaluation(n_folds=5, threshold=7.0, seed=42):
 
     fold_metrics = []
 
-    # Toàn bộ danh sách lỗi gộp
+    # Toan bo danh sach loi gop
     overall_abs_all = []
     overall_sq_all = []
     overall_tp = 0
@@ -149,7 +149,7 @@ def run_evaluation(n_folds=5, threshold=7.0, seed=42):
             pred, is_cf = predict_score(train_user_dict, train_item_dict, user_means, global_mean, u, m)
             err = actual - pred
 
-            # Tất cả items
+            # Tat ca items
             fold_abs.append(abs(err))
             fold_sq.append(err * err)
             overall_abs_all.append(abs(err))
@@ -167,7 +167,7 @@ def run_evaluation(n_folds=5, threshold=7.0, seed=42):
             else:
                 overall_tn += 1
 
-            # Khi CF tính được (Coverage)
+            # Khi CF tinh duoc (Coverage)
             if is_cf:
                 fold_cf_count += 1
                 cf_abs_all.append(abs(err))
@@ -192,7 +192,7 @@ def run_evaluation(n_folds=5, threshold=7.0, seed=42):
             "rmse": f_rmse
         })
 
-    # Tính toán kết quả tổng hợp
+    # Tinh toan ket qua tong hop
     mae_all = sum(overall_abs_all) / len(overall_abs_all)
     rmse_all = sqrt(sum(overall_sq_all) / len(overall_sq_all))
     prec_all = overall_tp / (overall_tp + overall_fp) if (overall_tp + overall_fp) > 0 else 0.0
@@ -200,7 +200,7 @@ def run_evaluation(n_folds=5, threshold=7.0, seed=42):
     f1_all = 2 * prec_all * rec_all / (prec_all + rec_all) if (prec_all + rec_all) > 0 else 0.0
     acc_all = (overall_tp + overall_tn) / len(overall_abs_all)
 
-    # Khi CF tính được
+    # Khi CF tinh duoc
     mae_cf = sum(cf_abs_all) / len(cf_abs_all) if cf_abs_all else 0.0
     rmse_cf = sqrt(sum(cf_sq_all) / len(cf_sq_all)) if cf_sq_all else 0.0
     prec_cf = cf_tp / (cf_tp + cf_fp) if (cf_tp + cf_fp) > 0 else 0.0

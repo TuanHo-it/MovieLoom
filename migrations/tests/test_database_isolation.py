@@ -1,9 +1,4 @@
-"""
-migrations/tests/test_database_isolation.py
-Automated Runtime Database Isolation & Least-Privilege Verification Suite (R4.DB-5).
-
-Tests against real MySQL server privileges using credentials from .env (never hardcoded).
-"""
+"""Kiem thu tach biet quyen truy cap database cua tung service trong MySQL."""
 
 import os
 import sys
@@ -49,7 +44,7 @@ class TestMySQLDatabaseIsolation(unittest.TestCase):
         with self.assertRaises(pymysql.err.OperationalError) as ctx:
             with conn.cursor() as cur:
                 cur.execute(sql)
-        # 1044 = DB access denied, 1142 = command denied to user
+        # Ma loi 1044 (tu choi truy cap DB) va 1142 (tu choi lenh)
         self.assertIn(ctx.exception.args[0], (1044, 1142), f"Expected MySQL access denied for SQL: {sql}")
 
     def test_identity_user_isolation(self):

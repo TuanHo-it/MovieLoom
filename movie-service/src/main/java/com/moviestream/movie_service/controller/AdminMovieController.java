@@ -39,7 +39,6 @@ public class AdminMovieController {
         this.recommendationController = recommendationController;
     }
 
-    // GET /api/v1/admin/movies?keyword=&genre=&page=0&size=20
     @GetMapping
     public ResponseEntity<Page<MovieDTO>> listMovies(
             @RequestParam(value = "keyword", required = false) String keyword,
@@ -53,7 +52,6 @@ public class AdminMovieController {
         return ResponseEntity.ok(result);
     }
 
-    // POST /api/v1/admin/movies
     @PostMapping
     public ResponseEntity<MovieDTO> createMovie(@RequestBody MovieDTO request) {
         Movie movie = new Movie();
@@ -66,7 +64,6 @@ public class AdminMovieController {
         return ResponseEntity.status(HttpStatus.CREATED).body(MovieDTO.fromEntity(saved));
     }
 
-    // PUT /api/v1/admin/movies/{id}
     @PutMapping("/{id}")
     public ResponseEntity<MovieDTO> updateMovie(@PathVariable Long id, @RequestBody MovieDTO request) {
         Movie movie = movieRepository.findById(id)
@@ -109,7 +106,6 @@ public class AdminMovieController {
         }
     }
 
-    // DELETE /api/v1/admin/movies/{id}
     @DeleteMapping("/{id}")
     public ResponseEntity<?> deleteMovie(@PathVariable Long id) {
         if (!movieRepository.existsById(id)) {
@@ -119,7 +115,7 @@ public class AdminMovieController {
         return ResponseEntity.ok(Map.of("message", "Đã xóa phim id=" + id));
     }
 
-    // Helper: copy DTO fields → Entity
+    // Sao chep du lieu tu DTO sang Entity
     private void applyDtoToEntity(MovieDTO dto, Movie movie) {
         if (dto.getId() != null) movie.setId(dto.getId());
         if (dto.getTitle() != null) movie.setTitle(dto.getTitle());

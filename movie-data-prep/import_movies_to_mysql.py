@@ -10,7 +10,7 @@ from datetime import datetime
 from dotenv import load_dotenv
 from tqdm import tqdm
 
-# Setup utf-8 stdout
+# Thiet lap ma hoa UTF-8 cho stdout
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -19,7 +19,7 @@ load_dotenv(dotenv_path=os.path.join(BASE_DIR, ".env"), override=True)
 TMDB_KEY = os.getenv("TMDB_API_KEY", "").strip()
 METADATA_PATH = os.path.join(BASE_DIR, "embeddings", "movies_metadata.pkl")
 
-# MySQL Configuration (Target Movie Service Database - Port 3307)
+# Cau hinh ket noi MySQL cho Movie Service
 DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
 DB_PORT = int(os.getenv("DB_PORT", "3307"))
 DB_USER = os.getenv("DB_USER", "ml_movie")
@@ -38,7 +38,7 @@ with open(METADATA_PATH, "rb") as f:
 df = pd.DataFrame(movies).drop_duplicates(subset=['id']).reset_index(drop=True)
 print(f"Total unique movies found: {len(df)}")
 
-# Fetch poster, backdrop, trailer from TMDb
+# Lay poster, backdrop va trailer tu TMDB
 session = requests.Session()
 
 def get_tmdb_media(movie_id):
@@ -94,7 +94,7 @@ print("[3/4] Sanitizing data and converting NaN values...")
 safe_records = []
 today = datetime.now().date()
 for _, row in df.iterrows():
-    # Parse release date
+    # Chuan hoa ngay phat hanh
     raw_date = row.get('release_date')
     parsed_date = None
     if pd.notna(raw_date) and str(raw_date).strip().lower() not in ("", "nan", "nat", "none"):
@@ -111,7 +111,7 @@ for _, row in df.iterrows():
         except Exception:
             status = 'released'
 
-    # Parse numeric fields safely
+    # Chuan hoa cac truong so
     runtime_raw = row.get('runtime')
     runtime_val = None
     if pd.notna(runtime_raw) and str(runtime_raw).strip() != "":
@@ -129,7 +129,6 @@ for _, row in df.iterrows():
     pop = row.get('popularity')
     pop_val = float(pop) if pd.notna(pop) else 0.0
 
-    # Build safe record
     record = {
         'id': int(row['id']),
         'title': str(row.get('title') or '').strip(),

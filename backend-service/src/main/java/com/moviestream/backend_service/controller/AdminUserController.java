@@ -25,7 +25,6 @@ public class AdminUserController {
         this.userRepository = userRepository;
     }
 
-    // GET /api/v1/admin/users?keyword=&page=0&size=20
     @GetMapping
     public ResponseEntity<Page<UserDTO>> listUsers(
             @RequestParam(value = "keyword", required = false) String keyword,
@@ -46,7 +45,6 @@ public class AdminUserController {
         return ResponseEntity.ok(result);
     }
 
-    // PUT /api/v1/admin/users/{id}/role
     @PutMapping("/{id}/role")
     public ResponseEntity<?> updateUserRole(
             @PathVariable Long id,
@@ -66,7 +64,6 @@ public class AdminUserController {
         return ResponseEntity.ok(UserDTO.fromEntity(user));
     }
 
-    // DELETE /api/v1/admin/users/{id}
     @DeleteMapping("/{id}")
     public ResponseEntity<?> deleteUser(@PathVariable Long id) {
         if (!userRepository.existsById(id)) {

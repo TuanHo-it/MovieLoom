@@ -1,10 +1,4 @@
-/**
- * server.js — Express.js Ticket Service
- * Port: 8002
- *
- * Cinema ticket vendor API cho MovieLoom tích hợp MySQL Persistence & VNPay Sandbox.
- * Hỗ trợ xác thực JWT độc lập chuẩn HMAC-SHA256 và RBAC.
- */
+// Express server cho Ticket Service (port 8002)
 
 const express = require('express');
 const cors = require('cors');
@@ -24,7 +18,7 @@ const app = express();
 app.set('trust proxy', 1);
 const PORT = process.env.PORT || 8002;
 
-// ─── Middleware ───────────────────────────────────────────────────────────────
+// Cau hinh middleware
 app.use(cors({
     origin: CORS_ORIGINS,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
@@ -34,14 +28,14 @@ app.use(cors({
 app.use(express.json());
 app.use(authenticate);
 
-// Request logger
+// Ghi log request
 app.use((req, res, next) => {
     const now = new Date().toISOString();
     console.log(`[${now}] ${req.method} ${req.url}`);
     next();
 });
 
-// ─── Routes ──────────────────────────────────────────────────────────────────
+// Khai bao routes
 app.get('/health', async (req, res) => {
     let dbStatus = 'CONNECTED';
     let dbError = null;
@@ -67,7 +61,6 @@ app.get('/health', async (req, res) => {
     });
 });
 
-// ─── Swagger / OpenAPI Documentation ─────────────────────────────────────────
 setupSwagger(app);
 
 app.use('/cinemas', cinemasRouter);
@@ -77,18 +70,17 @@ app.use('/payments', paymentsRouter);
 app.use('/admin', adminRouter);
 app.use('/internal', internalRouter);
 
-// ─── 404 Handler ─────────────────────────────────────────────────────────────
 app.use((req, res) => {
     res.status(404).json({ error: `Endpoint không tồn tại: ${req.method} ${req.url}` });
 });
 
-// ─── Error Handler ────────────────────────────────────────────────────────────
+// Xu ly loi chung
 app.use((err, req, res, next) => {
     console.error('[ERROR]', err);
     res.status(500).json({ error: 'Lỗi server nội bộ', message: err.message });
 });
 
-// ─── Start Server & Khởi tạo Database ─────────────────────────────────────────
+// Khoi tao database va chay server
 async function startServer() {
     try {
         await initDatabase();

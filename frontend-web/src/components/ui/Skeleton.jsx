@@ -1,8 +1,6 @@
 import React from 'react';
 
-/**
- * Base atomic Skeleton component with smooth shimmer effect
- */
+// Khoi skeleton co ban co hieu ung shimmer
 export function Skeleton({ className = '', ...props }) {
   return (
     <div

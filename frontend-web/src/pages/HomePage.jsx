@@ -99,7 +99,6 @@ export default function HomePage() {
     <div className="min-h-screen relative bg-[#09090A] text-white font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
       <Navbar />
 
-      {/* Hero Banner Billboard */}
       <HeroBanner
         movies={top10Movies}
         onSelectMovie={handleSelectMovie}
@@ -108,7 +107,7 @@ export default function HomePage() {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 relative z-20 pb-16 space-y-12">
 
-        {/* HÀNG Top 10 thịnh hành */}
+        {/* Top 10 phim thinh hanh */}
         <Top10Row
           title="Top 10 trên MovieLoom tuần này"
           subtitle="Bảng xếp hạng dựa trên lượng tương tác và độ hot của phim"
@@ -119,13 +118,13 @@ export default function HomePage() {
 
         <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
 
-        {/* HÀNG GỢI Ý LAI TRỌNG SỐ THÍCH ỨNG ĐỘNG: Adaptive Weighted Hybrid Recommendation */}
+        {/* Goi y phim ca nhan hoa */}
         <HybridRecommendationRow />
 
         <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
 
 
-        {/* HÀNG Sắp Chiếu (Coming Soon) */}
+        {/* Phim sap chieu */}
         <MovieRow
           title="Sắp Chiếu & Được Mong Chờ"
           subtitle="Những tác phẩm điện ảnh bom tấn sắp ra mắt trong thời gian tới"
@@ -137,7 +136,7 @@ export default function HomePage() {
 
         <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
 
-        {/* HÀNG Bộ sưu tập kinh điển (Đã lọc bỏ phim sắp chiếu) */}
+        {/* Bo suu tap phim kinh dien */}
         <MovieRow
           title="Bộ Sưu Tập Kinh Điển Được Yêu Thích"
           subtitle="Những tác phẩm điện ảnh xuất sắc được đánh giá cao trong kho dữ liệu"
@@ -148,7 +147,6 @@ export default function HomePage() {
         />
       </div>
 
-      {/* ChatBot Gợi Ý Phim AI */}
       <ChatBot onSelectMovie={handleSelectMovie} />
 
       <footer className="relative border-t border-white/10 bg-[#09090A] py-8 px-6 text-center">

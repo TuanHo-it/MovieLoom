@@ -1,7 +1,4 @@
-/**
- * utils/vnpay.js — Helper xử lý tích hợp cổng thanh toán VNPay Sandbox
- * Tuân thủ quy chuẩn VNPay v2.1.0 (HMAC-SHA512)
- */
+// Helper tich hop cong thanh toan VNPay Sandbox (HMAC-SHA512)
 
 const crypto = require('crypto');
 const qs = require('qs');
@@ -19,7 +16,6 @@ const HASH_SECRET = VNPAY_HASH_SECRET;
 const VNP_URL = VNPAY_API_URL;
 const DEFAULT_RETURN_URL = VNPAY_RETURN_URL;
 
-// Khởi tạo instance thư viện vnpay
 const vnpayInstance = new VNPay({
     tmnCode: TMN_CODE,
     secureSecret: HASH_SECRET,
@@ -27,9 +23,7 @@ const vnpayInstance = new VNPay({
     testMode: true,
 });
 
-/**
- * Sắp xếp các tham số URL theo thứ tự bảng chữ cái chuẩn VNPay
- */
+// Sap xep tham so theo thu tu bang chu cai chuan VNPay
 function sortObject(obj) {
     const sorted = {};
     const str = [];
@@ -46,9 +40,7 @@ function sortObject(obj) {
     return sorted;
 }
 
-/**
- * Format ngày theo chuẩn VNPay (YYYYMMDDHHmmss) theo múi giờ Việt Nam GMT+7
- */
+// Dinh dang ngay YYYYMMDDHHmmss theo gio Viet Nam (GMT+7)
 function formatVNPayDate(date = new Date()) {
     const vnDate = new Date(date.toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
     const pad = (n) => String(n).padStart(2, '0');
@@ -63,9 +55,7 @@ function formatVNPayDate(date = new Date()) {
     );
 }
 
-/**
- * Tạo URL thanh toán VNPay Sandbox
- */
+// Tao URL thanh toan VNPay Sandbox
 function buildPaymentUrl({
     bookingId,
     totalAmount,
@@ -74,13 +64,13 @@ function buildPaymentUrl({
     returnUrl = DEFAULT_RETURN_URL,
     bankCode = null,
 }) {
-    // Validate returnUrl với Allowlist bằng URL Parser chính xác để chống Open Redirect
+    // Kiem tra returnUrl theo allowlist de chong open redirect
     let targetReturnUrl = DEFAULT_RETURN_URL;
     if (returnUrl && typeof returnUrl === 'string' && isValidReturnUrl(returnUrl)) {
         targetReturnUrl = returnUrl;
     }
 
-    // 1. Thử dùng vnpayInstance trước
+    // Uu tien dung thu vien vnpay
     try {
         const orderInfo = `Thanh toan ve ${movieTitle} - Ma: ${bookingId}`;
         const paymentUrl = vnpayInstance.buildPaymentUrl({
@@ -97,7 +87,7 @@ function buildPaymentUrl({
         console.warn('[VNPAY] Fallback sang native URL builder:', err.message);
     }
 
-    // 2. Fallback sang native SHA512 builder
+    // Fallback tu ky URL bang HMAC-SHA512
     const createDate = formatVNPayDate();
     let vnp_Params = {
         vnp_Version: '2.1.0',
@@ -127,16 +117,13 @@ function buildPaymentUrl({
     return `${VNP_URL}?${qs.stringify(vnp_Params, { encode: false })}`;
 }
 
-/**
- * Xác thực chữ ký phản hồi từ VNPay (Return URL / IPN Callback)
- * Tuân thủ giao thức chuẩn VNPay v2.1.0: Bắt buộc cả vnp_ResponseCode và vnp_TransactionStatus
- */
+// Xac thuc chu ky va trang thai giao dich tu VNPay
 function verifyReturnUrl(query) {
     if (!query || typeof query !== 'object') {
         return { isVerified: false, isSuccess: false, message: 'Dữ liệu phản hồi không hợp lệ', vnpParams: query };
     }
 
-    // 1. Kiểm tra vnp_TmnCode phải khớp cấu hình hệ thống
+    // Kiem tra ma TMN khop cau hinh
     if (query.vnp_TmnCode !== TMN_CODE) {
         return {
             isVerified: false,
@@ -153,17 +140,17 @@ function verifyReturnUrl(query) {
 
     let isVerified = false;
 
-    // Thử xác thực qua thư viện vnpay
+    // Xac thuc chu ky qua thu vien vnpay
     try {
         const verifyRes = vnpayInstance.verifyReturnUrl(query);
         if (verifyRes && typeof verifyRes.isVerified === 'boolean') {
             isVerified = verifyRes.isVerified;
         }
     } catch (e) {
-        // Fallback sang native checksum
+        // Chuyen sang tu kiem tra checksum
     }
 
-    // Native checksum verification nếu thư viện không xác thực được
+    // Tu kiem tra checksum neu thu vien chua xac thuc duoc
     if (!isVerified && secureHash) {
         const sorted = sortObject(params);
         const signData = qs.stringify(sorted, { encode: false });
@@ -183,7 +170,7 @@ function verifyReturnUrl(query) {
         };
     }
 
-    // 2. Kiểm tra bắt buộc sự hiện diện của vnp_TransactionStatus (High Fix D)
+    // Bat buoc co vnp_TransactionStatus
     if (!query.vnp_TransactionStatus) {
         return {
             isVerified: true,
@@ -195,17 +182,16 @@ function verifyReturnUrl(query) {
         };
     }
 
-    // 3. Phân định trạng thái giao dịch
-    // Thành công: CẢ vnp_ResponseCode và vnp_TransactionStatus ĐỀU PHẢI LÀ '00'
+    // Chi thanh cong khi ca ResponseCode va TransactionStatus deu la 00
     const isSuccess = query.vnp_ResponseCode === '00' && query.vnp_TransactionStatus === '00';
 
-    // Thất bại cuối cùng (Final Failure): Người dùng hủy giao dịch tại cổng hoặc ngân hàng từ chối dứt khoát
+    // Cac ma loi that bai dut khoat
     const finalFailureCodes = ['09', '10', '11', '12', '13', '24', '51', '65', '75', '79'];
     const isFinalFailure = query.vnp_ResponseCode === '24' ||
         query.vnp_TransactionStatus === '02' ||
         finalFailureCodes.includes(query.vnp_ResponseCode);
 
-    // Chưa hoàn tất, đang xử lý hoặc nghi vấn gian lận
+    // Dang cho xu ly hoac nghi van
     const isPendingOrSuspicious = !isSuccess && !isFinalFailure;
 
     let message;
@@ -229,9 +215,7 @@ function verifyReturnUrl(query) {
     };
 }
 
-/**
- * Diễn giải mã lỗi VNPay sang tiếng Việt thân thiện
- */
+// Tra ve mo ta loi VNPay theo ma
 function getVNPayErrorMessage(code) {
     const errorMap = {
         '00': 'Giao dịch thành công',

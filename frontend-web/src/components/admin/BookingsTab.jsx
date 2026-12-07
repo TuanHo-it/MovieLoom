@@ -36,9 +36,7 @@ function getBrandFromCinema(name = '') {
   return { label: 'Cinema', cls: '' };
 }
 
-/* ════════════════════════════════════════════════════════════════════
-   Modal: Chi tiết đơn vé
-   ════════════════════════════════════════════════════════════════════ */
+// Modal chi tiet don ve
 function BookingDetailModal({ booking, onClose, onCancelBooking }) {
   const [copied, setCopied] = useState(false);
 
@@ -75,7 +73,7 @@ function BookingDetailModal({ booking, onClose, onCancelBooking }) {
         </div>
 
         <div className="admin-modal-body">
-          {/* Thông tin phim */}
+          {/* Thong tin phim */}
           <div style={{ display: 'flex', gap: 16, marginBottom: 20, alignItems: 'flex-start' }}>
             <img
               src={getPosterUrl(booking.moviePoster, 'w154')}
@@ -102,7 +100,7 @@ function BookingDetailModal({ booking, onClose, onCancelBooking }) {
           </div>
 
           <div className="admin-booking-detail-grid">
-            {/* Thông tin đơn & Khách hàng */}
+            {/* Thong tin don va khach hang */}
             <div className="admin-booking-detail-card">
               <h4>Thông tin khách hàng & Đơn vé</h4>
               <div className="admin-booking-detail-row">
@@ -130,7 +128,7 @@ function BookingDetailModal({ booking, onClose, onCancelBooking }) {
               )}
             </div>
 
-            {/* Thông tin thanh toán VNPay */}
+            {/* Thong tin thanh toan VNPay */}
             <div className="admin-booking-detail-card">
               <h4>Thanh toán (VNPay Sandbox)</h4>
               <div className="admin-booking-detail-row">
@@ -172,7 +170,7 @@ function BookingDetailModal({ booking, onClose, onCancelBooking }) {
               </div>
             </div>
 
-            {/* Danh sách ghế & Tổng tiền */}
+            {/* Danh sach ghe va tong tien */}
             <div className="admin-booking-detail-card full">
               <h4>Chi tiết ghế ngồi ({booking.seats?.length || 0} ghế)</h4>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '8px 0 16px' }}>
@@ -202,7 +200,7 @@ function BookingDetailModal({ booking, onClose, onCancelBooking }) {
               </div>
             </div>
 
-            {/* QR Code vé điện tử */}
+            {/* Ma QR ve dien tu */}
             <div className="admin-booking-detail-card full">
               <h4>Mã QR Code vé điện tử</h4>
               <div className="admin-qr-preview-box">
@@ -241,9 +239,7 @@ function BookingDetailModal({ booking, onClose, onCancelBooking }) {
   );
 }
 
-/* ════════════════════════════════════════════════════════════════════
-   Biểu đồ Doanh thu SVG tương tác
-   ════════════════════════════════════════════════════════════════════ */
+// Bieu do doanh thu SVG tuong tac
 function RevenueAreaChart({ data = [] }) {
   const [hovered, setHovered] = useState(null);
 
@@ -285,7 +281,7 @@ function RevenueAreaChart({ data = [] }) {
           </linearGradient>
         </defs>
 
-        {/* Trục lưới ngang Y */}
+        {/* Truc luoi ngang Y */}
         {[0, 0.5, 1].map((pct, idx) => {
           const y = padTop + innerH * (1 - pct);
           const val = maxRev * pct;
@@ -299,13 +295,13 @@ function RevenueAreaChart({ data = [] }) {
           );
         })}
 
-        {/* Vùng đổ màu Gradient */}
+        {/* Vung to mau duoi duong doanh thu */}
         <path d={areaD} fill="url(#revenueGrad)" />
 
-        {/* Đường biểu đồ chính */}
+        {/* Duong bieu do chinh */}
         <path d={pathD} fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
 
-        {/* Các điểm dữ liệu & Trục X */}
+        {/* Cac diem du lieu va truc X */}
         {points.map((p, i) => (
           <g key={i}>
             <circle
@@ -319,7 +315,7 @@ function RevenueAreaChart({ data = [] }) {
               onMouseEnter={() => setHovered(p)}
               onMouseLeave={() => setHovered(null)}
             />
-            {/* Nhãn ngày dưới trục X (hiển thị cách quãng để không bị đè chữ) */}
+            {/* Nhan ngay truc X hien thi cach quang de tranh de chu */}
             {(data.length <= 8 || i % Math.ceil(data.length / 7) === 0 || i === data.length - 1) && (
               <text x={p.x} y={height - 8} fontSize="9" fill="#71717a" textAnchor="middle">
                 {p.date}
@@ -329,7 +325,7 @@ function RevenueAreaChart({ data = [] }) {
         ))}
       </svg>
 
-      {/* Tooltip khi rê chuột */}
+      {/* Tooltip khi re chuot */}
       {hovered && (
         <div
           className="admin-chart-tooltip"
@@ -349,31 +345,27 @@ function RevenueAreaChart({ data = [] }) {
   );
 }
 
-/* ════════════════════════════════════════════════════════════════════
-   MAIN TAB: BookingsTab
-   ════════════════════════════════════════════════════════════════════ */
+// Tab quan ly don ve va doanh thu
 export default function BookingsTab({ showToast }) {
   const [bookings, setBookings] = useState([]);
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [statsLoading, setStatsLoading] = useState(true);
 
-  // Phân trang & Bộ lọc
-  const [page, setPage] = useState(0); // 0-indexed cho UI, gọi API thì +1
+  // Phan trang va bo loc
+  const [page, setPage] = useState(0); // Bat dau tu 0 cho UI, goi API cong 1
   const [totalPages, setTotalPages] = useState(1);
   const [totalElements, setTotalElements] = useState(0);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [paymentFilter, setPaymentFilter] = useState('ALL');
-  const [chartTab, setChartTab] = useState('daily'); // 'daily' | 'cinema' | 'movies'
+  const [chartTab, setChartTab] = useState('daily'); // daily, cinema hoac movies
 
-  // Modal states
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancelling, setCancelling] = useState(false);
 
-  // Helper auth headers
   const getAuthHeaders = () => {
     const token = localStorage.getItem('authToken');
     return {
@@ -382,7 +374,7 @@ export default function BookingsTab({ showToast }) {
     };
   };
 
-  // 1. Tải thống kê doanh thu
+  // Tai thong ke doanh thu
   const fetchStats = useCallback(async () => {
     setStatsLoading(true);
     try {
@@ -398,7 +390,7 @@ export default function BookingsTab({ showToast }) {
     }
   }, []);
 
-  // 2. Tải danh sách đơn vé
+  // Tai danh sach don ve
   const fetchBookings = useCallback(async () => {
     setLoading(true);
     try {
@@ -432,7 +424,7 @@ export default function BookingsTab({ showToast }) {
     fetchBookings();
   }, [fetchBookings]);
 
-  // Hủy vé
+  // Huy don ve
   const handleConfirmCancel = async () => {
     if (!cancelTarget) return;
     setCancelling(true);
@@ -466,14 +458,14 @@ export default function BookingsTab({ showToast }) {
     setPage(0);
   };
 
-  // Tính phần trăm đơn thành công
+  // Tinh ty le don thanh cong
   const successRate = stats?.totalBookings
     ? Math.round(((stats.confirmedCount || 0) / stats.totalBookings) * 100)
     : 0;
 
   return (
     <>
-      {/* ── Header ── */}
+      {/* Tieu de tab */}
       <div className="admin-header">
         <div>
           <h2>Quản lý Đơn vé & Doanh thu</h2>
@@ -488,7 +480,7 @@ export default function BookingsTab({ showToast }) {
         </button>
       </div>
 
-      {/* ── 4 KPI Financial Cards ── */}
+      {/* Cac the chi so doanh thu */}
       <div className="admin-stats-grid">
         <div className="admin-stat-card">
           <div className="admin-stat-icon revenue"><DollarSign /></div>
@@ -523,9 +515,9 @@ export default function BookingsTab({ showToast }) {
         </div>
       </div>
 
-      {/* ── Analytics & Biểu đồ Section ── */}
+      {/* Khu vuc bieu do thong ke */}
       <div className="admin-analytics-grid">
-        {/* Biểu đồ xu hướng */}
+        {/* Bieu do xu huong */}
         <div className="admin-card">
           <div className="admin-card-header">
             <div className="admin-card-title">
@@ -582,7 +574,7 @@ export default function BookingsTab({ showToast }) {
           )}
         </div>
 
-        {/* Top phim có doanh thu vé cao nhất */}
+        {/* Top phim doanh thu cao */}
         <div className="admin-card">
           <div className="admin-card-header">
             <div className="admin-card-title">
@@ -658,7 +650,7 @@ export default function BookingsTab({ showToast }) {
         </div>
       </div>
 
-      {/* ── Bảng Danh Sách Đơn Vé ── */}
+      {/* Bang danh sach don ve */}
       <div className="admin-table-wrapper">
         <div className="admin-toolbar" style={{ flexWrap: 'wrap', gap: 10 }}>
           <div className="admin-search-box" style={{ minWidth: 260, flex: 1 }}>
@@ -671,7 +663,7 @@ export default function BookingsTab({ showToast }) {
           </div>
 
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            {/* Lọc trạng thái vé */}
+            {/* Loc trang thai ve */}
             <select
               className="admin-select"
               value={statusFilter}
@@ -684,7 +676,7 @@ export default function BookingsTab({ showToast }) {
               <option value="CANCELLED">Đã hủy (CANCELLED)</option>
             </select>
 
-            {/* Lọc thanh toán */}
+            {/* Loc trang thai thanh toan */}
             <select
               className="admin-select"
               value={paymentFilter}
@@ -823,7 +815,7 @@ export default function BookingsTab({ showToast }) {
           </table>
         )}
 
-        {/* Phân trang */}
+        {/* Phan trang */}
         {totalPages > 1 && (
           <div className="admin-pagination">
             <span className="admin-pagination-info">
@@ -860,7 +852,7 @@ export default function BookingsTab({ showToast }) {
         )}
       </div>
 
-      {/* ── Modal Chi tiết Vé ── */}
+      {/* Modal chi tiet ve */}
       {selectedBooking && (
         <BookingDetailModal
           booking={selectedBooking}
@@ -869,7 +861,7 @@ export default function BookingsTab({ showToast }) {
         />
       )}
 
-      {/* ── Modal Xác nhận Hủy vé ── */}
+      {/* Modal xac nhan huy ve */}
       {cancelTarget && (
         <div className="admin-modal-overlay" onClick={() => setCancelTarget(null)}>
           <div className="admin-modal admin-confirm-modal" onClick={e => e.stopPropagation()}>

@@ -55,12 +55,10 @@ export default function HeroBanner({ movies = [], onSelectMovie, onOpenTrailer }
   return (
     <div className="w-full bg-[#000000] text-white px-4 sm:px-8 lg:px-12 pt-20 pb-6 sm:pt-24 sm:pb-8 font-sans select-none">
       <div className="max-w-7xl mx-auto flex flex-col lg:flex-row gap-6 items-stretch">
-        {/* 
-            CỘT TRÁI: MAIN TRAILER SPOTLIGHT (68%)
-            */}
+        {/* Cot trai: banner trailer chinh */}
         <div className="w-full lg:w-[68%] relative rounded-2xl overflow-hidden bg-[#101014] border border-white/10 group aspect-[16/9] shadow-2xl flex flex-col justify-end shrink-0">
 
-          {/* Ảnh nền Backdrop */}
+          {/* Anh nen backdrop */}
           <img
             src={getBackdropOrYoutubeThumbnail(currentMovie)}
             alt={currentMovie.title}
@@ -78,11 +76,11 @@ export default function HeroBanner({ movies = [], onSelectMovie, onOpenTrailer }
             className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
           />
 
-          {/* Lớp Gradient */}
+          {/* Lop phu gradient */}
           <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
           <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-transparent to-transparent" />
 
-          {/* Nút điều hướng Carousel */}
+          {/* Nut dieu huong carousel */}
           <button
             onClick={handlePrev}
             className="absolute left-3 top-1/2 -translate-y-1/2 p-3 rounded-xl bg-black/60 hover:bg-black/90 border border-white/20 text-white backdrop-blur-md transition-all duration-200 hover:scale-110 cursor-pointer z-20"
@@ -96,10 +94,10 @@ export default function HeroBanner({ movies = [], onSelectMovie, onOpenTrailer }
             <ChevronRight size={22} />
           </button>
 
-          {/* Khối Thông Tin & Poster nổi */}
+          {/* Khoi thong tin va poster */}
           <div className="relative z-10 p-4 sm:p-6 flex items-end gap-4">
 
-            {/* Poster Thumbnail góc trái */}
+            {/* Poster thu nho goc trai */}
             <div
               className="relative shrink-0 w-16 sm:w-24 aspect-[2/3] rounded-xl overflow-hidden shadow-2xl border border-white/20 group/poster cursor-pointer"
               onClick={() => onSelectMovie && onSelectMovie(currentMovie)}
@@ -118,7 +116,7 @@ export default function HeroBanner({ movies = [], onSelectMovie, onOpenTrailer }
               </button>
             </div>
 
-            {/* Play Button & Tiêu đề */}
+            {/* Nut phat va tieu de */}
             <div className="flex-1 min-w-0 flex items-center gap-3.5">
               <button
                 onClick={() => onOpenTrailer && onOpenTrailer(currentMovie)}
@@ -147,12 +145,9 @@ export default function HeroBanner({ movies = [], onSelectMovie, onOpenTrailer }
           </div>
         </div>
 
-        {/* 
-            CỘT PHẢI: UP NEXT (32%)
-            */}
+        {/* Cot phai: danh sach tiep theo */}
         <div className="w-full lg:w-[32%] flex flex-col justify-between rounded-2xl bg-[#0d0d10] border border-white/10 p-4 shadow-xl shrink-0">
 
-          {/* Header */}
           <div className="flex items-center justify-between mb-2 pb-2 border-b border-white/10">
             <h3 className="text-sm font-bold text-[#ffb800] tracking-wide flex items-center gap-2">
               <span className="w-1.5 h-3.5 bg-[#ffb800] rounded-sm" />
@@ -163,7 +158,7 @@ export default function HeroBanner({ movies = [], onSelectMovie, onOpenTrailer }
             </span>
           </div>
 
-          {/* Danh sách trailers */}
+          {/* Danh sach trailer */}
           <div className="flex-1 flex flex-col justify-between gap-2.5 py-1">
             {displayList.slice(0, 3).map((item, idx) => (
               <div
@@ -174,7 +169,7 @@ export default function HeroBanner({ movies = [], onSelectMovie, onOpenTrailer }
                   : 'bg-[#121215]/80 border-white/5 hover:border-white/20 hover:bg-[#18181c]'
                   }`}
               >
-                {/* Poster dọc 2:3 */}
+                {/* Poster doc 2:3 */}
                 <div className="relative shrink-0 w-[58px] aspect-[2/3] rounded-lg overflow-hidden bg-black/60 border border-white/10 shadow-md">
                   <img
                     src={getPosterUrl(item.posterPath || item.poster_path, 'w185')}
@@ -183,7 +178,7 @@ export default function HeroBanner({ movies = [], onSelectMovie, onOpenTrailer }
                   />
                 </div>
 
-                {/* Info */}
+                {/* Thong tin phim */}
                 <div className="flex-1 min-w-0 flex flex-col justify-start py-0.5">
                   <div className="flex items-center gap-1.5 mb-1 text-gray-300">
                     <div className="w-5 h-5 rounded-full border border-white/40 flex items-center justify-center bg-black/40 group-hover/item:border-[#ffb800] group-hover/item:text-[#ffb800] transition-colors">
@@ -219,7 +214,7 @@ export default function HeroBanner({ movies = [], onSelectMovie, onOpenTrailer }
             ))}
           </div>
 
-          {/* Browse trailers Button */}
+          {/* Nut xem them trailer */}
           <button className="w-full py-2 mt-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-[#ffb800]/40 text-[11px] font-bold text-white transition flex items-center justify-center gap-1 font-mono cursor-pointer">
             Browse trailers <ChevronRight size={13} className="text-[#ffb800]" />
           </button>

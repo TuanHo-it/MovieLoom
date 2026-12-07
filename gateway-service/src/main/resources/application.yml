@@ -30,7 +30,7 @@ spring:
       default-filters:
         - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
       routes:
-        #  0. OPENAPI SPECIFICATION AGGREGATION ROUTES 
+        # Cac route gom tai lieu OpenAPI
         - id: openapi-identity
           uri: ${services.identity.url:${services.backend.url:http://localhost:8081}}
           predicates:
@@ -80,7 +80,7 @@ spring:
           filters:
             - RewritePath=/v3/api-docs/ai, /openapi.json
 
-        #  1. TICKET SERVICE (Direct Vendor Routes) 
+        # Route dich vu ve (ticket-service)
         - id: ticket-service-direct
           uri: ${services.ticket.url:http://localhost:8002}
           predicates:
@@ -103,7 +103,7 @@ spring:
           predicates:
             - Path=/bookings, /bookings/**
 
-        #  PAYMENT SERVICE (Port 8004: VNPay Sandbox) 
+        # Route dich vu thanh toan (port 8004)
         - id: payment-service-direct
           uri: ${services.payment.url:http://localhost:8004}
           predicates:
@@ -116,7 +116,7 @@ spring:
           filters:
             - RewritePath=/api/v1/payments/?(?<segment>.*), /payments/$\{segment}
 
-        #  AI SERVICE (FastAPI Core - Port 8000)
+        # Route dich vu AI core (port 8000)
         - id: ai-service-recommend-chat
           uri: ${services.ai-core.url:http://localhost:8000}
           predicates:
@@ -137,7 +137,7 @@ spring:
           filters:
             - RewritePath=/api/v1/ai/core/?(?<segment>.*), /api/v1/$\{segment}
 
-        #  2.1 RECOMMENDATION SERVICE (Port 8001: Content-Based, CF, Hybrid) 
+        # Route dich vu goi y phim (port 8001)
         - id: recommend-service-direct
           uri: ${services.recommend.url:${services.ai-cf.url:http://localhost:8001}}
           predicates:
@@ -150,7 +150,7 @@ spring:
           filters:
             - RewritePath=/api/v1/ai/cf/?(?<segment>.*), /api/v1/cf/$\{segment}
 
-        #  3. MOVIE SERVICE (Port 8082: Catalog, Admin Movie CRUD & AI Sync) 
+        # Route dich vu phim (port 8082)
         - id: movie-service-admin-movies
           uri: ${services.movie.url:http://localhost:8082}
           predicates:
@@ -166,7 +166,7 @@ spring:
           predicates:
             - Path=/api/v1/recommendation, /api/v1/recommendation/**, /api/v1/collaborative, /api/v1/collaborative/**
 
-        #  4. INTERACTION SERVICE (Port 8083: Ratings, Watchlist, Favorites) 
+        # Route dich vu tuong tac nguoi dung (port 8083)
         - id: interaction-service-ratings
           uri: ${services.interaction.url:http://localhost:8083}
           predicates:
@@ -177,7 +177,7 @@ spring:
           predicates:
             - Path=/api/v1/user/watchlist, /api/v1/user/watchlist/**, /api/v1/user/favorites, /api/v1/user/favorites/**, /api/v1/user/watch-history, /api/v1/user/watch-history/**, /api/v1/user-movies, /api/v1/user-movies/**
 
-        #  5. IDENTITY SERVICE (Port 8081: Auth, User Profile, Admin, Booking Proxy)
+        # Route dich vu dinh danh va nguoi dung (port 8081)
         - id: identity-service-auth
           uri: ${services.identity.url:${services.backend.url:http://localhost:8081}}
           predicates:
@@ -198,7 +198,7 @@ spring:
           predicates:
             - Path=/api/v1/booking, /api/v1/booking/**
 
-#  Downstream Microservices URLs 
+# Dia chi cac microservice phia sau
 services:
   identity:
     url: ${IDENTITY_SERVICE_URL:${BACKEND_SERVICE_URL:http://localhost:8081}}
@@ -219,12 +219,12 @@ services:
   recommend:
     url: ${RECOMMEND_SERVICE_URL:http://localhost:8001}
 
-#  Auth JWT configuration 
+# Cau hinh xac thuc JWT
 auth:
   jwt:
     secret: ${JWT_SECRET:9a2fa593bf921cfc33fa217b4792167a26093b0171cf007bae1b57b4d72e1ef4}
 
-#  Actuator Management 
+# Cau hinh Actuator
 management:
   endpoints:
     web:
@@ -234,14 +234,14 @@ management:
     health:
       show-details: never
 
-#  Logging 
+# Cau hinh log
 logging:
   level:
     root: INFO
     com.moviestream.gateway: INFO
     org.springframework.cloud.gateway: INFO
 
-#  Centralized Springdoc OpenAPI Configuration (Default false, enabled in dev)
+# Cau hinh Springdoc OpenAPI tap trung (mac dinh tat)
 springdoc:
   api-docs:
     enabled: ${SWAGGER_ENABLED:false}

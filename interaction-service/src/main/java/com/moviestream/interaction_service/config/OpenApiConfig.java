@@ -16,10 +16,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-/**
- * OpenAPI 3.0 Configuration for MovieLoom Interaction Service.
- * Documents user interactions: Movie Ratings, Watchlist, Favorites and Watch History.
- */
+// Cau hinh OpenAPI cho cac API danh gia, watchlist, yeu thich va lich su xem
 @Configuration
 public class OpenApiConfig {
 
@@ -72,7 +69,7 @@ public class OpenApiConfig {
             String className = handlerMethod.getBeanType().getSimpleName();
             String methodName = handlerMethod.getMethod().getName();
 
-            // Bổ sung và chuẩn hóa Tiếng Việt cho summary và description nếu chưa có
+            // Bo sung summary va description neu chua duoc khai bao
             String[] doc = INTERACTION_DOCS.get(className + "." + methodName);
             if (doc != null) {
                 if (operation.getSummary() == null || operation.getSummary().isBlank()) {
@@ -84,15 +81,15 @@ public class OpenApiConfig {
             }
 
             if ("MovieRatingController".equals(className)) {
-                // Xem thống kê/đánh giá chung của phim và đếm ratings là public
+                // Cho phep truy cap cong khai API xem danh gia va tong so danh gia
                 if ("getMovieRating".equals(methodName) || "getRatingsCount".equals(methodName)) {
                     operation.setSecurity(Collections.emptyList());
                 } else {
-                    // Đánh giá phim (rateMovie) và xóa đánh giá (deleteRating) yêu cầu Bearer JWT
+                    // Danh gia va xoa danh gia yeu cau Bearer JWT
                     operation.setSecurity(List.of(new SecurityRequirement().addList("bearerAuth")));
                 }
             } else {
-                // Toàn bộ tương tác người dùng cá nhân (watchlist, favorites, watch-history) yêu cầu Bearer JWT
+                // Cac API tuong tac ca nhan deu yeu cau Bearer JWT
                 operation.setSecurity(List.of(new SecurityRequirement().addList("bearerAuth")));
             }
             return operation;

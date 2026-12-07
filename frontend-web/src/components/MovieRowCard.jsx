@@ -98,26 +98,24 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
     }
   };
 
-  // 1. Chuan hoa poster tu TMDB / DB
   const posterSrc = getPosterUrl(movie.posterPath || movie.poster_path || movie.img || movie.poster, 'w342');
 
-  // 2. Kiem tra phim sap chieu
+  // Kiem tra phim sap chieu
   const rawStatus = movie.status || '';
   const rawDate = movie.releaseDate || movie.release_date || movie.year || '';
   const releaseYear = rawDate ? String(rawDate).substring(0, 4) : '';
 
   const isUpcoming = rawStatus.toLowerCase() === 'upcoming' || (rawDate && new Date(rawDate) > new Date());
 
-  // 3. Lay diem vote rating tu database (chi lay khi khong phai sap chieu)
+  // Lay diem danh gia khi phim khong phai sap chieu
   const rawVote = movie.voteAverage ?? movie.vote_average ?? movie.rating;
   const hasValidVote = rawVote !== null && rawVote !== undefined && Number(rawVote) > 0;
   const rating = hasValidVote ? Number(rawVote).toFixed(1) : null;
 
-  // 3.1 Lay diem tuong dong neu la goi y AI
+  // Lay diem tuong dong tu goi y AI
   const simScore = movie.similarity_score ?? movie.similarityScore;
   const simPercentage = (simScore != null && Number(simScore) > 0) ? Math.round(Number(simScore) * 100) : null;
 
-  // 4. The loai
   const rawGenres = movie.genres || movie.genres_text || movie.genresText || movie.gen;
   const parsedGenres = parseGenres(rawGenres);
   const genres = parsedGenres.length > 0 ? parsedGenres.slice(0, 2).join(', ') : 'Điện ảnh';
@@ -145,7 +143,7 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
         w-full h-full flex flex-col justify-between
       "
     >
-      {/* Poster Container */}
+      {/* Khung poster */}
       <div className="relative aspect-[2/3] w-full overflow-hidden bg-black/60">
         <img
           src={posterSrc}
@@ -161,10 +159,9 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
           "
         />
 
-        {/* Gradient shadow overlay */}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0f0f13] via-transparent to-transparent opacity-80" />
 
-        {/* Top Left Badge: Sắp chiếu HOẶC Similarity Match HOẶC Vote Rating */}
+        {/* Nhan trang thai hoac diem danh gia goc tren trai */}
         {isUpcoming ? (
           <div className="absolute left-2.5 top-2.5 z-10 flex items-center gap-1 rounded-md bg-gradient-to-r from-[#38bdf8] to-[#0284c7] px-2 py-0.5 shadow-md shadow-sky-500/20 border border-sky-300/30">
             <Clock size={10} className="text-white stroke-[2.5]" />
@@ -174,11 +171,6 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
           </div>
         ) : (
           <div className="absolute left-2.5 top-2.5 z-10 flex flex-col gap-1 items-start">
-            {/* {simPercentage != null && (
-              <div className="flex items-center gap-1 rounded-md border border-emerald-500/40 bg-black/85 px-1.5 py-0.5 shadow-md backdrop-blur-sm">
-                <span className="font-mono text-[10px] font-bold text-emerald-300">{simPercentage}% tương đồng</span>
-              </div>
-            )} */}
             {rating && (
               <div className="flex items-center gap-1 rounded-md border border-[#ffb800]/30 bg-black/75 px-1.5 py-0.5 shadow-md backdrop-blur-sm">
                 <span className="font-mono text-[10.5px] font-bold text-[#ffd34d]">{rating}</span>
@@ -187,7 +179,7 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
           </div>
         )}
 
-        {/* Nút Watchlist & Watched */}
+        {/* Nut luu watchlist va danh dau da xem */}
         <div className="absolute right-2.5 top-2.5 z-20 flex gap-1.5">
           <button
             type="button"
@@ -223,7 +215,7 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
           </button>
         </div>
 
-        {/* Hover Icon Play Center */}
+        {/* Bieu tuong phat khi hover */}
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
           <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#ffb800] text-black shadow-lg transform scale-75 group-hover:scale-100 transition-transform duration-300">
             <Play size={16} className="ml-0.5 fill-current" />
@@ -231,7 +223,7 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
         </div>
       </div>
 
-      {/* Thông tin tóm tắt phía dưới */}
+      {/* Thong tin tom tat ben duoi */}
       <div className="p-3 flex flex-col justify-between flex-1">
         <div>
           <h4 className="truncate text-xs sm:text-sm font-bold text-[#f4f4f6] group-hover:text-[#ffd34d] transition-colors duration-200">

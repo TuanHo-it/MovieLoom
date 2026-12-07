@@ -1,20 +1,15 @@
-/**
- * Chuyển tiêu đề phim thành slug dạng: "Interstellar" -> "interstellar"
- * hoặc "Spider-Man: No Way Home" -> "spider-man-no-way-home"
- */
+// Chuyen ten phim thanh slug khong dau
 const toSlug = (title) => {
     return (title || '')
         .toLowerCase()
-        .normalize('NFD') // Chuẩn hóa ký tự có dấu
-        .replace(/[\u0300-\u036f]/g, '') // Xóa dấu tiếng Việt
-        .replace(/[^\w\s-]/g, '') // Xóa ký tự đặc biệt như dấu hai chấm, ngoặc,...
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^\w\s-]/g, '')
         .trim()
-        .replace(/\s+/g, '-'); // Thay khoảng trắng bằng dấu gạch ngang
+        .replace(/\s+/g, '-');
 };
 
-/**
- * Hàm sinh link tìm kiếm vé theo tên phim tại cụm rạp và Google Movies
- */
+// Tao link tim kiem suat chieu Google va CGV
 export const generateBookingLinks = (movieTitle) => {
     const safeTitle = encodeURIComponent(movieTitle?.trim() || '');
     const movieSlug = toSlug(movieTitle);
