@@ -72,10 +72,10 @@ export function WidescreenCardSkeleton() {
 // Skeleton cho banner chinh trang chu
 export function HeroBannerSkeleton() {
   return (
-    <div className="w-full bg-[#000000] text-white px-4 sm:px-8 lg:px-12 pt-20 pb-6 sm:pt-24 sm:pb-8 font-sans select-none">
+    <div className="w-full bg-[#09090A] text-white px-4 sm:px-6 lg:px-8 pt-4 pb-6 sm:pt-6 sm:pb-8 font-sans select-none">
       <div className="max-w-7xl mx-auto flex flex-col lg:flex-row gap-6 items-stretch">
         {/* Cot trai: banner chinh */}
-        <div className="w-full lg:w-[68%] relative rounded-2xl overflow-hidden bg-[#101014] border border-white/10 aspect-[16/9] shadow-2xl flex flex-col justify-end p-4 sm:p-6 shrink-0">
+        <div className="w-full lg:w-[68%] relative rounded-2xl overflow-hidden bg-[#121215] border border-white/10 aspect-[16/9] shadow-2xl flex flex-col justify-end p-4 sm:p-6 shrink-0">
           <Skeleton className="absolute inset-0 w-full h-full rounded-none" />
           <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent pointer-events-none" />
 
@@ -94,7 +94,7 @@ export function HeroBannerSkeleton() {
         </div>
 
         {/* Cot phai: danh sach tiep theo */}
-        <div className="w-full lg:w-[32%] flex flex-col justify-between rounded-2xl bg-[#0d0d10] border border-white/10 p-4 shadow-xl shrink-0 space-y-3">
+        <div className="w-full lg:w-[32%] flex flex-col justify-between rounded-2xl bg-[#121215] border border-white/10 p-4 shadow-xl shrink-0 space-y-3">
           <div className="flex items-center justify-between pb-2 border-b border-white/10">
             <Skeleton className="h-4 w-24 rounded" />
             <Skeleton className="h-3 w-16 rounded" />
@@ -140,7 +140,7 @@ export function MovieRowSkeleton({ titleWidth = 'w-56', subtitleWidth = 'w-72', 
 
       <div className="h-[1px] bg-gradient-to-r from-[#FFB800]/20 via-white/5 to-transparent mb-4" />
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
         {Array.from({ length: count }).map((_, i) => (
           <MovieCardSkeleton key={i} />
         ))}
@@ -156,7 +156,7 @@ export function Top10RowSkeleton() {
       <div className="flex items-end justify-between mb-3">
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
-            <div className="w-1.5 h-4 bg-[#0066cc]/50 rounded-sm" />
+            <div className="w-1.5 h-4 bg-[#ffb800]/40 rounded-sm" />
             <Skeleton className="h-6 w-64 rounded" />
           </div>
           <Skeleton className="h-3 w-80 rounded ml-3.5" />

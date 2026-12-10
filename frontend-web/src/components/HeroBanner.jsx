@@ -1,63 +1,137 @@
-import React, { useState } from 'react';
-import { Play, ChevronLeft, ChevronRight, Plus, ThumbsUp } from 'lucide-react';
-import { getPosterUrl, getBackdropOrYoutubeThumbnail } from '../utils/movieHelper';
+import React, { useState, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, Plus, Check, Star, ArrowRight } from 'lucide-react';
+import { getPosterUrl, getBackdropOrYoutubeThumbnail, parseGenres } from '../utils/movieHelper';
+import { apiUrl } from '../config/api';
+import { getValidToken, handleAuthError } from '../utils/authHelper';
 
-export default function HeroBanner({ movies = [], onSelectMovie, onOpenTrailer }) {
+export default function HeroBanner({ movies = [], onSelectMovie }) {
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [inWatchlist, setInWatchlist] = useState(false);
+  const [watchlistLoading, setWatchlistLoading] = useState(false);
+  const navigate = useNavigate();
 
-  const defaultList = [
-    {
-      id: 157336,
-      title: 'Interstellar',
-      subTitle: 'Watch the Official Trailer',
-      duration: '2:45',
-      likes: 8540,
-      reactions: 320,
-      backdrop_path: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?q=80&w=1600&auto=format&fit=crop',
-      poster_path: '/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg',
-      trailer_youtube_key: 'zSWdZVtXT7E'
-    },
-    {
-      id: 155,
-      title: 'The Dark Knight',
-      subTitle: 'Watch the Teaser Trailer',
-      duration: '2:12',
-      likes: 12400,
-      reactions: 580,
-      backdrop_path: 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?q=80&w=1600&auto=format&fit=crop',
-      poster_path: '/qJ2tW6WMUDux911r6m7haRef0WH.jpg',
-      trailer_youtube_key: 'EXeTwQWrcwY'
-    },
-    {
-      id: 27205,
-      title: 'Inception',
-      subTitle: 'Official Extended Trailer',
-      duration: '2:30',
-      likes: 9320,
-      reactions: 410,
-      backdrop_path: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=1600&auto=format&fit=crop',
-      poster_path: '/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg',
-      trailer_youtube_key: 'YoHD9XEInc0'
+  const safeIndex = movies.length > 0 ? Math.min(currentIndex, movies.length - 1) : 0;
+  const currentMovie = movies[safeIndex];
+  const currentMovieId = currentMovie?.id || currentMovie?.movie_id;
+
+  useEffect(() => {
+    let cancelled = false;
+    const checkWatchlist = async () => {
+      const authToken = getValidToken();
+      if (!authToken || !currentMovieId) {
+        setInWatchlist(false);
+        return;
+      }
+      try {
+        const res = await fetch(apiUrl(`/api/v1/user/watchlist/check/${currentMovieId}`), {
+          headers: { Authorization: `Bearer ${authToken}` }
+        });
+        if (handleAuthError(res) || cancelled) return;
+        if (res.ok) {
+          const data = await res.json();
+          if (!cancelled) setInWatchlist(Boolean(data.inWatchlist));
+        }
+      } catch (err) {
+        console.error('Error checking watchlist status:', err);
+      }
+    };
+    checkWatchlist();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentMovieId]);
+
+  if (!movies || movies.length === 0 || !currentMovie) {
+    return null;
+  }
+
+  const handleToggleWatchlist = async (e) => {
+    e.stopPropagation();
+    if (!currentMovieId) return;
+    const authToken = getValidToken();
+    if (!authToken) {
+      navigate('/login');
+      return;
     }
-  ];
-
-  const displayList = movies.length > 0 ? movies : defaultList;
-  const currentMovie = displayList[currentIndex];
+    setWatchlistLoading(true);
+    try {
+      const endpoint = inWatchlist ? '/api/v1/user/watchlist/remove' : '/api/v1/user/watchlist/add';
+      const res = await fetch(apiUrl(endpoint), {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ movieId: currentMovieId })
+      });
+      if (handleAuthError(res)) {
+        navigate('/login');
+        return;
+      }
+      if (res.ok) setInWatchlist((prev) => !prev);
+    } catch (err) {
+      console.error('Error toggling watchlist:', err);
+    } finally {
+      setWatchlistLoading(false);
+    }
+  };
 
   const handlePrev = () => {
-    setCurrentIndex((prev) => (prev === 0 ? displayList.length - 1 : prev - 1));
+    setCurrentIndex((prev) => (prev <= 0 ? movies.length - 1 : prev - 1));
   };
 
   const handleNext = () => {
-    setCurrentIndex((prev) => (prev === displayList.length - 1 ? 0 : prev + 1));
+    setCurrentIndex((prev) => (prev >= movies.length - 1 ? 0 : prev + 1));
   };
 
-  return (
-    <div className="w-full bg-[#000000] text-white px-4 sm:px-8 lg:px-12 pt-20 pb-6 sm:pt-24 sm:pb-8 font-sans select-none">
-      <div className="max-w-7xl mx-auto flex flex-col lg:flex-row gap-6 items-stretch">
-        {/* Cot trai: banner trailer chinh */}
-        <div className="w-full lg:w-[68%] relative rounded-2xl overflow-hidden bg-[#101014] border border-white/10 group aspect-[16/9] shadow-2xl flex flex-col justify-end shrink-0">
+  const handleOpenDetail = () => {
+    if (onSelectMovie) {
+      onSelectMovie(currentMovie);
+    } else if (currentMovieId) {
+      navigate(`/movie/${currentMovieId}`);
+    }
+  };
 
+  const getMovieMeta = (item) => {
+    const rawDate = item.releaseDate || item.release_date;
+    const year = rawDate ? String(rawDate).substring(0, 4) : null;
+    const rawVote = item.voteAverage ?? item.vote_average;
+    const rating = rawVote != null && Number(rawVote) > 0 ? Number(rawVote).toFixed(1) : null;
+    const runtime = item.runtime && Number(item.runtime) > 0 ? `${item.runtime} phút` : null;
+    const parsedGenres = parseGenres(item.genres || item.genres_text || item.genresText);
+    const genres = parsedGenres.length > 0 ? parsedGenres.slice(0, 2).join(', ') : null;
+    return { year, rating, runtime, genres };
+  };
+
+  const currentMeta = getMovieMeta(currentMovie);
+
+  // Danh sach 3 phim ke tiep trong vong xoay de nguoi dung duyet tiep
+  const upcomingQueue = [];
+  const queueCount = Math.min(3, Math.max(0, movies.length - 1));
+  for (let offset = 1; offset <= queueCount; offset += 1) {
+    const targetIdx = (safeIndex + offset) % movies.length;
+    upcomingQueue.push({ item: movies[targetIdx], index: targetIdx });
+  }
+
+  return (
+    <div className="w-full bg-[#09090A] text-white px-4 sm:px-6 lg:px-8 pt-4 pb-6 sm:pt-6 sm:pb-8 font-sans select-none">
+      <div className="max-w-7xl mx-auto flex flex-col lg:flex-row gap-6 items-stretch">
+        {/* Cot trai: banner phim chinh */}
+        <div
+          className="w-full lg:w-[68%] relative rounded-2xl overflow-hidden bg-[#121215] border border-white/10 group aspect-[16/9] shadow-2xl flex flex-col justify-end shrink-0"
+        >
+          <Link
+            to={currentMovieId ? `/movie/${currentMovieId}` : '/movies'}
+            onClick={(e) => {
+              if (onSelectMovie) {
+                e.preventDefault();
+                handleOpenDetail();
+              }
+            }}
+            aria-label={`Xem chi tiết phim ${currentMovie.title}`}
+            className="absolute inset-0 z-10 rounded-2xl"
+          />
           {/* Anh nen backdrop */}
           <img
             src={getBackdropOrYoutubeThumbnail(currentMovie)}
@@ -77,149 +151,171 @@ export default function HeroBanner({ movies = [], onSelectMovie, onOpenTrailer }
           />
 
           {/* Lop phu gradient */}
-          <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black via-black/45 to-transparent" />
           <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-transparent to-transparent" />
 
           {/* Nut dieu huong carousel */}
-          <button
-            onClick={handlePrev}
-            className="absolute left-3 top-1/2 -translate-y-1/2 p-3 rounded-xl bg-black/60 hover:bg-black/90 border border-white/20 text-white backdrop-blur-md transition-all duration-200 hover:scale-110 cursor-pointer z-20"
-          >
-            <ChevronLeft size={22} />
-          </button>
-          <button
-            onClick={handleNext}
-            className="absolute right-3 top-1/2 -translate-y-1/2 p-3 rounded-xl bg-black/60 hover:bg-black/90 border border-white/20 text-white backdrop-blur-md transition-all duration-200 hover:scale-110 cursor-pointer z-20"
-          >
-            <ChevronRight size={22} />
-          </button>
+          {movies.length > 1 && (
+            <>
+              <button
+                type="button"
+                aria-label="Phim trước"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handlePrev();
+                }}
+                className="absolute left-3 top-1/2 -translate-y-1/2 p-3 rounded-xl bg-black/60 hover:bg-black/90 border border-white/20 text-white backdrop-blur-md transition-all duration-200 hover:scale-110 cursor-pointer z-20"
+              >
+                <ChevronLeft size={22} />
+              </button>
+              <button
+                type="button"
+                aria-label="Phim tiếp theo"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleNext();
+                }}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-3 rounded-xl bg-black/60 hover:bg-black/90 border border-white/20 text-white backdrop-blur-md transition-all duration-200 hover:scale-110 cursor-pointer z-20"
+              >
+                <ChevronRight size={22} />
+              </button>
+            </>
+          )}
 
           {/* Khoi thong tin va poster */}
-          <div className="relative z-10 p-4 sm:p-6 flex items-end gap-4">
-
+          <div className="pointer-events-none relative z-20 p-4 sm:p-6 flex items-end gap-4">
             {/* Poster thu nho goc trai */}
-            <div
-              className="relative shrink-0 w-16 sm:w-24 aspect-[2/3] rounded-xl overflow-hidden shadow-2xl border border-white/20 group/poster cursor-pointer"
-              onClick={() => onSelectMovie && onSelectMovie(currentMovie)}
-            >
+            <div className="relative shrink-0 w-16 sm:w-24 aspect-[2/3] rounded-xl overflow-hidden shadow-2xl border border-white/20">
               <img
                 src={getPosterUrl(currentMovie.posterPath || currentMovie.poster_path, 'w342')}
                 alt={currentMovie.title}
                 className="w-full h-full object-cover"
               />
               <button
-                title="Thêm vào Watchlist"
-                className="absolute top-0 left-0 p-1.5 bg-black/80 text-white hover:text-[#ffb800] rounded-br-lg transition"
-                onClick={(e) => e.stopPropagation()}
+                type="button"
+                disabled={watchlistLoading}
+                aria-pressed={inWatchlist}
+                aria-label={inWatchlist ? 'Bỏ khỏi danh sách xem sau' : 'Thêm vào danh sách xem sau'}
+                title={inWatchlist ? 'Bỏ khỏi danh sách xem sau' : 'Thêm vào danh sách xem sau'}
+                className={`pointer-events-auto absolute top-0 left-0 p-1.5 rounded-br-lg transition cursor-pointer disabled:opacity-50 ${
+                  inWatchlist
+                    ? 'bg-[#ffb800] text-[#09090A]'
+                    : 'bg-black/80 text-white hover:text-[#ffb800]'
+                }`}
+                onClick={handleToggleWatchlist}
               >
-                <Plus size={14} />
+                {inWatchlist ? <Check size={14} /> : <Plus size={14} />}
               </button>
             </div>
 
-            {/* Nut phat va tieu de */}
-            <div className="flex-1 min-w-0 flex items-center gap-3.5">
-              <button
-                onClick={() => onOpenTrailer && onOpenTrailer(currentMovie)}
-                className="shrink-0 w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-white/10 hover:bg-[#ffb800] text-white hover:text-[#0a0a0d] border border-white/30 hover:border-[#ffb800] flex items-center justify-center backdrop-blur-md transition-all duration-300 hover:scale-110 cursor-pointer shadow-lg"
-              >
-                <Play className="w-5 h-5 sm:w-6 sm:h-6 fill-current translate-x-0.5" />
-              </button>
-
+            {/* Tieu de, thong tin that va nut Xem chi tiet */}
+            <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="text-lg sm:text-2xl font-black tracking-tight text-white group-hover:text-[#ffd34d] transition-colors truncate">
-                  "{currentMovie.title}"
+                <h2 className="font-display text-lg sm:text-2xl font-black tracking-tight text-white group-hover:text-[#ffd34d] transition-colors truncate">
+                  {currentMovie.title}
                 </h2>
-                <p className="text-xs sm:text-sm text-gray-300 font-medium mt-0.5 flex items-center gap-2 truncate">
-                  <span>{currentMovie.subTitle || 'Watch the Official Trailer'}</span>
-                  {currentMovie.duration && <span className="font-mono text-gray-400">• {currentMovie.duration}</span>}
-                </p>
-                {currentMovie.likes && (
-                  <div className="flex items-center gap-1.5 mt-1.5 text-[11px] font-mono text-gray-400">
-                    <ThumbsUp size={12} className="text-[#ffb800]" />
-                    <span>{currentMovie.likes.toLocaleString()} lượt thích</span>
+
+                {(currentMeta.rating || currentMeta.year || currentMeta.runtime || currentMeta.genres) && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-gray-300 mt-1">
+                    {currentMeta.rating && (
+                      <span className="inline-flex items-center gap-1 font-mono font-bold text-white">
+                        <Star size={12} className="fill-[#ffb800] text-[#ffb800]" />
+                        {currentMeta.rating}
+                      </span>
+                    )}
+                    {currentMeta.year && (
+                      <span className="font-mono text-gray-300">{currentMeta.year}</span>
+                    )}
+                    {currentMeta.runtime && (
+                      <span className="font-mono text-gray-300">• {currentMeta.runtime}</span>
+                    )}
+                    {currentMeta.genres && (
+                      <span className="text-gray-300 truncate">• {currentMeta.genres}</span>
+                    )}
                   </div>
                 )}
               </div>
+
+              <span
+                className="shrink-0 self-start sm:self-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#ffb800] group-hover:bg-[#ffd34d] text-[#09090A] font-bold text-xs sm:text-sm transition-colors shadow-lg"
+              >
+                <span>Xem chi tiết</span>
+                <ArrowRight size={15} />
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Cot phai: danh sach phim ke tiep */}
+        {upcomingQueue.length > 0 && (
+          <div className="w-full lg:w-[32%] flex flex-col justify-between rounded-2xl bg-[#121215] border border-white/10 p-4 shadow-xl shrink-0">
+            <div>
+              <div className="flex items-center justify-between mb-3 pb-2 border-b border-white/10">
+                <h3 className="font-display text-sm font-bold text-[#ffb800] tracking-wide flex items-center gap-2">
+                  <span className="w-1.5 h-3.5 bg-[#ffb800] rounded-sm" />
+                  Tiếp theo
+                </h3>
+                <span className="text-xs font-mono text-[#9a9aa6]">
+                  {safeIndex + 1}/{movies.length}
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-2.5">
+                {upcomingQueue.map(({ item, index }) => {
+                  const meta = getMovieMeta(item);
+                  return (
+                    <button
+                      type="button"
+                      key={item.id || index}
+                      onClick={() => setCurrentIndex(index)}
+                      aria-label={`Chuyển banner sang phim ${item.title}`}
+                      className="w-full text-left group/item flex items-start gap-3 p-2 rounded-xl border bg-[#18181c]/70 border-white/5 hover:border-[#ffb800]/40 hover:bg-[#18181c] transition-all cursor-pointer"
+                    >
+                      <div className="relative shrink-0 w-[56px] aspect-[2/3] rounded-lg overflow-hidden bg-black/60 border border-white/10 shadow-md">
+                        <img
+                          src={getPosterUrl(item.posterPath || item.poster_path, 'w185')}
+                          alt={item.title}
+                          className="w-full h-full object-cover group-hover/item:scale-105 transition-transform duration-300"
+                        />
+                      </div>
+
+                      <div className="flex-1 min-w-0 flex flex-col justify-center py-0.5">
+                        <h4 className="text-xs sm:text-sm font-bold text-white leading-snug truncate group-hover/item:text-[#ffd34d] transition-colors">
+                          {item.title}
+                        </h4>
+
+                        {(meta.rating || meta.year) && (
+                          <div className="flex items-center gap-2 mt-1 text-xs font-mono text-[#9494a0]">
+                            {meta.rating && (
+                              <span className="inline-flex items-center gap-1 text-gray-200 font-semibold">
+                                <Star size={11} className="fill-[#ffb800] text-[#ffb800]" />
+                                {meta.rating}
+                              </span>
+                            )}
+                            {meta.year && <span>{meta.year}</span>}
+                          </div>
+                        )}
+
+                        {meta.genres && (
+                          <p className="text-xs text-[#9494a0] truncate mt-1">
+                            {meta.genres}
+                          </p>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
+            <Link
+              to="/movies"
+              className="w-full py-2.5 mt-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-[#ffb800]/40 text-xs font-bold text-white transition flex items-center justify-center gap-1 cursor-pointer"
+            >
+              Khám phá kho phim <ChevronRight size={14} className="text-[#ffb800]" />
+            </Link>
           </div>
-        </div>
-
-        {/* Cot phai: danh sach tiep theo */}
-        <div className="w-full lg:w-[32%] flex flex-col justify-between rounded-2xl bg-[#0d0d10] border border-white/10 p-4 shadow-xl shrink-0">
-
-          <div className="flex items-center justify-between mb-2 pb-2 border-b border-white/10">
-            <h3 className="text-sm font-bold text-[#ffb800] tracking-wide flex items-center gap-2">
-              <span className="w-1.5 h-3.5 bg-[#ffb800] rounded-sm" />
-              Up next
-            </h3>
-            <span className="text-[10px] font-mono text-gray-500 uppercase tracking-widest">
-              {displayList.length} trailers
-            </span>
-          </div>
-
-          {/* Danh sach trailer */}
-          <div className="flex-1 flex flex-col justify-between gap-2.5 py-1">
-            {displayList.slice(0, 3).map((item, idx) => (
-              <div
-                key={item.id || idx}
-                onClick={() => setCurrentIndex(idx)}
-                className={`group/item flex items-start gap-3 p-2 rounded-xl border transition-all cursor-pointer ${currentIndex === idx
-                  ? 'bg-[#1a1a1f] border-[#ffb800]/50 shadow-lg ring-1 ring-[#ffb800]/20'
-                  : 'bg-[#121215]/80 border-white/5 hover:border-white/20 hover:bg-[#18181c]'
-                  }`}
-              >
-                {/* Poster doc 2:3 */}
-                <div className="relative shrink-0 w-[58px] aspect-[2/3] rounded-lg overflow-hidden bg-black/60 border border-white/10 shadow-md">
-                  <img
-                    src={getPosterUrl(item.posterPath || item.poster_path, 'w185')}
-                    alt={item.title}
-                    className="w-full h-full object-cover group-hover/item:scale-105 transition-transform duration-300"
-                  />
-                </div>
-
-                {/* Thong tin phim */}
-                <div className="flex-1 min-w-0 flex flex-col justify-start py-0.5">
-                  <div className="flex items-center gap-1.5 mb-1 text-gray-300">
-                    <div className="w-5 h-5 rounded-full border border-white/40 flex items-center justify-center bg-black/40 group-hover/item:border-[#ffb800] group-hover/item:text-[#ffb800] transition-colors">
-                      <Play className="w-2.5 h-2.5 fill-current translate-x-0.5" />
-                    </div>
-                    {item.duration && (
-                      <span className="text-[11px] font-mono text-gray-300">
-                        {item.duration}
-                      </span>
-                    )}
-                  </div>
-
-                  <h4 className="text-xs font-bold text-white leading-snug truncate group-hover/item:text-[#ffd34d] transition-colors">
-                    "{item.title}"
-                  </h4>
-
-                  <p className="text-[10px] text-[#9494a0] truncate mt-0.5">
-                    {item.subTitle || 'Watch the Official Trailer'}
-                  </p>
-
-                  <div className="flex items-center gap-2.5 mt-1.5 text-[10px] font-mono text-gray-400">
-                    <span className="flex items-center gap-1">
-                      <ThumbsUp size={11} className="text-gray-400 group-hover/item:text-[#ffb800]" />
-                      {item.likes ? (item.likes > 999 ? `${(item.likes / 1000).toFixed(1)}k` : item.likes) : '240'}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <span>💖</span>
-                      {item.reactions || '180'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Nut xem them trailer */}
-          <button className="w-full py-2 mt-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-[#ffb800]/40 text-[11px] font-bold text-white transition flex items-center justify-center gap-1 font-mono cursor-pointer">
-            Browse trailers <ChevronRight size={13} className="text-[#ffb800]" />
-          </button>
-        </div>
-
+        )}
       </div>
     </div>
   );

@@ -1,5 +1,50 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Outfit", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-brand: #ffb800;
+  --color-brand-bright: #ffd34d;
+  --color-surface-base: #09090a;
+  --color-surface-elevated: #121215;
+  --color-surface-overlay: #18181c;
+  --color-text-muted: #9a9aa6;
+}
+
+/* Vien focus ban phim ro rang theo mau nhan MovieLoom */
+a:focus-visible,
+button:focus-visible,
+select:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+/* Hien thi cac nut thao tac tren thiet bi cam ung khong co hover */
+@media (hover: none) {
+  .touch-visible {
+    opacity: 1 !important;
+  }
+}
+
+/* Ton trong tuy chon giam chuyen dong cua he dieu hanh */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .skeleton-shimmer::after {
+    animation: none !important;
+  }
+}
+
 /* Hieu ung nhieu nen */
 .noise-bg {
   position: relative;

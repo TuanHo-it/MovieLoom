@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Search, X, User, ChevronDown, Menu } from 'lucide-react';
+import { Search, X, User, ChevronDown, Menu, Ticket } from 'lucide-react';
 import { getValidToken, clearAuth } from '../utils/authHelper';
 
 export default function Navbar() {
@@ -66,25 +66,37 @@ export default function Navbar() {
     navigate('/');
   };
 
-  const isActive = (path) => location.pathname === path || location.pathname.startsWith(path + '?');
+  const isLinkActive = (to) => {
+    const [targetPath, targetQuery] = to.split('?');
+    if (location.pathname !== targetPath) return false;
+    if (!targetQuery) {
+      return !location.search;
+    }
+    const currentParams = new URLSearchParams(location.search);
+    const targetParams = new URLSearchParams(targetQuery);
+    for (const [key, val] of targetParams.entries()) {
+      if (currentParams.get(key) !== val) return false;
+    }
+    return true;
+  };
 
   const navLinks = [
     { label: 'Trang chủ',    to: '/' },
     { label: 'Tất cả phim',  to: '/movies' },
     { label: 'Đang chiếu',   to: '/movies?status=released' },
     { label: 'Sắp chiếu',    to: '/movies?status=upcoming' },
-    { label: 'Top Rated',    to: '/movies?sortBy=voteAverage' },
+    { label: 'Đánh giá cao', to: '/movies?sortBy=voteAverage' },
   ];
 
   return (
     <header
       className={`sticky top-0 z-50 w-full transition-all duration-300 font-sans ${
         scrolled
-          ? 'bg-[#07090E]/95 backdrop-blur-xl shadow-lg shadow-black/40 border-b border-white/[0.05]'
-          : 'bg-gradient-to-b from-[#07090E] to-transparent backdrop-blur-sm border-b border-white/[0.04]'
+          ? 'bg-[#09090A]/95 backdrop-blur-xl shadow-lg shadow-black/40 border-b border-white/[0.06]'
+          : 'bg-[#09090A]/85 backdrop-blur-md border-b border-white/[0.04]'
       }`}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 h-16 flex items-center gap-4">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center gap-4">
 
         {/* Logo */}
         <Link to="/" className="flex items-center gap-2 shrink-0 group mr-2">
@@ -97,7 +109,7 @@ export default function Navbar() {
               <rect x="3"  y="7" width="10" height="4" rx="0.5" fill="#ffb800" opacity="0.6"/>
             </svg>
           </div>
-          <span className="text-[17px] font-black tracking-tight text-white">
+          <span className="font-display text-[17px] font-black tracking-tight text-white">
             Movie<span className="text-[#ffb800]">Loom</span>
           </span>
         </Link>
@@ -109,11 +121,9 @@ export default function Navbar() {
               key={link.to}
               to={link.to}
               className={`px-3 py-1.5 rounded-md text-[13px] font-medium transition-colors whitespace-nowrap ${
-                location.pathname === link.to.split('?')[0] && !link.to.includes('?')
-                  ? 'text-white bg-white/[0.07]'
-                  : location.pathname === '/' && link.to === '/'
-                  ? 'text-white bg-white/[0.07]'
-                  : 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
+                isLinkActive(link.to)
+                  ? 'text-white bg-white/[0.08]'
+                  : 'text-[#9a9aa6] hover:text-white hover:bg-white/[0.05]'
               }`}
             >
               {link.label}
@@ -128,17 +138,21 @@ export default function Navbar() {
           <form onSubmit={handleSearchSubmit} className="relative">
             <input
               type="text"
+              aria-label="Tìm kiếm phim"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm phim..."
-              className="w-full bg-white/[0.06] text-sm text-white placeholder-slate-500 rounded-lg pl-9 pr-4 py-2 border border-white/[0.08] focus:outline-none focus:border-[#ffb800]/50 focus:bg-white/[0.09] transition"
+              className="w-full bg-white/[0.06] text-sm text-white placeholder-[#9a9aa6] rounded-lg pl-9 pr-4 py-2 border border-white/[0.08] focus:outline-none focus:border-[#ffb800]/50 focus:bg-white/[0.09] transition"
             />
-            <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-500" />
+            <Search className="absolute left-3 top-2.5 w-4 h-4 text-[#9a9aa6]" />
           </form>
         </div>
 
         {/* Nut bat tat tim kiem mobile */}
         <button
+          type="button"
+          aria-label={searchOpen ? 'Đóng tìm kiếm' : 'Mở tìm kiếm'}
+          aria-expanded={searchOpen}
           className="md:hidden p-2 text-slate-400 hover:text-white transition"
           onClick={() => setSearchOpen(!searchOpen)}
         >
@@ -151,6 +165,9 @@ export default function Navbar() {
             /* Da dang nhap */
             <div className="relative" ref={userRef}>
               <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={userMenuOpen}
                 onClick={() => setUserMenuOpen(!userMenuOpen)}
                 className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/[0.06] transition cursor-pointer"
               >
@@ -164,25 +181,25 @@ export default function Navbar() {
               </button>
 
               {userMenuOpen && (
-                <div className="absolute right-0 top-full mt-2 w-48 rounded-xl bg-[#0d1117] border border-white/10 shadow-2xl overflow-hidden z-50">
+                <div className="absolute right-0 top-full mt-2 w-48 rounded-xl bg-[#121215] border border-white/10 shadow-2xl overflow-hidden z-50">
                   <div className="px-4 py-3 border-b border-white/[0.06]">
                     <p className="text-xs font-semibold text-white truncate">{user.fullName}</p>
-                    <p className="text-[11px] text-slate-500 truncate mt-0.5">{user.email}</p>
+                    <p className="text-xs text-[#9a9aa6] truncate mt-0.5">{user.email}</p>
                   </div>
                   <div className="p-1">
                     <Link
                       to="/profile"
                       onClick={() => setUserMenuOpen(false)}
-                      className="block px-3 py-2 text-sm text-slate-300 hover:text-white hover:bg-white/[0.05] rounded-lg transition"
+                      className="block px-3 py-2 text-sm text-gray-200 hover:text-white hover:bg-white/[0.05] rounded-lg transition"
                     >
-                      Hồ sơ & Watchlist
+                      Hồ sơ &amp; xem sau
                     </Link>
                     <Link
                       to="/my-tickets"
                       onClick={() => setUserMenuOpen(false)}
-                      className="block px-3 py-2 text-sm text-slate-300 hover:text-white hover:bg-white/[0.05] rounded-lg transition flex items-center gap-2"
+                      className="px-3 py-2 text-sm text-gray-200 hover:text-white hover:bg-white/[0.05] rounded-lg transition flex items-center gap-2"
                     >
-                      🎟 Vé của tôi
+                      <Ticket size={14} className="text-[#ffb800]" /> Vé của tôi
                     </Link>
                     {user.role === 'ADMIN' && (
                       <Link
@@ -223,6 +240,9 @@ export default function Navbar() {
 
           {/* Nut mo menu mobile */}
           <button
+            type="button"
+            aria-label={mobileOpen ? 'Đóng menu điều hướng' : 'Mở menu điều hướng'}
+            aria-expanded={mobileOpen}
             className="lg:hidden p-2 text-slate-400 hover:text-white transition ml-1"
             onClick={() => setMobileOpen(!mobileOpen)}
           >
@@ -237,20 +257,21 @@ export default function Navbar() {
           <form onSubmit={handleSearchSubmit} className="relative mt-3">
             <input
               type="text"
+              aria-label="Tìm phim hoặc diễn viên"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               autoFocus
               placeholder="Tìm phim, diễn viên..."
-              className="w-full bg-white/[0.06] text-sm text-white placeholder-slate-500 rounded-lg pl-9 pr-4 py-2.5 border border-white/[0.08] focus:outline-none focus:border-[#ffb800]/50 transition"
+              className="w-full bg-white/[0.06] text-base text-white placeholder-[#9a9aa6] rounded-lg pl-9 pr-4 py-2.5 border border-white/[0.08] focus:outline-none focus:border-[#ffb800]/50 transition"
             />
-            <Search className="absolute left-3 top-3 w-4 h-4 text-slate-500" />
+            <Search className="absolute left-3 top-3 w-4 h-4 text-[#9a9aa6]" />
           </form>
         </div>
       )}
 
       {/* Menu dieu huong mobile */}
       {mobileOpen && (
-        <div className="lg:hidden border-t border-white/[0.05] bg-[#07090E]/98 backdrop-blur-xl">
+        <div className="lg:hidden border-t border-white/[0.06] bg-[#09090A]/98 backdrop-blur-xl">
           <nav className="px-4 py-3 space-y-1">
             {navLinks.map((link) => (
               <Link
