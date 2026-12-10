@@ -8,9 +8,9 @@ from dotenv import load_dotenv, dotenv_values
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 _root_env_path = os.path.join(BASE_DIR, "..", ".env")
+load_dotenv(dotenv_path=os.path.join(BASE_DIR, ".env"), override=False)
 if os.path.exists(_root_env_path):
     load_dotenv(dotenv_path=_root_env_path, override=False)
-load_dotenv(dotenv_path=os.path.join(BASE_DIR, ".env"), override=True)
 
 TMDB_KEY = (os.getenv("TMDB_API_KEY") or os.getenv("VITE_TMDB_API_KEY") or "").strip()
 DB_HOST = os.getenv("DB_HOST", "127.0.0.1").strip()
