@@ -15,9 +15,9 @@ if os.path.exists(_root_env_path):
 TMDB_KEY = (os.getenv("TMDB_API_KEY") or os.getenv("VITE_TMDB_API_KEY") or "").strip()
 DB_HOST = os.getenv("DB_HOST", "127.0.0.1").strip()
 DB_PORT = int(os.getenv("DB_PORT", "3307").strip())
-DB_USER = (os.getenv("DB_USER") or os.getenv("MOVIE_DB_USER") or "ml_movie").strip()
-DB_PASS = os.getenv("DB_PASS") or os.getenv("MOVIE_DB_PASS") or ""
-DB_NAME = (os.getenv("DB_NAME") or os.getenv("MOVIE_DB_NAME") or "movieloom_movie_db").strip()
+DB_USER = (os.getenv("MOVIE_DB_USER") or os.getenv("DB_USER") or "ml_movie").strip()
+DB_PASS = os.getenv("MOVIE_DB_PASS") or os.getenv("DB_PASS") or ""
+DB_NAME = (os.getenv("MOVIE_DB_NAME") or os.getenv("DB_NAME") or "movieloom_movie_db").strip()
 
 
 def build_safe_engine():
