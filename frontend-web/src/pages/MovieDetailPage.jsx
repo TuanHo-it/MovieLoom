@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
     Star, Play, Plus, Check, Heart, ArrowLeft,
-    Clock, Film, Sparkles, Ticket, ExternalLink, PlayCircle
+    Clock, Film, Ticket, ExternalLink, PlayCircle
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import MovieRow from '../components/MovieRow';
@@ -759,15 +759,6 @@ export default function MovieDetailPage() {
                                 <span className="font-mono text-gray-200">{movie.voteCount?.toLocaleString() || '0'}</span>
                             </div>
                         </div>
-                    </div>
-
-                    <div className="p-5 rounded-2xl bg-[#ffb800]/10 border border-[#ffb800]/30 space-y-2">
-                        <div className="flex items-center gap-2 text-xs font-bold text-[#ffb800] uppercase font-mono">
-                            <Sparkles size={15} /> Nhận định điện ảnh AI
-                        </div>
-                        <p className="text-xs text-[#ffd34d] leading-relaxed">
-                            Dữ liệu đối soát từ TMDB cho thấy tác phẩm nhận được sự quan tâm lớn. Vector Index đánh giá mức độ tương thích cao với người xem yêu thích thể loại {movie.genresText || 'này'}.
-                        </p>
                     </div>
                 </div>
             </div>
