@@ -340,6 +340,8 @@ services:
       - JWT_SECRET=${JWT_SECRET:-9a2fa593bf921cfc33fa217b4792167a26093b0171cf007bae1b57b4d72e1ef4}
       - MOVIE_SERVICE_URL=http://movie-service:8082
       - AI_CF_REFRESH_URL=http://recommend-service:8001/api/v1/cf/refresh
+      - IDENTITY_SERVICE_URL=http://backend-service:8081
+      - TICKET_SERVICE_URL=http://ticket-service:8002
       - AI_CF_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
       - INTERNAL_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
       - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}

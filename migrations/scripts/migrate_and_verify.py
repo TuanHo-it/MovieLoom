@@ -132,6 +132,8 @@ def apply_schema(conn: pymysql.Connection, db_name: str, sql_path: str) -> None:
         cur.execute(f"USE `{db_name}`")
         for stmt in statements:
             cur.execute(stmt)
+    if os.path.basename(sql_path) == "V1__init_interaction_schema.sql":
+        upgrade_review_moderation(conn, db_name)
     conn.commit()
 
 
@@ -147,6 +149,27 @@ def get_columns(conn: pymysql.Connection, db_name: str, table_name: str) -> List
             (db_name, table_name),
         )
         return [row["COLUMN_NAME"] for row in cur.fetchall()]
+
+
+def upgrade_review_moderation(conn: pymysql.Connection, db_name: str) -> None:
+    # Bo sung cac truong kiem duyet cho bang nhan xet da co
+    columns = set(get_columns(conn, db_name, "movie_reviews"))
+    definitions = {
+        "moderation_status": "varchar(16) NOT NULL DEFAULT 'PENDING'",
+        "moderation_reason": "varchar(500) DEFAULT NULL",
+        "revision": "int NOT NULL DEFAULT 1",
+    }
+    additions = [f"ADD COLUMN `{name}` {definition}" for name, definition in definitions.items() if name not in columns]
+    with conn.cursor() as cur:
+        cur.execute("""
+            SELECT 1 FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'movie_reviews'
+              AND INDEX_NAME = 'idx_movie_review_moderation'
+        """, (db_name,))
+        if cur.fetchone() is None:
+            additions.append("ADD INDEX `idx_movie_review_moderation` (`moderation_status`, `updated_at`, `id`)")
+        if additions:
+            cur.execute(f"ALTER TABLE `{db_name}`.`movie_reviews` {', '.join(additions)}")
 
 
 def normalize_val(val: Any) -> Any:

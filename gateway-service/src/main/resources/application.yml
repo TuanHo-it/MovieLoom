@@ -183,6 +183,11 @@ spring:
           predicates:
             - Path=/api/v1/auth, /api/v1/auth/**
 
+        - id: interaction-service-admin-reviews
+          uri: ${services.interaction.url:http://localhost:8083}
+          predicates:
+            - Path=/api/v1/admin/reviews, /api/v1/admin/reviews/**
+
         - id: identity-service-admin
           uri: ${services.identity.url:${services.backend.url:http://localhost:8081}}
           predicates:

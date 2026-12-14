@@ -3,9 +3,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Film, Users, ArrowLeft, Search,
   Plus, Pencil, Trash2, X, Star, Ticket, ChevronLeft,
-  ChevronRight, Shield, Check, DollarSign, RefreshCw
+  ChevronRight, Shield, Check, DollarSign, RefreshCw, MessageSquare
 } from 'lucide-react';
 import BookingsTab from '../components/admin/BookingsTab';
+import ReviewModerationTab from '../components/admin/ReviewModerationTab';
 import { apiUrl } from '../config/api';
 import { getPosterUrl } from '../utils/movieHelper';
 import './admin.css';
@@ -14,6 +15,7 @@ const TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'bookings', label: 'Quản lý Vé & Doanh thu', icon: Ticket },
   { id: 'movies', label: 'Quản lý Phim', icon: Film },
+  { id: 'reviews', label: 'Duyệt nhận xét', icon: MessageSquare },
   { id: 'users', label: 'Quản lý User', icon: Users },
 ];
 
@@ -710,6 +712,7 @@ export default function AdminPage() {
         {activeTab === 'dashboard' && <DashboardTab />}
         {activeTab === 'bookings' && <BookingsTab showToast={showToast} />}
         {activeTab === 'movies' && <MoviesTab showToast={showToast} />}
+        {activeTab === 'reviews' && <ReviewModerationTab showToast={showToast} />}
         {activeTab === 'users' && <UsersTab showToast={showToast} />}
       </main>
 

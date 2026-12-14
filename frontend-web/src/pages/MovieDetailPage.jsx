@@ -9,6 +9,7 @@ import MovieRow from '../components/MovieRow';
 import Top10Row from '../components/Top10Row';
 import ActorAvatarRow from '../components/ActorAvatarRow';
 import BookingModal from '../components/BookingModal';
+import MovieReviewsSection from '../components/MovieReviewsSection';
 import { MovieDetailSkeleton } from '../components/skeleton/MovieSkeletons';
 import { getPosterUrl, getBackdropOrYoutubeThumbnail, parseGenres } from '../utils/movieHelper';
 import { generateBookingLinks } from '../utils/ticketLinks';
@@ -762,6 +763,8 @@ export default function MovieDetailPage() {
                     </div>
                 </div>
             </div>
+
+            <MovieReviewsSection key={id} movieId={id} userRating={userRating} />
 
             {/* Cac hang phim de xuat */}
             <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-10 border-t border-white/10 space-y-12">

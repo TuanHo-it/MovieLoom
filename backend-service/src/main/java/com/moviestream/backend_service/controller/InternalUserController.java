@@ -6,9 +6,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.Map;
 
 // API noi bo giua cac service, bao ve bang X-Internal-Secret
@@ -34,4 +37,19 @@ public class InternalUserController {
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
                         .body(Map.of("error", "User not found")));
     }
+
+    @PostMapping("/users/batch")
+    public ResponseEntity<List<UserLookup>> getInternalUsers(@RequestBody UserBatch request) {
+        List<Long> ids = request.userIds();
+        if (ids == null || ids.size() > 50 || ids.stream().anyMatch(id -> id == null || id <= 0)) {
+            return ResponseEntity.badRequest().build();
+        }
+        return ResponseEntity.ok(userRepository.findAllById(ids).stream()
+                .map(user -> new UserLookup(user.getId(), user.getFullName(), user.getEmail()))
+                .toList());
+    }
+
+    public record UserBatch(List<Long> userIds) {}
+
+    public record UserLookup(Long id, String fullName, String email) {}
 }

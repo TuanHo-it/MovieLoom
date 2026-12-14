@@ -55,6 +55,33 @@ router.get('/bookings/confirmed-movies', async (req, res) => {
     }
 });
 
+// Tra cuu cac tac gia danh gia da dat ve cho phim trong cung mot lan goi
+router.post('/bookings/verified-buyers', async (req, res) => {
+    const { movieId, identifiers } = req.body || {};
+    if (typeof movieId !== 'string' || !/^[1-9]\d{0,18}$/.test(movieId)
+        || !Array.isArray(identifiers) || identifiers.length > 100
+        || identifiers.some((id) => typeof id !== 'string' || !id.trim() || id.length > 180)) {
+        return res.status(400).json({ error: 'Thông tin tra cứu người mua vé không hợp lệ' });
+    }
+
+    const buyers = [...new Set(identifiers.map((id) => id.trim().toLowerCase()))];
+    if (buyers.length === 0) {
+        return res.json({ success: true, movieId, buyers: [] });
+    }
+
+    try {
+        const [rows] = await pool.query(
+            `SELECT DISTINCT user_id FROM bookings
+             WHERE movie_id = ? AND user_id IN (?) AND status = 'CONFIRMED'`,
+            [movieId, buyers],
+        );
+        return res.json({ success: true, movieId, buyers: rows.map((row) => row.user_id) });
+    } catch (err) {
+        console.error('[INTERNAL VERIFIED BUYERS ERROR]', err.message);
+        return res.status(500).json({ error: 'Không thể tra cứu người mua vé' });
+    }
+});
+
 // Lay chi tiet don ve cho Payment Service xac thuc
 router.get('/bookings/:id', async (req, res) => {
     const { id } = req.params;

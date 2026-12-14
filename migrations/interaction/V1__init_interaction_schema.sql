@@ -11,6 +11,22 @@ CREATE TABLE IF NOT EXISTS `movie_ratings` (
   UNIQUE KEY `uk_movie_rating_user_movie` (`user_id`,`movie_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+CREATE TABLE IF NOT EXISTS `movie_reviews` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `user_id` bigint NOT NULL,
+  `movie_id` bigint NOT NULL,
+  `comment` varchar(1000) NOT NULL,
+  `moderation_status` varchar(16) NOT NULL DEFAULT 'PENDING',
+  `moderation_reason` varchar(500) DEFAULT NULL,
+  `revision` int NOT NULL DEFAULT 1,
+  `created_at` datetime(6) NOT NULL,
+  `updated_at` datetime(6) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_movie_review_user_movie` (`user_id`,`movie_id`),
+  KEY `idx_movie_review_listing` (`movie_id`,`updated_at`,`id`),
+  KEY `idx_movie_review_moderation` (`moderation_status`,`updated_at`,`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 CREATE TABLE IF NOT EXISTS `movie_favorites` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `added_at` datetime(6) NOT NULL,

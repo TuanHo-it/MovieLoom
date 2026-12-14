@@ -933,6 +933,24 @@ describe('6. Safe Test Database Isolation & Cleanup', () => {
         assert.ok(resOk.data.movieIds.includes('550'));
         assert.ok(resOk.data.movieIds.includes('155'));
         assert.ok(!resOk.data.movieIds.includes('27205'));
+
+        const lookup = { method: 'POST', body: { movieId: '155', identifiers: ['901', 'LEGACY901@example.com'] } };
+        assert.equal((await request('/internal/bookings/verified-buyers', lookup)).status, 403);
+
+        const options = { ...lookup, headers: { 'X-Internal-Secret': process.env.INTERNAL_SECRET } };
+        const verified = await request('/internal/bookings/verified-buyers', options);
+        assert.equal(verified.status, 200);
+        assert.deepEqual(verified.data.buyers, ['legacy901@example.com']);
+
+        const numeric = await request('/internal/bookings/verified-buyers', {
+            ...options, body: { ...lookup.body, movieId: '550' },
+        });
+        assert.deepEqual(numeric.data.buyers, ['901']);
+
+        const pending = await request('/internal/bookings/verified-buyers', {
+            ...options, body: { ...lookup.body, movieId: '27205' },
+        });
+        assert.deepEqual(pending.data.buyers, []);
     });
 
     test('ok 6 - F-03 Regression: Sơ đồ ghế GET /showtimes/:id/seats khớp 100% loại ghế & đơn giá với POST /bookings cho phòng PREMIUM và hàng cuối 4DX', async () => {

@@ -37,6 +37,7 @@ public class SecurityConfig {
                         .requestMatchers("/error", "/health", "/actuator/health").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/internal/**").hasRole("INTERNAL")
+                        .requestMatchers("/api/v1/admin/reviews", "/api/v1/admin/reviews/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/ratings/movie/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/ratings/stats/**").permitAll()
                         .requestMatchers("/api/v1/ratings/**").authenticated()

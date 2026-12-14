@@ -27,6 +27,8 @@ public interface MovieRatingRepository extends JpaRepository<MovieRating, Long> 
 
     List<MovieRating> findAllByMovieId(Long movieId);
 
+    List<MovieRating> findAllByMovieIdAndUserIdIn(Long movieId, List<Long> userIds);
+
     @Query("""
         select r
         from MovieRating r
