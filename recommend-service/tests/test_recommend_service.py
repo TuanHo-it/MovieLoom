@@ -701,6 +701,22 @@ class TestRecommendServiceFastAPIApp(unittest.TestCase):
         self.assertTrue(rec_104.booking_boosted)
         self.assertAlmostEqual(rec_104.final_score, rec_104.hybrid_score * 1.20, places=3)
 
+        signals = hybrid.build_booking_signals([103], self.ctx)
+        with patch.object(collaborative, "ensure_cache_loaded") as refresh:
+            without_boost = hybrid.rank_hybrid_recommendations(
+                7, {101: 9.0}, signals, top_k=5, context=self.ctx,
+                snapshot=collaborative.get_snapshot(), booking_boost=False,
+            )
+        refresh.assert_not_called()
+        self.assertEqual(without_boost.user_bookings_count, res.user_bookings_count)
+        boosted_by_id = {item.id: item for item in res.recommendations}
+        self.assertEqual({item.id for item in without_boost.recommendations}, set(boosted_by_id))
+        for item in without_boost.recommendations:
+            self.assertFalse(item.booking_boosted)
+            self.assertEqual(item.cb_score, boosted_by_id[item.id].cb_score)
+            self.assertEqual(item.hybrid_score, boosted_by_id[item.id].hybrid_score)
+            self.assertEqual(item.final_score, item.hybrid_score)
+
         # Fallback an toan khi cac dich vu upstream khong phan hoi
         with patch.object(collaborative, "INTERNAL_SECRET", "sec-r4"), patch.object(
             collaborative, "_fetch_internal_json", side_effect=RuntimeError("upstream down")

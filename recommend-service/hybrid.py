@@ -1,9 +1,8 @@
-"""Thuat toan Hybrid ket hop diem Content-Based va Collaborative Filtering."""
-
+# Thuat toan goi y lai ket hop loc theo noi dung va loc cong tac
 import os
 import urllib.error
 import urllib.parse
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -21,7 +20,7 @@ IDENTITY_SERVICE_URL = (os.getenv("IDENTITY_SERVICE_URL") or "http://localhost:8
 TICKET_SERVICE_URL = (os.getenv("TICKET_SERVICE_URL") or "http://localhost:8002").rstrip("/")
 
 
-# Uy quyen quan ly context cho module content_based
+# Dung ngu canh danh muc phim chung voi module content_based
 
 def set_hybrid_context(
     faiss_index: Optional[Any],
@@ -30,7 +29,7 @@ def set_hybrid_context(
     id_to_idx: Optional[Dict[int, int]] = None,
     global_max_pop: float = 100.0,
 ) -> ContentBasedContext:
-    """Chuyen tiep context tu main sang module content_based."""
+    # Chuyen du lieu danh muc phim tu main sang module content_based
     ctx = content_based.set_content_based_context(
         faiss_index=faiss_index,
         movie_vectors=movie_vectors,
@@ -51,7 +50,7 @@ def ensure_context_loaded(
     return content_based.ensure_context_loaded(context=context)
 
 
-# Cac schema request va response
+# Cau truc du lieu yeu cau va phan hoi
 
 class HybridRecommendRequest(BaseModel):
     user_id: int = Field(..., description="ID người dùng cần gợi ý", example=3)
@@ -102,7 +101,7 @@ class HybridRecommendResponse(BaseModel):
     recommendations: List[HybridMovieItem]
 
 
-# Ham lay tin hieu nguoi dung va tinh trong so alpha
+# Tin hieu nguoi dung va trong so alpha
 
 def _get_internal_secret() -> str:
     return (
@@ -118,7 +117,7 @@ def get_user_ratings_from_api(
     interaction_url: Optional[str] = None,
     internal_secret: Optional[str] = None,
 ) -> Dict[int, float]:
-    """Lay danh sach danh gia tu Interaction Service, fallback sang cache CF neu loi."""
+    # Lay danh gia tu Interaction Service, dung bo dem CF neu co loi
     base_url = (interaction_url or os.getenv("INTERACTION_SERVICE_URL") or INTERACTION_SERVICE_URL).rstrip("/")
     secret = internal_secret if internal_secret is not None else _get_internal_secret()
 
@@ -146,7 +145,7 @@ def get_user_ratings_from_db(
     *_args: Any,
     **_kwargs: Any,
 ) -> Dict[int, float]:
-    """Ham tuong thich goi get_user_ratings_from_api."""
+    # Giu ten ham cu de cac noi goi hien co tiep tuc dung duoc
     return get_user_ratings_from_api(user_id)
 
 
@@ -155,7 +154,7 @@ def _lookup_user_email_from_identity(
     identity_url: Optional[str] = None,
     internal_secret: Optional[str] = None,
 ) -> str:
-    """Tra cuu email nguoi dung tu Identity Service de anh xa lich su dat ve cu."""
+    # Tra email tu Identity Service de tim cac don ve cu gan voi email
     base_url = (identity_url or os.getenv("IDENTITY_SERVICE_URL") or IDENTITY_SERVICE_URL).rstrip("/")
     secret = internal_secret if internal_secret is not None else _get_internal_secret()
     if not secret:
@@ -174,6 +173,29 @@ def _lookup_user_email_from_identity(
         return ""
 
 
+def build_booking_signals(
+    movie_ids: Iterable[Any], context: Optional[ContentBasedContext]
+) -> Tuple[List[int], Set[str], Set[str]]:
+    booked_movie_ids: List[int] = []
+    booked_genres: Set[str] = set()
+    booked_directors: Set[str] = set()
+    for raw_mid in movie_ids:
+        try:
+            movie_id = int(raw_mid)
+        except (ValueError, TypeError):
+            continue
+        booked_movie_ids.append(movie_id)
+        if context is None or movie_id not in context.id_to_idx:
+            continue
+        movie = context.movies_metadata[context.id_to_idx[movie_id]]
+        genres = (movie.get("genres_text") or "").replace(",", " ").lower().split()
+        booked_genres.update(genres)
+        director = (movie.get("director") or "").strip().lower()
+        if director:
+            booked_directors.add(director)
+    return booked_movie_ids, booked_genres, booked_directors
+
+
 def get_user_bookings_from_api(
     user_id: int,
     context: Optional[ContentBasedContext] = None,
@@ -181,16 +203,12 @@ def get_user_bookings_from_api(
     ticket_url: Optional[str] = None,
     internal_secret: Optional[str] = None,
 ) -> Tuple[List[int], Set[str], Set[str]]:
-    """Lay danh sach phim da dat ve thanh cong qua Identity va Ticket Service."""
-    booked_movie_ids: List[int] = []
-    booked_genres: Set[str] = set()
-    booked_directors: Set[str] = set()
-
+    # Lay danh sach phim da dat ve thanh cong qua Identity Service va Ticket Service
     active_ctx = context if context is not None else content_based.get_context()
     secret = internal_secret if internal_secret is not None else _get_internal_secret()
     if not secret:
         print(f"[HYBRID-WARN] Thiếu internal secret khi lấy bookings user {user_id}.")
-        return booked_movie_ids, booked_genres, booked_directors
+        return [], set(), set()
 
     user_email = _lookup_user_email_from_identity(
         user_id,
@@ -207,26 +225,11 @@ def get_user_bookings_from_api(
         url = f"{base_ticket_url}/internal/bookings/confirmed-movies?{query}"
         payload = collaborative._fetch_internal_json(url, secret=secret, timeout=3.0)
 
-        for raw_mid in payload.get("movieIds") or []:
-            try:
-                m_id = int(raw_mid)
-                booked_movie_ids.append(m_id)
-                if active_ctx and m_id in active_ctx.id_to_idx:
-                    idx = active_ctx.id_to_idx[m_id]
-                    m = active_ctx.movies_metadata[idx]
-                    genres_text = m.get("genres_text", "") or ""
-                    for g in genres_text.replace(",", " ").split():
-                        if g.strip():
-                            booked_genres.add(g.strip().lower())
-                    director = (m.get("director", "") or "").strip().lower()
-                    if director:
-                        booked_directors.add(director)
-            except (ValueError, TypeError):
-                continue
+        return build_booking_signals(payload.get("movieIds") or [], active_ctx)
     except Exception as e:
         print(f"[HYBRID-WARN] Lỗi lấy thông tin bookings của user {user_id} qua API: {e}")
 
-    return booked_movie_ids, booked_genres, booked_directors
+    return [], set(), set()
 
 
 def get_user_bookings_from_db(
@@ -235,7 +238,7 @@ def get_user_bookings_from_db(
     *_args: Any,
     **_kwargs: Any,
 ) -> Tuple[List[int], Set[str], Set[str]]:
-    """Ham tuong thich goi get_user_bookings_from_api."""
+    # Giu ten ham cu de cac noi goi hien co tiep tuc dung duoc
     return get_user_bookings_from_api(user_id, context=context)
 
 
@@ -243,7 +246,7 @@ def compute_dynamic_alpha(
     ratings_count: int,
     explicit_alpha: Optional[float] = None,
 ) -> Tuple[float, str]:
-    """Tinh trong so alpha dong dua tren so luong danh gia cua nguoi dung."""
+    # Tinh trong so alpha theo so luong danh gia cua nguoi dung
     if explicit_alpha is not None:
         alpha = max(0.0, min(1.0, float(explicit_alpha)))
         return alpha, f"Tùy chỉnh thủ công (α = {alpha:.2f})"
@@ -259,11 +262,11 @@ def compute_dynamic_alpha(
 
 
 def normalize_cf_score(predicted_rating: float) -> float:
-    """Chuan hoa diem CF tu thang [1.0, 10.0] ve [0.0, 1.0]."""
+    # Chuan hoa diem CF tu thang [1.0, 10.0] ve [0.0, 1.0]
     return max(0.0, min(1.0, (float(predicted_rating) - 1.0) / 9.0))
 
 
-# Thuat toan dieu phoi goi y lai
+# Thu thap du lieu va xep hang goi y lai
 
 def generate_hybrid_recommendations(
     user_id: int,
@@ -271,14 +274,30 @@ def generate_hybrid_recommendations(
     custom_alpha: Optional[float] = None,
     context: Optional[ContentBasedContext] = None,
 ) -> HybridRecommendResponse:
-    """Ket hop ket qua Content-Based va Collaborative Filtering de tao danh sach goi y."""
+    # Lay danh gia va ve da dat truoc khi xep hang goi y
     active_ctx = ensure_context_loaded(context=context)
-
-    # Lay lich su danh gia va dat ve cua nguoi dung
     user_ratings = get_user_ratings_from_db(user_id)
-    booked_movie_ids, booked_genres, booked_directors = get_user_bookings_from_db(
-        user_id, context=active_ctx
+    bookings = get_user_bookings_from_db(user_id, context=active_ctx)
+    return rank_hybrid_recommendations(
+        user_id, user_ratings, bookings, context=active_ctx,
+        top_k=top_k, custom_alpha=custom_alpha,
     )
+
+
+def rank_hybrid_recommendations(
+    user_id: int,
+    user_ratings: Dict[int, float],
+    bookings: Tuple[List[int], Set[str], Set[str]],
+    *,
+    context: ContentBasedContext,
+    top_k: int = 10,
+    custom_alpha: Optional[float] = None,
+    snapshot: Optional[collaborative.CacheSnapshot] = None,
+    booking_boost: bool = True,
+) -> HybridRecommendResponse:
+    # Xep hang bang du lieu hien tai hoac ban chup lich su phuc vu danh gia ngoai tuyen
+    active_ctx = context
+    booked_movie_ids, booked_genres, booked_directors = bookings
     ratings_count = len(user_ratings)
     bookings_count = len(booked_movie_ids)
 
@@ -289,7 +308,7 @@ def generate_hybrid_recommendations(
     alpha_cb, status_label = compute_dynamic_alpha(ratings_count, custom_alpha)
     alpha_cf = round(1.0 - alpha_cb, 4)
 
-    # Tinh diem Content-Based
+    # Tinh diem loc theo noi dung
     cb_scores = content_based.compute_content_based_scores(
         user_ratings=user_ratings,
         booked_movie_ids=booked_movie_ids,
@@ -299,13 +318,14 @@ def generate_hybrid_recommendations(
     )
     assert isinstance(cb_scores, dict)
 
-    # Tinh diem du doan Collaborative Filtering
+    # Tinh diem du doan bang loc cong tac
     cf_scores: Dict[int, float] = {}
-    cf_snapshot = collaborative.get_snapshot()
+    cf_snapshot = snapshot if snapshot is not None else collaborative.get_snapshot()
     if ratings_count > 0 and alpha_cf > 0:
         try:
-            collaborative.ensure_cache_loaded()
-            cf_snapshot = collaborative.get_snapshot()
+            if snapshot is None:
+                collaborative.ensure_cache_loaded()
+                cf_snapshot = collaborative.get_snapshot()
             cf_raw_recs = collaborative.recommend_item_based(
                 user_id=user_id, top_k=60, snapshot=cf_snapshot
             )
@@ -314,14 +334,14 @@ def generate_hybrid_recommendations(
         except Exception as e:
             print(f"[HYBRID-WARN] Lỗi khi tính CF cho user {user_id}: {e}")
 
-    # Lay diem trung binh cua nguoi dung tu cung snapshot CF
+    # Lay diem trung binh cua nguoi dung tu cung ban chup du lieu CF
     user_mean = (
         collaborative.get_user_mean_rating(user_id, default=6.5, snapshot=cf_snapshot)
         if ratings_count > 0
         else 6.0
     )
 
-    # Ket hop diem CB, CF va cong diem uu tien theo lich su dat ve
+    # Ket hop diem CB va CF, sau do ap dung uu tien theo lich su dat ve
     scored_candidates: List[HybridMovieItem] = []
 
     for cand_m in active_ctx.movies_metadata:
@@ -340,25 +360,22 @@ def generate_hybrid_recommendations(
 
         s_hybrid = (alpha_cb * s_cb) + (alpha_cf * cf_norm)
 
-        # Kiem tra phim co trung dao dien hoac the loai da dat ve khong
+        # Kiem tra phim co cung dao dien hoac the loai voi phim da dat ve
         booking_boosted = False
         cand_genres_text = (cand_m.get("genres_text", "") or "").lower()
         cand_director = (cand_m.get("director", "") or "").lower().strip()
 
-        if booked_directors and cand_director and cand_director in booked_directors:
-            booking_boosted = True
-        elif booked_genres:
-            for g in cand_genres_text.replace(",", " ").split():
-                if g.strip() in booked_genres:
-                    booking_boosted = True
-                    break
+        if booking_boost:
+            booking_boosted = bool(cand_director and cand_director in booked_directors) or bool(
+                booked_genres.intersection(cand_genres_text.replace(",", " ").split())
+            )
 
         if booking_boosted:
-            s_final = s_hybrid * 1.20  # Cong them 20% diem uu tien
+            s_final = s_hybrid * 1.20  # Tang 20% diem xep hang
         else:
             s_final = s_hybrid
 
-        # Tao chuoi giai thich ly do goi y
+        # Tao loi giai thich ly do goi y
         if booking_boosted:
             exp = (
                 f"Gợi ý kết hợp {int(alpha_cb*100)}% gu phim & {int(alpha_cf*100)}% đánh giá cộng đồng. "
@@ -417,7 +434,7 @@ def generate_hybrid_recommendations(
     )
 
 
-# Khai bao router FastAPI
+# Khai bao cac route API bang FastAPI
 
 router = APIRouter(prefix="/api/v1/recommend/hybrid", tags=["Hybrid Recommendation"])
 
