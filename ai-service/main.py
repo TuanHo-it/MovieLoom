@@ -20,6 +20,11 @@ from rapidfuzz import fuzz, process
 from google import genai
 from google.genai import types
 
+try:
+    from .context_manager import ContextManager, ManagedContext
+except (ImportError, ValueError):
+    from context_manager import ContextManager, ManagedContext  # type: ignore
+
 os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
 warnings.filterwarnings("ignore", category=UserWarning, module="huggingface_hub")
 
@@ -151,6 +156,10 @@ assert faiss_index.ntotal == movie_vectors.shape[0] == len(movies_metadata), \
 artifacts_lock = threading.RLock()
 GEMINI_TIMEOUT_MS = int(os.getenv("GEMINI_TIMEOUT_MS", "10000"))
 ai_client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
+context_manager = ContextManager(
+    max_input_messages=int(os.getenv("CHAT_MAX_HISTORY_ITEMS", "20")),
+    recent_window=int(os.getenv("CHAT_RECENT_WINDOW", "6")),
+)
 print(f"Hệ thống đã sẵn sàng với {len(movies_metadata)} phim!")
 
 
@@ -236,7 +245,7 @@ GREETING_ONLY_PHRASES = {
 }
 
 
-def build_fallback_intent(req: "RecommendRequest") -> dict:
+def build_fallback_intent(req: "RecommendRequest", managed_ctx: Optional[ManagedContext] = None) -> dict:
     raw_query = (req.user_query or "").strip()
     query = raw_query.lower()
     cleaned = re.sub(r"[^\w\s]", " ", query, flags=re.UNICODE)
@@ -252,22 +261,45 @@ def build_fallback_intent(req: "RecommendRequest") -> dict:
             "extracted_movie_title": None,
             "search_keywords": raw_query,
             "chat_reply": "Mình luôn sẵn sàng. Bạn có thể mô tả thể loại, nội dung hoặc tâm trạng để mình gợi ý phim phù hợp.",
+            "exclude_previously_recommended": False,
+            "updated_summary": None,
             "filter": {"status": "released", "genres": [], "release_year_min": None, "release_year_max": None},
         }
 
     is_upcoming = any(k in query for k in ["sắp chiếu", "sap chieu", "upcoming", "chưa chiếu", "sắp ra mắt"])
+    is_sim = any(k in query for k in ["giống", "giong", "tương tự", "tuong tu", "similar", "like"])
+    wants_more = context_manager.is_more_results_request(raw_query)
+    year_min, year_max = context_manager.extract_year_constraints(raw_query)
+    is_filter_followup = context_manager.is_pure_filter_followup(raw_query)
+
+    extracted_title = None
+    search_base = raw_query
+    if managed_ctx and managed_ctx.has_context:
+        extracted_title = context_manager.resolve_ordinal_movie_reference(raw_query, managed_ctx)
+        if extracted_title and not is_sim:
+            search_base = f"{extracted_title} {raw_query}".strip()
+        elif (wants_more or is_filter_followup) and managed_ctx.last_user_query:
+            search_base = f"{managed_ctx.last_user_query} {raw_query}".strip()
+
     mood_hint = f" {req.user_mood}" if req.user_mood and req.user_mood != "Bình thường" else ""
+    reply = (
+        "Mình đã tìm thêm các bộ phim mới phù hợp với yêu cầu trước đó của bạn."
+        if wants_more and managed_ctx and managed_ctx.previously_recommended_ids
+        else "Mình đã phân tích yêu cầu của bạn và chọn các phim phù hợp nhất."
+    )
     return {
         "is_recommendation_needed": True,
-        "is_similarity_search": any(k in query for k in ["giống", "giong", "tương tự", "tuong tu", "similar", "like"]),
-        "extracted_movie_title": None,
-        "search_keywords": f"{raw_query}{mood_hint}".strip(),
-        "chat_reply": "Mình đã phân tích yêu cầu của bạn và chọn các phim phù hợp nhất.",
+        "is_similarity_search": is_sim,
+        "extracted_movie_title": extracted_title,
+        "search_keywords": f"{search_base}{mood_hint}".strip(),
+        "chat_reply": reply,
+        "exclude_previously_recommended": wants_more,
+        "updated_summary": None,
         "filter": {
             "status": "upcoming" if is_upcoming else "released",
             "genres": [],
-            "release_year_min": None,
-            "release_year_max": None,
+            "release_year_min": year_min,
+            "release_year_max": year_max,
         },
     }
 
@@ -285,8 +317,8 @@ class StructuredFilter(BaseModel):
         description="'upcoming' nếu hỏi phim sắp chiếu/chưa ra mắt, 'released' nếu tìm phim đã có để xem, 'all' nếu không phân biệt."
     )
     genres: Optional[List[str]] = Field(default_factory=list, description="Danh sách thể loại tiếng Anh (e.g. ['Animation', 'Action'])")
-    release_year_min: Optional[int] = None
-    release_year_max: Optional[int] = None
+    release_year_min: Optional[int] = Field(default=None, description="Năm phát hành tối thiểu nếu người dùng lọc theo năm (vd: sau 2020 -> 2020).")
+    release_year_max: Optional[int] = Field(default=None, description="Năm phát hành tối đa nếu người dùng lọc theo năm (vd: trước 2010 -> 2010).")
 
 class IntentDecomposition(BaseModel):
     is_recommendation_needed: bool
@@ -294,7 +326,22 @@ class IntentDecomposition(BaseModel):
     extracted_movie_title: Optional[str] = None
     search_keywords: str
     chat_reply: str
+    exclude_previously_recommended: bool = Field(
+        default=False,
+        description="True nếu người dùng yêu cầu gợi ý phim khác/thêm phim mới không trùng các phim đã gợi ý trước đó."
+    )
+    updated_summary: Optional[str] = Field(
+        default=None,
+        description="Tóm tắt ngắn gọn (<= 3 câu tiếng Việt) gộp <summary> cũ và <older_turns_to_summarize> nếu có; trả null nếu không có <older_turns_to_summarize>."
+    )
     filter: StructuredFilter
+
+class ChatHistoryItem(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    role: str = Field(description="'user' hoặc 'assistant'")
+    text: str = Field(default="", max_length=2000)
+    recommended_movie_ids: Optional[List[int]] = Field(default_factory=list)
+    recommended_movie_titles: Optional[List[str]] = Field(default_factory=list)
 
 class UserHistoryItem(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
@@ -309,6 +356,8 @@ class RecommendRequest(BaseModel):
     top_k: int = Field(default=5, ge=1, le=10)
     user_favorite_genres: Optional[List[str]] = Field(default_factory=list)
     user_history: Optional[List[UserHistoryItem]] = Field(default_factory=list)
+    chat_history: Optional[List[ChatHistoryItem]] = Field(default_factory=list, max_length=50)
+    conversation_summary: Optional[str] = Field(default=None, max_length=2000)
     release_year_min: Optional[int] = None
     original_language: Optional[str] = None
 
@@ -346,6 +395,7 @@ def health_check():
 
 def build_rocchio_profile_vector(history: List[UserHistoryItem]):
     pos_indices = []
+    pos_weights = []
     neg_indices = []
 
     for item in history:
@@ -362,22 +412,33 @@ def build_rocchio_profile_vector(history: List[UserHistoryItem]):
                     idx = title_to_idx[fuzzy[0].lower()]
 
         if idx is not None:
-            if item.action in ['like', 'watch']:
+            action = (item.action or "").strip().lower()
+            if action == 'like':
                 pos_indices.append(idx)
-            elif item.action == 'dislike':
+                pos_weights.append(1.0)
+            elif action == 'watch':
+                pos_indices.append(idx)
+                pos_weights.append(0.6)
+            elif action == 'dislike':
                 neg_indices.append(idx)
 
     if not pos_indices and not neg_indices:
         return None
 
     vec_dim = int(movie_vectors.shape[1])
-    pos_vecs = movie_vectors[pos_indices] if pos_indices else np.empty((0, vec_dim), dtype=np.float32)
-    neg_vecs = movie_vectors[neg_indices] if neg_indices else np.empty((0, vec_dim), dtype=np.float32)
+    if pos_indices:
+        pos_vecs = movie_vectors[pos_indices]
+        weights_arr = np.asarray(pos_weights, dtype=np.float32)
+        pos_mean = np.average(pos_vecs, axis=0, weights=weights_arr).astype(np.float32)
+    else:
+        pos_mean = np.zeros(vec_dim, dtype=np.float32)
 
-    pos_mean = np.mean(pos_vecs, axis=0) if len(pos_vecs) > 0 else np.zeros(vec_dim, dtype=np.float32)
+    neg_vecs = movie_vectors[neg_indices] if neg_indices else np.empty((0, vec_dim), dtype=np.float32)
     neg_mean = np.mean(neg_vecs, axis=0) if len(neg_vecs) > 0 else np.zeros(vec_dim, dtype=np.float32)
 
     profile = pos_mean - 0.30 * neg_mean
+    if float(np.linalg.norm(profile)) < 1e-8:
+        return None
     profile = np.ascontiguousarray(np.expand_dims(profile, axis=0), dtype=np.float32)
     faiss.normalize_L2(profile)
     return profile
@@ -614,21 +675,30 @@ def build_movie_response_item(idx: int, m: dict, m_release_date: str, m_status: 
 
 # Pipeline goi y phim ket hop Gemini va FAISS
 
-@app.post("/api/v1/recommend", tags=["AI Recommendation"], summary="Đề xuất phim ngữ nghĩa thông minh (Gemini + FAISS)", description="Đề xuất danh sách phim dựa trên ngữ nghĩa câu hỏi, cảm xúc, lịch sử xem phim kết hợp Gemini và FAISS.")
+@app.post("/api/v1/recommend", tags=["AI Recommendation"], summary="Đề xuất phim ngữ nghĩa thông minh (Gemini + FAISS)", description="Đề xuất danh sách phim dựa trên ngữ nghĩa câu hỏi, lịch sử hội thoại, cảm xúc, lịch sử xem phim kết hợp Gemini và FAISS.")
 def recommend_pipeline(req: RecommendRequest):
     try:
+        # Chuan hoa lich su hoi thoai va tom tat qua Context Manager
+        managed_ctx = context_manager.build_context(req.chat_history, req.conversation_summary)
+        prompt_context = context_manager.format_for_prompt(managed_ctx)
+        context_block = f"\n{prompt_context}\n" if prompt_context else ""
+
         # Phan tich y dinh nguoi dung qua Gemini, fallback cuc bo neu loi
         prompt = f"""
-Bạn là Trợ lý AI của MovieStream.
-User Query: "{req.user_query}"
+Bạn là Trợ lý AI của MovieLoom.
+{context_block}
+User Query hiện tại: "{req.user_query}"
 Mood: "{req.user_mood}"
 
 Nhiệm vụ:
-1. is_recommendation_needed: True nếu user muốn tìm phim/gợi ý phim; False nếu chỉ chào hỏi hoặc hỏi đáp thông thường.
+1. is_recommendation_needed: True nếu user muốn tìm phim/gợi ý phim hoặc hỏi tiếp về phim; False nếu chỉ chào hỏi hoặc trò chuyện thông thường không cần đề xuất phim.
 2. is_similarity_search: True nếu user hỏi "phim giống như...", False nếu họ hỏi đích danh để xem phim đó.
-3. extracted_movie_title: Nếu câu hỏi có nhắc đến một bộ phim cụ thể (bằng tiếng Việt hoặc tiếng Anh, ví dụ: "Ký sinh trùng", "Kẻ cắp giấc mơ", "Vua sư tử", "Vùng đất linh hồn"), hãy dịch và chuyển thành TÊN TIẾNG ANH CHÍNH THỨC của bộ phim đó (vd: "Parasite", "Inception", "The Lion King", "Spirited Away"). Nếu không nhắc đến phim cụ thể, trả về null.
-4. search_keywords: 3-6 từ khóa tiếng Anh quan trọng nhất về thể loại/nội dung để tìm kiếm vector (nếu user hỏi theo tên Đạo diễn hoặc Diễn viên cụ thể, BẮT BUỘC giữ nguyên tên tiếng Anh của Đạo diễn/Diễn viên đó trong search_keywords).
-5. chat_reply: Phản hồi tự nhiên bằng tiếng Việt (2-3 câu).
+3. extracted_movie_title: Nếu câu hỏi có nhắc đến một bộ phim cụ thể (bằng tiếng Việt, tiếng Anh hoặc tham chiếu tới danh sách [Phim đã gợi ý] trong <conversation_context> như "phim đầu tiên", "phim thứ 2"), hãy chuyển thành TÊN TIẾNG ANH CHÍNH THỨC của bộ phim đó (vd: "Parasite", "Inception", "The Lion King", "Spirited Away"). Nếu không nhắc đến phim cụ thể, trả về null.
+4. search_keywords: 3-6 từ khóa tiếng Anh quan trọng nhất về thể loại/nội dung để tìm kiếm vector. Nếu User Query là câu hỏi nối tiếp ngắn (vd: "còn phim nào khác không?", "lọc sau năm 2020 thôi", "thêm yếu tố kinh dị"), BẮT BUỘC kế thừa chủ đề, thể loại, đạo diễn/diễn viên từ <conversation_context> và kết hợp với điều kiện mới.
+5. filter: Cập nhật status ('released'/'upcoming'/'all'), genres (tiếng Anh), release_year_min, release_year_max theo yêu cầu hiện tại (kế thừa bộ lọc trước đó nếu câu hỏi chỉ bổ sung điều kiện).
+6. exclude_previously_recommended: True nếu user muốn xem thêm phim khác/mới chưa từng gợi ý trong <conversation_context> (vd: "còn phim nào khác không?", "gợi ý thêm đi"); ngược lại False.
+7. updated_summary: Nếu trong <conversation_context> có thẻ <older_turns_to_summarize>, hãy gộp <summary> cũ và <older_turns_to_summarize> thành 1 đoạn tóm tắt ngắn gọn (tối đa 3 câu tiếng Việt, giữ lại sở thích/thể loại/bộ lọc và tên phim quan trọng); nếu KHÔNG có <older_turns_to_summarize>, trả về null.
+8. chat_reply: Phản hồi tự nhiên bằng tiếng Việt (2-3 câu), tuyệt đối không tự bịa tên phim chắc chắn sẽ hiển thị nếu không chắc nó có trong danh sách.
 """
         if ai_client is not None:
             try:
@@ -648,15 +718,19 @@ Nhiệm vụ:
                 intent = json.loads(raw_text)
             except Exception as gemini_err:
                 print(f"[AI-SERVICE] Gemini gặp lỗi/timeout, chuyển sang chế độ fallback cục bộ: {gemini_err}")
-                intent = build_fallback_intent(req)
+                intent = build_fallback_intent(req, managed_ctx)
         else:
-            intent = build_fallback_intent(req)
+            intent = build_fallback_intent(req, managed_ctx)
+
+        next_summary = context_manager.resolve_next_summary(managed_ctx, intent.get("updated_summary"))
 
         if not intent.get("is_recommendation_needed", False):
             return {
                 "status": "success",
                 "ai_explanation": intent.get("chat_reply", "Tôi có thể giúp gì cho bạn?"),
-                "recommended_movies": []
+                "recommended_movies": [],
+                "conversation_summary": next_summary,
+                "personalized": False,
             }
 
         search_kw = intent.get("search_keywords") or req.user_query
@@ -730,6 +804,9 @@ Nhiệm vụ:
             elif is_sim and target_title and target_title.lower() in title_to_idx:
                 excluded_ids.add(movies_metadata[title_to_idx[target_title.lower()]]['id'])
 
+            if intent.get("exclude_previously_recommended", False) and managed_ctx.previously_recommended_ids:
+                excluded_ids.update(managed_ctx.previously_recommended_ids)
+
             # Loc ket qua theo dieu kien va tinh diem xep hang
             raw_genres = [g for g in (filter_spec.get("genres") or []) if g]
             min_year = req.release_year_min or filter_spec.get("release_year_min")
@@ -783,7 +860,8 @@ Nhiệm vụ:
                         m_genres_str = str(m.get('genres_text', '') or '').lower()
                         has_fav_genre = any(normalize_genre_term(g) in m_genres_str or g.lower() in m_genres_str for g in fav_genres if g)
 
-                        final_score = (
+                        final_score = min(
+                            1.0,
                             0.50 * sim_score +
                             0.25 * bayesian_rate +
                             0.15 * pop_score +
@@ -825,10 +903,19 @@ Nhiệm vụ:
             else:
                 final_movies = diverse_list[:req.top_k]
 
+        explanation = intent.get("chat_reply", "Dưới đây là các tác phẩm phù hợp nhất:")
+        if not final_movies:
+            explanation = (
+                "Mình chưa tìm thấy bộ phim nào khớp chính xác với toàn bộ điều kiện lọc hiện tại. "
+                "Bạn thử nới rộng năm phát hành, đổi thể loại hoặc bắt đầu cuộc trò chuyện mới nhé!"
+            )
+
         return {
             "status": "success",
-            "ai_explanation": intent.get("chat_reply", "Dưới đây là các tác phẩm phù hợp nhất:"),
-            "recommended_movies": final_movies
+            "ai_explanation": explanation,
+            "recommended_movies": final_movies,
+            "conversation_summary": next_summary,
+            "personalized": bool(profile_vec is not None or bool(req.user_favorite_genres)),
         }
 
     except Exception as e:

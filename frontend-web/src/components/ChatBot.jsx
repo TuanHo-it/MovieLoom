@@ -1,25 +1,122 @@
 import React, { useState, useRef, useEffect } from 'react';
 import axios from 'axios';
 import MovieCard from './MovieCard';
-import { Send, Bot, User, Sparkles, Film, MessageCircle, X } from 'lucide-react';
+import { Send, Bot, User, Sparkles, Film, MessageCircle, X, RotateCcw } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { apiUrl } from '../config/api';
+import { getValidToken, handleAuthError } from '../utils/authHelper';
+
+const CHAT_STORAGE_KEY = 'movieloom_chatbot_session_v1';
+const RECENT_WINDOW_MESSAGES = 6;
+const MAX_SENT_HISTORY_MESSAGES = 20;
+const MAX_STORED_UI_MESSAGES = 40;
+
+const INITIAL_GREETING_MESSAGE = {
+  sender: 'ai',
+  text: 'Chào bạn! Mình là trợ lý MovieLoom. Bạn đang muốn tìm phim gì hôm nay?',
+  movies: [],
+  isGreeting: true
+};
+
+const QUICK_PROMPT_CHIPS = [
+  'Phim hành động gay cấn',
+  'Phim sắp ra rạp',
+  'Phim chữa lành nhẹ nhàng',
+  'Phim khoa học viễn tưởng hay'
+];
+
+function getFollowUpChips(movies) {
+  const chips = [
+    'Còn phim nào khác không?',
+    'Lọc sau năm 2020',
+    'Giống phim đầu tiên'
+  ];
+  if (Array.isArray(movies) && movies.length >= 2) {
+    chips.push('Giống phim thứ 2');
+  }
+  return chips;
+}
+
+function loadInitialSession() {
+  try {
+    const raw = sessionStorage.getItem(CHAT_STORAGE_KEY);
+    if (!raw) {
+      return { messages: [INITIAL_GREETING_MESSAGE], conversationSummary: '', summarizedCount: 0 };
+    }
+    const parsed = JSON.parse(raw);
+    const messages = Array.isArray(parsed?.messages) && parsed.messages.length > 0
+      ? parsed.messages
+      : [INITIAL_GREETING_MESSAGE];
+    return {
+      messages,
+      conversationSummary: typeof parsed?.conversationSummary === 'string' ? parsed.conversationSummary : '',
+      summarizedCount: Number.isInteger(parsed?.summarizedCount) && parsed.summarizedCount >= 0 ? parsed.summarizedCount : 0
+    };
+  } catch {
+    return { messages: [INITIAL_GREETING_MESSAGE], conversationSummary: '', summarizedCount: 0 };
+  }
+}
 
 export default function ChatBot({ onSelectMovie }) {
+  const initialSession = useRef(loadInitialSession()).current;
   const [isOpen, setIsOpen] = useState(false);
-  const [messages, setMessages] = useState([
-    {
-      sender: 'ai',
-      text: 'Chào bạn! Mình là trợ lý MovieLoom. Bạn đang muốn tìm phim gì hôm nay?',
-      movies: []
-    }
-  ]);
+  const [messages, setMessages] = useState(initialSession.messages);
+  const [conversationSummary, setConversationSummary] = useState(initialSession.conversationSummary);
+  const [summarizedCount, setSummarizedCount] = useState(initialSession.summarizedCount);
   const [inputQuery, setInputQuery] = useState('');
   const [selectedMood, setSelectedMood] = useState('Bình thường');
   const [loading, setLoading] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(() => Boolean(getValidToken()));
+  const [isPersonalized, setIsPersonalized] = useState(false);
 
   const chatEndRef = useRef(null);
   const inputRef = useRef(null);
+  const silentAuthRetryRef = useRef(false);
+
+  useEffect(() => {
+    const handleAuthChange = () => {
+      setIsAuthenticated(Boolean(getValidToken()));
+      setIsPersonalized(false);
+      if (silentAuthRetryRef.current) {
+        return;
+      }
+      setMessages([INITIAL_GREETING_MESSAGE]);
+      setConversationSummary('');
+      setSummarizedCount(0);
+      try {
+        sessionStorage.removeItem(CHAT_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('auth-change', handleAuthChange);
+    return () => window.removeEventListener('auth-change', handleAuthChange);
+  }, []);
+
+  useEffect(() => {
+    try {
+      let cappedMessages = messages;
+      let storedSummarizedCount = summarizedCount;
+      if (messages.length > MAX_STORED_UI_MESSAGES) {
+        const dropCount = messages.length - MAX_STORED_UI_MESSAGES;
+        const droppedRealCount = messages
+          .slice(0, dropCount + 1)
+          .filter((m) => !m.isGreeting && !m.isError).length;
+        cappedMessages = [INITIAL_GREETING_MESSAGE, ...messages.slice(-(MAX_STORED_UI_MESSAGES - 1))];
+        storedSummarizedCount = Math.max(0, summarizedCount - droppedRealCount);
+      }
+      sessionStorage.setItem(
+        CHAT_STORAGE_KEY,
+        JSON.stringify({
+          messages: cappedMessages,
+          conversationSummary,
+          summarizedCount: storedSummarizedCount
+        })
+      );
+    } catch {
+      // Bo qua neu trinh duyet chan sessionStorage
+    }
+  }, [messages, conversationSummary, summarizedCount]);
 
   useEffect(() => {
     if (isOpen) {
@@ -40,29 +137,94 @@ export default function ChatBot({ onSelectMovie }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen]);
 
-  const handleSendMessage = async (e) => {
-    e.preventDefault();
-    if (!inputQuery.trim() || loading) return;
+  const handleResetChat = () => {
+    if (loading) return;
+    setMessages([INITIAL_GREETING_MESSAGE]);
+    setConversationSummary('');
+    setSummarizedCount(0);
+    try {
+      sessionStorage.removeItem(CHAT_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    inputRef.current?.focus();
+  };
 
-    const userText = inputQuery;
+  const sendQuery = async (rawText) => {
+    const userText = (rawText || '').trim();
+    if (!userText || loading) return;
+
+    const realHistory = messages.filter((m) => !m.isGreeting && !m.isError);
+    const effectiveSummarizedCount = Math.min(summarizedCount, realHistory.length);
+    const unsummarizedTurns = realHistory.slice(effectiveSummarizedCount);
+    const historyToSend = unsummarizedTurns
+      .slice(-MAX_SENT_HISTORY_MESSAGES)
+      .map((m) => ({
+        role: m.sender === 'user' ? 'user' : 'assistant',
+        text: m.text || '',
+        recommendedMovieIds: (m.movies || [])
+          .map((mv) => Number(mv?.id))
+          .filter((id) => Number.isFinite(id) && id > 0),
+        recommendedMovieTitles: (m.movies || [])
+          .map((mv) => mv?.title)
+          .filter(Boolean)
+      }));
+
     setInputQuery('');
     setMessages((prev) => [...prev, { sender: 'user', text: userText }]);
     setLoading(true);
 
     try {
-      const response = await axios.post(apiUrl('/api/v1/recommendation/chat'), {
+      const requestPayload = {
         userQuery: userText,
         userMood: selectedMood,
-        topK: 3
-      });
+        topK: 3,
+        chatHistory: historyToSend,
+        conversationSummary: conversationSummary || undefined
+      };
 
-      const data = response.data;
+      const token = getValidToken();
+      let response;
+      try {
+        response = await axios.post(
+          apiUrl('/api/v1/recommendation/chat'),
+          requestPayload,
+          token ? { headers: { Authorization: `Bearer ${token}` } } : undefined
+        );
+      } catch (authErr) {
+        // Neu token het han (401), xoa token cu va thu lai o che do khach de khong gian doan chat
+        if (token && authErr?.response?.status === 401) {
+          silentAuthRetryRef.current = true;
+          try {
+            handleAuthError(authErr.response);
+          } finally {
+            silentAuthRetryRef.current = false;
+          }
+          response = await axios.post(apiUrl('/api/v1/recommendation/chat'), requestPayload);
+        } else {
+          throw authErr;
+        }
+      }
+
+      const data = response.data || {};
+      if (typeof data.personalized === 'boolean') {
+        setIsPersonalized(data.personalized);
+      }
+      if (typeof data.conversation_summary === 'string' && data.conversation_summary.trim()) {
+        setConversationSummary(data.conversation_summary.trim());
+        if (unsummarizedTurns.length > RECENT_WINDOW_MESSAGES) {
+          const newlySummarized = unsummarizedTurns.length - RECENT_WINDOW_MESSAGES;
+          setSummarizedCount(effectiveSummarizedCount + newlySummarized);
+        }
+      }
+
       setMessages((prev) => [
         ...prev,
         {
           sender: 'ai',
-          text: data.ai_explanation,
-          movies: data.recommended_movies || []
+          text: data.ai_explanation || 'Mình đã tìm các bộ phim phù hợp cho bạn:',
+          movies: data.recommended_movies || [],
+          personalized: Boolean(data.personalized)
         }
       ]);
     } catch (error) {
@@ -72,13 +234,28 @@ export default function ChatBot({ onSelectMovie }) {
         {
           sender: 'ai',
           text: 'Hiện chưa kết nối được với trợ lý gợi ý. Bạn vui lòng thử lại sau ít phút nhé!',
-          movies: []
+          movies: [],
+          isError: true
         }
       ]);
     } finally {
       setLoading(false);
     }
   };
+
+  const handleSendMessage = async (e) => {
+    e.preventDefault();
+    await sendQuery(inputQuery);
+  };
+
+  const latestMessage = messages[messages.length - 1];
+  const showQuickPrompts = !loading && messages.length === 1;
+  const showFollowUpChips =
+    !loading &&
+    messages.length > 1 &&
+    latestMessage?.sender === 'ai' &&
+    Array.isArray(latestMessage?.movies) &&
+    latestMessage.movies.length > 0;
 
   return (
     <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex flex-col items-end font-sans">
@@ -102,7 +279,11 @@ export default function ChatBot({ onSelectMovie }) {
                 <h3 className="font-display font-bold text-sm text-white flex items-center gap-1.5">
                   Trợ lý MovieLoom <Sparkles className="w-3.5 h-3.5 text-[#ffb800]" />
                 </h3>
-                <p className="text-xs text-[#9a9aa6]">Gợi ý phim theo gu &amp; tâm trạng</p>
+                <p className="text-xs text-[#9a9aa6]">
+                  {isPersonalized || isAuthenticated
+                    ? 'Cá nhân hóa theo gu & tâm trạng của bạn'
+                    : 'Gợi ý phim theo gu & tâm trạng'}
+                </p>
               </div>
             </div>
 
@@ -119,6 +300,19 @@ export default function ChatBot({ onSelectMovie }) {
                 <option value="Buồn">🌧️ Buồn</option>
                 <option value="Tò mò">🧐 Tò mò</option>
               </select>
+
+              {messages.length > 1 && (
+                <button
+                  type="button"
+                  title="Cuộc trò chuyện mới"
+                  aria-label="Bắt đầu cuộc trò chuyện mới"
+                  onClick={handleResetChat}
+                  disabled={loading}
+                  className="text-gray-400 hover:text-[#ffd34d] disabled:opacity-40 p-1 rounded-lg transition cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                </button>
+              )}
 
               <button
                 type="button"
@@ -156,7 +350,12 @@ export default function ChatBot({ onSelectMovie }) {
                   <div className="text-xs sm:text-sm leading-relaxed">
                     <ReactMarkdown
                       components={{
-                        strong: ({ node, ...props }) => <strong className="font-bold text-[#ffb800]" {...props} />,
+                        strong: ({ node, ...props }) => (
+                          <strong
+                            className={`font-bold ${msg.sender === 'user' ? 'text-[#09090a] underline' : 'text-[#ffb800]'}`}
+                            {...props}
+                          />
+                        ),
                         p: ({ node, ...props }) => <p className="mb-2 last:mb-0" {...props} />,
                         ul: ({ node, ...props }) => <ul className="list-disc pl-4 mb-2" {...props} />,
                         li: ({ node, ...props }) => <li className="mb-1" {...props} />
@@ -170,7 +369,7 @@ export default function ChatBot({ onSelectMovie }) {
                   {msg.movies && msg.movies.length > 0 && (
                     <div className="mt-2 pt-2 border-t border-white/10 space-y-1.5">
                       <p className="text-xs font-bold text-[#ffb800] tracking-wide">
-                        Đề xuất cho bạn:
+                        {msg.personalized ? 'Đề xuất cá nhân hóa cho bạn:' : 'Đề xuất cho bạn:'}
                       </p>
                       {msg.movies.map((movie) => (
                         <MovieCard
@@ -190,6 +389,42 @@ export default function ChatBot({ onSelectMovie }) {
                 )}
               </div>
             ))}
+
+            {showQuickPrompts && (
+              <div className="pl-8 pt-1">
+                <p className="text-[11px] text-[#9a9aa6] mb-1.5">Gợi ý nhanh:</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_PROMPT_CHIPS.map((promptText) => (
+                    <button
+                      key={promptText}
+                      type="button"
+                      onClick={() => sendQuery(promptText)}
+                      className="text-[11px] text-[#ffd34d] bg-[#ffb800]/10 hover:bg-[#ffb800]/20 border border-[#ffb800]/30 hover:border-[#ffb800]/60 rounded-full px-2.5 py-1 transition cursor-pointer"
+                    >
+                      {promptText}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {showFollowUpChips && (
+              <div className="pl-8 pt-1">
+                <p className="text-[11px] text-[#9a9aa6] mb-1.5">Hỏi tiếp:</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {getFollowUpChips(latestMessage.movies).map((followUpText) => (
+                    <button
+                      key={followUpText}
+                      type="button"
+                      onClick={() => sendQuery(followUpText)}
+                      className="text-[11px] text-gray-200 hover:text-[#ffd34d] bg-[#18181c] hover:bg-[#ffb800]/15 border border-white/10 hover:border-[#ffb800]/50 rounded-full px-2.5 py-1 transition cursor-pointer"
+                    >
+                      {followUpText}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {loading && (
               <div className="flex gap-2 items-center text-gray-400 text-xs">

@@ -424,6 +424,265 @@ class TestAiServiceCore(unittest.TestCase):
                 st_patcher.stop()
                 env_patcher.stop()
 
+    def test_multi_turn_context_exclusion_summary_and_score_clamping(self):
+        """Kiem tra hoi thoai da luot: truyen ngu canh, loai phim da goi y, tom tat cuon chieu va gioi han diem <= 1.0."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            dim = 8
+            raw_vectors = np.ones((5, dim), dtype=np.float32) / np.sqrt(dim)
+            raw_metadata = [
+                {
+                    "id": 501,
+                    "title": "Inception",
+                    "genres_text": "Science Fiction Action",
+                    "director": "Christopher Nolan",
+                    "release_date": "2010-07-16",
+                    "popularity": 95.0,
+                    "vote_average": 8.8,
+                    "bayesian_rating": 0.9,
+                    "status": "released",
+                },
+                {
+                    "id": 502,
+                    "title": "Interstellar",
+                    "genres_text": "Science Fiction Drama",
+                    "director": "Christopher Nolan",
+                    "release_date": "2014-11-07",
+                    "popularity": 98.0,
+                    "vote_average": 8.7,
+                    "bayesian_rating": 0.9,
+                    "status": "released",
+                },
+                {
+                    "id": 503,
+                    "title": "Tenet",
+                    "genres_text": "Science Fiction Action",
+                    "director": "Christopher Nolan",
+                    "release_date": "2020-08-26",
+                    "popularity": 85.0,
+                    "vote_average": 7.5,
+                    "bayesian_rating": 0.78,
+                    "status": "released",
+                },
+                {
+                    "id": 504,
+                    "title": "Dune: Part Two",
+                    "genres_text": "Science Fiction Adventure",
+                    "director": "Denis Villeneuve",
+                    "release_date": "2024-02-28",
+                    "popularity": 99.0,
+                    "vote_average": 8.6,
+                    "bayesian_rating": 0.88,
+                    "status": "released",
+                },
+                {
+                    "id": 505,
+                    "title": "Arrival",
+                    "genres_text": "Science Fiction Drama",
+                    "director": "Denis Villeneuve",
+                    "release_date": "2016-11-11",
+                    "popularity": 78.0,
+                    "vote_average": 7.9,
+                    "bayesian_rating": 0.82,
+                    "status": "released",
+                },
+            ]
+
+            ai_main, _, env_patcher, st_patcher = _load_isolated_ai_main(tmpdir, raw_vectors, raw_metadata)
+            try:
+                # 1. Fallback da luot: "con phim nao khac khong?" khong lap lai phim 501, 502
+                res_more = ai_main.recommend_pipeline(
+                    ai_main.RecommendRequest(
+                        user_query="còn phim nào khác không?",
+                        top_k=3,
+                        chat_history=[
+                            ai_main.ChatHistoryItem(role="user", text="phim khoa học viễn tưởng hay"),
+                            ai_main.ChatHistoryItem(
+                                role="assistant",
+                                text="Gợi ý cho bạn:",
+                                recommended_movie_ids=[501, 502],
+                                recommended_movie_titles=["Inception", "Interstellar"],
+                            ),
+                        ],
+                    )
+                )
+                more_ids = [m["id"] for m in res_more["recommended_movies"]]
+                self.assertEqual(res_more["status"], "success")
+                self.assertNotIn(501, more_ids)
+                self.assertNotIn(502, more_ids)
+                self.assertEqual(len(more_ids), 3)
+
+                # 2. Fallback loc tiep theo nam: "loc sau nam 2020 thoi" chi tra ve phim >= 2020
+                res_year = ai_main.recommend_pipeline(
+                    ai_main.RecommendRequest(
+                        user_query="lọc sau năm 2020 thôi",
+                        top_k=5,
+                        chat_history=[
+                            ai_main.ChatHistoryItem(role="user", text="phim khoa học viễn tưởng"),
+                        ],
+                    )
+                )
+                year_ids = set(m["id"] for m in res_year["recommended_movies"])
+                self.assertEqual(year_ids, {503, 504})
+
+                # 3. Fallback tham chieu "giong phim thu 2" -> loai tru phim thu 2 (Interstellar - 502)
+                res_ord = ai_main.recommend_pipeline(
+                    ai_main.RecommendRequest(
+                        user_query="phim giống phim thứ 2",
+                        top_k=3,
+                        chat_history=[
+                            ai_main.ChatHistoryItem(
+                                role="assistant",
+                                text="Đây là gợi ý:",
+                                recommended_movie_ids=[501, 502],
+                                recommended_movie_titles=["Inception", "Interstellar"],
+                            ),
+                        ],
+                    )
+                )
+                ord_ids = [m["id"] for m in res_ord["recommended_movies"]]
+                self.assertNotIn(502, ord_ids)
+
+                # 4. Gemini nhan <conversation_context>, <older_turns_to_summarize>, tra ve conversation_summary va diem <= 1.0
+                mock_client = MagicMock()
+                mock_resp = MagicMock()
+                mock_resp.text = json.dumps({
+                    "is_recommendation_needed": True,
+                    "is_similarity_search": False,
+                    "extracted_movie_title": None,
+                    "search_keywords": "Christopher Nolan science fiction",
+                    "chat_reply": "Đây là các phim mới hơn của Christopher Nolan dành cho bạn.",
+                    "exclude_previously_recommended": True,
+                    "updated_summary": "Người dùng thích phim sci-fi của Christopher Nolan, đã xem qua Inception và Interstellar.",
+                    "filter": {"status": "released", "genres": ["Science Fiction"], "release_year_min": 2020, "release_year_max": None},
+                })
+                mock_client.models.generate_content.return_value = mock_resp
+
+                long_history = [
+                    ai_main.ChatHistoryItem(role="user", text="Tìm phim Christopher Nolan"),
+                    ai_main.ChatHistoryItem(role="assistant", text="Gợi ý 1", recommended_movie_ids=[501], recommended_movie_titles=["Inception"]),
+                    ai_main.ChatHistoryItem(role="user", text="Phim nào nữa?"),
+                    ai_main.ChatHistoryItem(role="assistant", text="Gợi ý 2", recommended_movie_ids=[502], recommended_movie_titles=["Interstellar"]),
+                    ai_main.ChatHistoryItem(role="user", text="Hay lắm"),
+                    ai_main.ChatHistoryItem(role="assistant", text="Cảm ơn bạn"),
+                    ai_main.ChatHistoryItem(role="user", text="Gợi ý thêm phim sci-fi"),
+                    ai_main.ChatHistoryItem(role="assistant", text="Gợi ý 3", recommended_movie_ids=[505], recommended_movie_titles=["Arrival"]),
+                ]
+
+                with patch.object(ai_main, "ai_client", mock_client):
+                    res_gemini = ai_main.recommend_pipeline(
+                        ai_main.RecommendRequest(
+                            user_query="còn phim nào khác sau 2020 của Christopher Nolan không?",
+                            top_k=5,
+                            chat_history=long_history,
+                            conversation_summary="Đang tìm phim sci-fi.",
+                        )
+                    )
+                    sent_prompt = mock_client.models.generate_content.call_args.kwargs["contents"]
+                    self.assertIn("<conversation_context>", sent_prompt)
+                    self.assertIn("<older_turns_to_summarize>", sent_prompt)
+                    self.assertIn("MovieLoom", sent_prompt)
+
+                    self.assertEqual(res_gemini["status"], "success")
+                    self.assertIn("Christopher Nolan", res_gemini["conversation_summary"])
+                    gem_ids = [m["id"] for m in res_gemini["recommended_movies"]]
+                    self.assertIn(503, gem_ids)
+                    self.assertNotIn(501, gem_ids)
+                    self.assertNotIn(502, gem_ids)
+                    for m in res_gemini["recommended_movies"]:
+                        self.assertLessEqual(m["final_ranking_score"], 1.0)
+            finally:
+                st_patcher.stop()
+                env_patcher.stop()
+
+    def test_rocchio_personalization_weights_exclusion_and_flag(self):
+        """Kiem tra Rocchio profile vector: uu tien cum phim da thich, day xa phim dislike, loai phim da xem va gan co personalized."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            # Cum A (axis 0): Sci-Fi (id 601 da like, id 602 chua xem)
+            # Cum B (axis 1): Horror (id 603 da dislike, id 604 chua xem)
+            raw_vectors = np.array([
+                [1.0, 0.0, 0.0, 0.0],
+                [0.98, 0.20, 0.0, 0.0],
+                [0.0, 1.0, 0.0, 0.0],
+                [0.20, 0.98, 0.0, 0.0],
+            ], dtype=np.float32)
+            # Chuan hoa L2
+            raw_vectors = raw_vectors / np.linalg.norm(raw_vectors, axis=1, keepdims=True)
+
+            raw_metadata = [
+                {
+                    "id": 601,
+                    "title": "Liked Sci-Fi",
+                    "genres_text": "Science Fiction",
+                    "release_date": "2020-01-01",
+                    "popularity": 80.0,
+                    "vote_average": 8.0,
+                    "bayesian_rating": 0.8,
+                    "status": "released",
+                },
+                {
+                    "id": 602,
+                    "title": "Unseen Sci-Fi Match",
+                    "genres_text": "Science Fiction",
+                    "release_date": "2022-01-01",
+                    "popularity": 80.0,
+                    "vote_average": 8.0,
+                    "bayesian_rating": 0.8,
+                    "status": "released",
+                },
+                {
+                    "id": 603,
+                    "title": "Disliked Horror",
+                    "genres_text": "Horror",
+                    "release_date": "2019-01-01",
+                    "popularity": 80.0,
+                    "vote_average": 8.0,
+                    "bayesian_rating": 0.8,
+                    "status": "released",
+                },
+                {
+                    "id": 604,
+                    "title": "Unseen Horror Movie",
+                    "genres_text": "Horror",
+                    "release_date": "2022-01-01",
+                    "popularity": 80.0,
+                    "vote_average": 8.0,
+                    "bayesian_rating": 0.8,
+                    "status": "released",
+                },
+            ]
+
+            ai_main, _, env_patcher, st_patcher = _load_isolated_ai_main(tmpdir, raw_vectors, raw_metadata)
+            try:
+                # Khach vang lai -> personalized = False
+                guest_res = ai_main.recommend_pipeline(
+                    ai_main.RecommendRequest(user_query="gợi ý phim hay", top_k=2)
+                )
+                self.assertEqual(guest_res["status"], "success")
+                self.assertFalse(guest_res["personalized"])
+
+                # User da like 601 (Sci-Fi) va dislike 603 (Horror) -> personalized = True,
+                # loai 601 & 603, va xep 602 (Sci-Fi) dung dau tren 604 (Horror)
+                pers_res = ai_main.recommend_pipeline(
+                    ai_main.RecommendRequest(
+                        user_query="gợi ý phim hay",
+                        top_k=2,
+                        user_favorite_genres=["Science Fiction"],
+                        user_history=[
+                            ai_main.UserHistoryItem(movie_id=601, action="like"),
+                            ai_main.UserHistoryItem(movie_id=603, action="dislike"),
+                        ],
+                    )
+                )
+                self.assertEqual(pers_res["status"], "success")
+                self.assertTrue(pers_res["personalized"])
+                returned_ids = [m["id"] for m in pers_res["recommended_movies"]]
+                self.assertNotIn(601, returned_ids)
+                self.assertNotIn(603, returned_ids)
+                self.assertEqual(returned_ids[0], 602)
+            finally:
+                st_patcher.stop()
+                env_patcher.stop()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

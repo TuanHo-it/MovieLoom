@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import HomePage from './pages/HomePage';
 import MoviesPage from './pages/MoviesPage';
 import MovieDetailPage from './pages/MovieDetailPage';
@@ -8,6 +8,30 @@ import ProfilePage from './pages/ProfilePage';
 import AdminPage from './pages/AdminPage';
 import MyTicketsPage from './pages/MyTicketsPage';
 import PaymentReturnPage from './pages/PaymentReturnPage';
+import ChatBot from './components/ChatBot';
+
+const HIDDEN_CHATBOT_PREFIXES = ['/login', '/register', '/admin'];
+
+function GlobalChatBot() {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const shouldHide = HIDDEN_CHATBOT_PREFIXES.some(
+    (prefix) => location.pathname === prefix || location.pathname.startsWith(`${prefix}/`)
+  );
+  if (shouldHide) {
+    return null;
+  }
+
+  const handleSelectMovie = (movie) => {
+    const id = movie?.id || movie?.movie_id;
+    if (id) {
+      navigate(`/movie/${id}`);
+    }
+  };
+
+  return <ChatBot onSelectMovie={handleSelectMovie} />;
+}
 
 function App() {
   return (
@@ -25,6 +49,7 @@ function App() {
         <Route path="/my-tickets" element={<MyTicketsPage />} />
         <Route path="/payment-return" element={<PaymentReturnPage />} />
       </Routes>
+      <GlobalChatBot />
     </BrowserRouter>
   );
 }

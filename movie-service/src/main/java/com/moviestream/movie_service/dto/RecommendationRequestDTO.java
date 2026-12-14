@@ -9,6 +9,8 @@ public class RecommendationRequestDTO {
     private Integer topK;
     private List<String> userFavoriteGenres = new ArrayList<>();
     private List<UserHistoryItemDTO> userHistory;
+    private List<ChatHistoryItemDTO> chatHistory = new ArrayList<>();
+    private String conversationSummary;
     private Integer releaseYearMin;
     private String originalLanguage;
 
@@ -74,6 +76,22 @@ public class RecommendationRequestDTO {
 
     public void setUserFavoriteGenres(List<String> userFavoriteGenres) {
         this.userFavoriteGenres = userFavoriteGenres;
+    }
+
+    public List<ChatHistoryItemDTO> getChatHistory() {
+        return chatHistory;
+    }
+
+    public void setChatHistory(List<ChatHistoryItemDTO> chatHistory) {
+        this.chatHistory = chatHistory;
+    }
+
+    public String getConversationSummary() {
+        return conversationSummary;
+    }
+
+    public void setConversationSummary(String conversationSummary) {
+        this.conversationSummary = conversationSummary;
     }
 }
 

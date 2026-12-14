@@ -8,7 +8,6 @@ import {
 } from "lucide-react";
 import { gsap } from "gsap";
 import Navbar from "../components/Navbar";
-import ChatBot from "../components/ChatBot";
 import { MovieCardSkeleton, WidescreenCardSkeleton } from "../components/skeleton/MovieSkeletons";
 import { getPosterUrl, getBackdropOrYoutubeThumbnail, parseGenres } from "../utils/movieHelper";
 import { apiUrl } from "../config/api";
@@ -740,8 +739,6 @@ export default function MoviesPage() {
           </div>
         </div>
       )}
-
-      <ChatBot onSelectMovie={handleSelectMovie} />
 
       <footer style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }} className="py-8 px-6 text-center">
         <p className="text-xs tracking-wider text-slate-700 uppercase font-mono">

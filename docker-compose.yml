@@ -300,6 +300,8 @@ services:
       - AI_CF_URL=http://recommend-service:8001/api/v1/cf/recommend
       - AI_CF_REFRESH_URL=http://recommend-service:8001/api/v1/cf/refresh
       - AI_CF_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
+      - INTERACTION_SERVICE_URL=http://interaction-service:8083
+      - INTERNAL_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
       - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
     depends_on:
       mysql:

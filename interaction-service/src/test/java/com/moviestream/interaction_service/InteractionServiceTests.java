@@ -2,6 +2,7 @@ package com.moviestream.interaction_service;
 
 import com.moviestream.interaction_service.config.InternalSecretFilter;
 import com.moviestream.interaction_service.controller.InternalRatingController;
+import com.moviestream.interaction_service.controller.InternalUserProfileController;
 import com.moviestream.interaction_service.controller.MovieRatingController;
 import com.moviestream.interaction_service.controller.UserMovieController;
 import com.moviestream.interaction_service.dto.MovieDTO;
@@ -326,6 +327,46 @@ class InteractionServiceTests {
 
         // Phim ton tai hop le
         assertTrue(realClient.movieExists(100L));
+    }
+
+    @Test
+    @DisplayName("GET /internal/users/{userId}/profile tổng hợp rating, favorite và watch-history thành tín hiệu Rocchio")
+    @SuppressWarnings("unchecked")
+    void testInternalUserInteractionProfileForRocchio() throws Exception {
+        // Rating 9 -> like; Rating 2 -> dislike; Rating 5 -> watch (sau do duoc favorite nang len like)
+        ratingService.rateMovie(7L, 101L, 9);
+        ratingService.rateMovie(7L, 102L, 2);
+        ratingService.rateMovie(7L, 103L, 5);
+        userMovieService.addToFavorites(7L, 102L); // Khong duoc ghi de dislike tuong minh
+        userMovieService.addToFavorites(7L, 103L); // Nang tu watch len like
+        userMovieService.addToFavorites(7L, 104L); // Favorite thuan -> like
+        userMovieService.markAsWatched(7L, 105L);  // Watch thuan -> watch
+
+        InternalUserProfileController profileController =
+                new InternalUserProfileController(ratingRepository, favoriteRepository, historyRepository);
+        ResponseEntity<Map<String, Object>> res = profileController.getUserInteractionProfile(7L, 50);
+        assertEquals(HttpStatus.OK, res.getStatusCode());
+        assertNotNull(res.getBody());
+        assertEquals(7L, res.getBody().get("userId"));
+
+        List<Map<String, Object>> items = (List<Map<String, Object>>) res.getBody().get("items");
+        assertEquals(5, items.size());
+        Map<Long, String> actionMap = new HashMap<>();
+        for (Map<String, Object> item : items) {
+            actionMap.put(((Number) item.get("movieId")).longValue(), (String) item.get("action"));
+        }
+        assertEquals("like", actionMap.get(101L));
+        assertEquals("dislike", actionMap.get(102L));
+        assertEquals("like", actionMap.get(103L));
+        assertEquals("like", actionMap.get(104L));
+        assertEquals("watch", actionMap.get(105L));
+
+        // Kiem tra chan truy cap noi bo khi thieu X-Internal-Secret
+        InternalSecretFilter filter = new InternalSecretFilter("test-secret");
+        MockHttpServletRequest badReq = new MockHttpServletRequest("GET", "/internal/users/7/profile");
+        MockHttpServletResponse badRes = new MockHttpServletResponse();
+        filter.doFilter(badReq, badRes, new MockFilterChain());
+        assertEquals(403, badRes.getStatus());
     }
 
     // Ham ho tro va gia lap repository

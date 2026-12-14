@@ -4,9 +4,12 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,6 +19,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -59,6 +63,12 @@ public class RecommendationController {
 
     @Value("${ai.hybrid.url:http://localhost:8001/api/v1/recommend/hybrid}")
     private String aiHybridUrl;
+
+    @Value("${interaction.service.url:http://localhost:8083}")
+    private String interactionServiceUrl = "http://localhost:8083";
+
+    @Value("${internal.secret:}")
+    private String internalSecret;
 
     @Value("${CF_INTERNAL_SECRET:}")
     private String cfInternalSecret;
@@ -195,30 +205,84 @@ public class RecommendationController {
         }
     }
 
+    public ResponseEntity<Object> processChat(RecommendationRequestDTO request) {
+        return processChat(request, null, null);
+    }
+
     @PostMapping("/chat")
-    public ResponseEntity<Object> processChat(@RequestBody RecommendationRequestDTO request) {
+    public ResponseEntity<Object> processChat(
+            @RequestBody RecommendationRequestDTO request,
+            HttpServletRequest httpRequest,
+            Authentication authentication) {
         try {
             Map<String, Object> aiRequestBody = new HashMap<>();
             aiRequestBody.put("user_query", request.getUserQuery());
             aiRequestBody.put("user_mood", request.getUserMood() != null ? request.getUserMood() : "Bình thường");
             aiRequestBody.put("top_k", request.getTopK() != null ? request.getTopK() : 5);
-            aiRequestBody.put("user_favorite_genres",
-                    request.getUserFavoriteGenres() != null ? request.getUserFavoriteGenres() : Collections.emptyList());
             aiRequestBody.put("release_year_min", request.getReleaseYearMin());
             aiRequestBody.put("original_language", request.getOriginalLanguage());
 
+            List<Map<String, Object>> historyList = new ArrayList<>();
+            Set<Long> seenMovieIds = new LinkedHashSet<>();
+
             if (request.getUserHistory() != null && !request.getUserHistory().isEmpty()) {
-                List<Map<String, Object>> historyList = new ArrayList<>();
                 for (var item : request.getUserHistory()) {
+                    if (item == null) {
+                        continue;
+                    }
                     Map<String, Object> hMap = new HashMap<>();
                     hMap.put("movie_id", item.getMovieId());
                     hMap.put("title", item.getTitle());
                     hMap.put("action", item.getAction());
                     historyList.add(hMap);
+                    if (item.getMovieId() != null) {
+                        seenMovieIds.add(item.getMovieId().longValue());
+                    }
                 }
-                aiRequestBody.put("user_history", historyList);
+            }
+
+            // Tu dong nap lich su tuong tac cho nguoi dung da dang nhap de kich hoat Rocchio
+            Long userId = resolveUserId(httpRequest, authentication);
+            if (userId != null && userId > 0L) {
+                List<Map<String, Object>> dbProfileItems = fetchUserInteractionProfile(userId);
+                for (Map<String, Object> dbItem : dbProfileItems) {
+                    Object rawMovieId = dbItem.get("movie_id");
+                    if (rawMovieId instanceof Number num && seenMovieIds.add(num.longValue())) {
+                        historyList.add(dbItem);
+                    }
+                }
+            }
+            aiRequestBody.put("user_history", historyList);
+
+            List<String> favoriteGenres = request.getUserFavoriteGenres() != null
+                    ? new ArrayList<>(request.getUserFavoriteGenres())
+                    : new ArrayList<>();
+            if (favoriteGenres.isEmpty() && !historyList.isEmpty()) {
+                favoriteGenres = inferFavoriteGenres(historyList);
+            }
+            aiRequestBody.put("user_favorite_genres", favoriteGenres);
+
+            if (request.getChatHistory() != null && !request.getChatHistory().isEmpty()) {
+                List<Map<String, Object>> chatHistoryList = new ArrayList<>();
+                for (var item : request.getChatHistory()) {
+                    if (item == null) {
+                        continue;
+                    }
+                    Map<String, Object> cMap = new HashMap<>();
+                    cMap.put("role", item.getRole());
+                    cMap.put("text", item.getText() != null ? item.getText() : "");
+                    cMap.put("recommended_movie_ids",
+                            item.getRecommendedMovieIds() != null ? item.getRecommendedMovieIds() : Collections.emptyList());
+                    cMap.put("recommended_movie_titles",
+                            item.getRecommendedMovieTitles() != null ? item.getRecommendedMovieTitles() : Collections.emptyList());
+                    chatHistoryList.add(cMap);
+                }
+                aiRequestBody.put("chat_history", chatHistoryList);
             } else {
-                aiRequestBody.put("user_history", Collections.emptyList());
+                aiRequestBody.put("chat_history", Collections.emptyList());
+            }
+            if (request.getConversationSummary() != null && !request.getConversationSummary().isBlank()) {
+                aiRequestBody.put("conversation_summary", request.getConversationSummary().trim());
             }
 
             HttpHeaders headers = new HttpHeaders();
@@ -283,6 +347,9 @@ public class RecommendationController {
     }
 
     private String resolveInternalSecret() {
+        if (internalSecret != null && !internalSecret.isBlank()) {
+            return internalSecret.trim();
+        }
         if (cfInternalSecret != null && !cfInternalSecret.isBlank()) {
             return cfInternalSecret.trim();
         }
@@ -292,7 +359,118 @@ public class RecommendationController {
         return "";
     }
 
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> fetchUserInteractionProfile(Long userId) {
+        if (userId == null || userId <= 0L || interactionServiceUrl == null || interactionServiceUrl.isBlank()) {
+            return Collections.emptyList();
+        }
+        try {
+            String baseUrl = interactionServiceUrl.replaceAll("/+$", "");
+            String url = baseUrl + "/internal/users/" + userId + "/profile?limit=50";
+            HttpEntity<Void> entity = new HttpEntity<>(buildAiInternalHeaders());
+            ResponseEntity<Map> response = restTemplate.exchange(url, HttpMethod.GET, entity, Map.class);
+            if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
+                return Collections.emptyList();
+            }
+            Object rawItems = response.getBody().get("items");
+            if (!(rawItems instanceof List<?> list)) {
+                return Collections.emptyList();
+            }
+            List<Map<String, Object>> result = new ArrayList<>();
+            for (Object obj : list) {
+                if (!(obj instanceof Map<?, ?> rawMap)) {
+                    continue;
+                }
+                Object movieIdObj = rawMap.get("movieId");
+                Object actionObj = rawMap.get("action");
+                if (!(movieIdObj instanceof Number) || actionObj == null) {
+                    continue;
+                }
+                String action = String.valueOf(actionObj).trim().toLowerCase();
+                if (!"like".equals(action) && !"watch".equals(action) && !"dislike".equals(action)) {
+                    continue;
+                }
+                Map<String, Object> mapped = new HashMap<>();
+                mapped.put("movie_id", ((Number) movieIdObj).longValue());
+                mapped.put("action", action);
+                result.add(mapped);
+            }
+            return result;
+        } catch (Exception e) {
+            System.err.println("Không thể nạp hồ sơ tương tác cho user " + userId + ", tiếp tục không cá nhân hóa: " + e.getMessage());
+            return Collections.emptyList();
+        }
+    }
+
+    private List<String> inferFavoriteGenres(List<Map<String, Object>> historyItems) {
+        Map<Long, Integer> weightByMovieId = new LinkedHashMap<>();
+        for (Map<String, Object> item : historyItems) {
+            Object idObj = item.get("movie_id");
+            String action = item.get("action") != null ? String.valueOf(item.get("action")).toLowerCase() : "";
+            if (!(idObj instanceof Number)) {
+                continue;
+            }
+            int weight = "like".equals(action) ? 2 : ("watch".equals(action) ? 1 : 0);
+            if (weight > 0) {
+                weightByMovieId.merge(((Number) idObj).longValue(), weight, Math::max);
+            }
+        }
+        if (weightByMovieId.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<Movie> movies = movieRepository.findAllById(weightByMovieId.keySet());
+        if (movies == null || movies.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        Map<String, Integer> genreScores = new HashMap<>();
+        for (Movie movie : movies) {
+            if (movie == null || movie.getId() == null) {
+                continue;
+            }
+            int weight = weightByMovieId.getOrDefault(movie.getId(), 1);
+            for (String genre : parseGenreTokens(movie.getGenresText())) {
+                genreScores.merge(genre, weight, Integer::sum);
+            }
+        }
+
+        return genreScores.entrySet().stream()
+                .sorted((a, b) -> {
+                    int cmp = Integer.compare(b.getValue(), a.getValue());
+                    return cmp != 0 ? cmp : a.getKey().compareTo(b.getKey());
+                })
+                .limit(3)
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toList());
+    }
+
+    private List<String> parseGenreTokens(String rawGenres) {
+        if (rawGenres == null || rawGenres.isBlank()) {
+            return Collections.emptyList();
+        }
+        String normalized = rawGenres
+                .replaceAll("(?i)science\\s+fiction", "Science_Fiction")
+                .replaceAll("(?i)tv\\s+movie", "TV_Movie")
+                .replaceAll("(?i)sci-fi|scifi", "Science_Fiction")
+                .replace(",", " ");
+        List<String> genres = new ArrayList<>();
+        for (String token : normalized.trim().split("\\s+")) {
+            if (token.isBlank()) {
+                continue;
+            }
+            String clean = token.replace("_", " ").trim();
+            if (!clean.isEmpty() && !genres.contains(clean)) {
+                genres.add(clean);
+            }
+        }
+        return genres;
+    }
+
     private Long resolveUserId(HttpServletRequest request, Authentication authentication) {
+        if (request == null) {
+            return 0L;
+        }
         String xUserId = request.getHeader("X-User-Id");
         if (xUserId != null && !xUserId.isBlank()) {
             try {

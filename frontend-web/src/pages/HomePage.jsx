@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback } from 'react';
 import Navbar from '../components/Navbar';
 import HeroBanner from '../components/HeroBanner';
 import MovieRow from '../components/MovieRow';
-import ChatBot from '../components/ChatBot';
 import Top10Row from '../components/Top10Row';
 import { HeroBannerSkeleton, Top10RowSkeleton, MovieRowSkeleton } from '../components/skeleton/MovieSkeletons';
 import { Link, useNavigate } from 'react-router-dom';
@@ -153,7 +152,6 @@ export default function HomePage() {
             </button>
           </div>
         </main>
-        <ChatBot onSelectMovie={handleSelectMovie} />
       </div>
     );
   }
@@ -234,8 +232,6 @@ export default function HomePage() {
         )}
         </div>
       </main>
-
-      <ChatBot onSelectMovie={handleSelectMovie} />
 
       <footer className="relative border-t border-white/10 bg-[#09090A] py-10 px-6">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#9494a0]">

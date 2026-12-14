@@ -4,9 +4,11 @@ import com.moviestream.movie_service.controller.AdminMovieController;
 import com.moviestream.movie_service.controller.CollaborativeFilteringController;
 import com.moviestream.movie_service.controller.MovieController;
 import com.moviestream.movie_service.controller.RecommendationController;
+import com.moviestream.movie_service.dto.ChatHistoryItemDTO;
 import com.moviestream.movie_service.dto.CollaborativeRecommendationDTO;
 import com.moviestream.movie_service.dto.CollaborativeResponseDTO;
 import com.moviestream.movie_service.dto.MovieDTO;
+import com.moviestream.movie_service.dto.RecommendationRequestDTO;
 import com.moviestream.movie_service.entity.Movie;
 import com.moviestream.movie_service.repository.MovieRepository;
 import com.moviestream.movie_service.repository.MovieSpecification;
@@ -28,6 +30,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -454,6 +457,99 @@ class MovieServiceTests {
             assertNotNull(ctx.getBean(AdminMovieController.class));
             assertNotNull(ctx.getBean(CollaborativeFilteringController.class));
         }
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/recommendation/chat chuyển tiếp đầy đủ chat_history và conversation_summary sang AI Service")
+    @SuppressWarnings("unchecked")
+    void testProcessChatForwardsChatHistoryAndSummary() {
+        syncedPayloads.clear();
+
+        RecommendationRequestDTO chatReq = new RecommendationRequestDTO("còn phim nào khác không?", "Hào hứng", 3);
+        chatReq.setConversationSummary("Người dùng đang tìm phim hành động Mỹ.");
+        chatReq.setChatHistory(List.of(
+                new ChatHistoryItemDTO("user", "Tìm phim hành động Mỹ", List.of(), List.of()),
+                new ChatHistoryItemDTO("assistant", "Gợi ý cho bạn", List.of(101L, 102L), List.of("John Wick", "Mad Max"))
+        ));
+
+        ResponseEntity<Object> res = recommendationController.processChat(chatReq);
+        assertEquals(HttpStatus.OK, res.getStatusCode());
+        assertEquals(1, syncedPayloads.size());
+
+        Map<String, Object> forwarded = (Map<String, Object>) syncedPayloads.get(0);
+        assertEquals("còn phim nào khác không?", forwarded.get("user_query"));
+        assertEquals("Người dùng đang tìm phim hành động Mỹ.", forwarded.get("conversation_summary"));
+
+        List<Map<String, Object>> forwardedHistory = (List<Map<String, Object>>) forwarded.get("chat_history");
+        assertNotNull(forwardedHistory);
+        assertEquals(2, forwardedHistory.size());
+        assertEquals("assistant", forwardedHistory.get(1).get("role"));
+        assertEquals(List.of(101L, 102L), forwardedHistory.get(1).get("recommended_movie_ids"));
+        assertEquals(List.of("John Wick", "Mad Max"), forwardedHistory.get(1).get("recommended_movie_titles"));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/recommendation/chat tự động nạp user_history và suy luận user_favorite_genres cho user đã đăng nhập")
+    @SuppressWarnings("unchecked")
+    void testProcessChatEnrichesAuthenticatedUserProfileForRocchio() {
+        movieStore.put(101L, createMovie(101L, "Interstellar", "Science Fiction Drama", 8.7, 98.0, "released"));
+        movieStore.put(102L, createMovie(102L, "Dune", "Science Fiction Adventure", 8.5, 95.0, "released"));
+        movieStore.put(103L, createMovie(103L, "Bad Horror", "Horror", 4.0, 20.0, "released"));
+
+        List<Map<String, Object>> capturedAiBodies = new ArrayList<>();
+        AtomicBoolean interactionOffline = new AtomicBoolean(false);
+
+        RestTemplate mockRest = new RestTemplate() {
+            @Override
+            public <T> ResponseEntity<T> exchange(String url, HttpMethod method, HttpEntity<?> requestEntity, Class<T> responseType, Object... uriVariables) {
+                if (interactionOffline.get()) {
+                    throw new ResourceAccessException("interaction-service offline");
+                }
+                assertTrue(url.contains("/internal/users/7/profile"));
+                Map<String, Object> profileBody = Map.of(
+                        "userId", 7L,
+                        "items", List.of(
+                                Map.of("movieId", 101L, "action", "like"),
+                                Map.of("movieId", 102L, "action", "watch"),
+                                Map.of("movieId", 103L, "action", "dislike")
+                        )
+                );
+                return ResponseEntity.ok((T) profileBody);
+            }
+
+            @Override
+            public <T> ResponseEntity<T> postForEntity(String url, Object request, Class<T> responseType, Object... uriVariables) {
+                HttpEntity<?> entity = (HttpEntity<?>) request;
+                capturedAiBodies.add((Map<String, Object>) entity.getBody());
+                return ResponseEntity.ok((T) Map.of("status", "success", "personalized", true));
+            }
+        };
+
+        RecommendationController recCtrl = new RecommendationController(movieRepository, jwtService, mockRest);
+        MockHttpServletRequest httpReq = new MockHttpServletRequest();
+        httpReq.addHeader("X-User-Id", "7");
+
+        findAllByIdCallCount.set(0);
+        RecommendationRequestDTO chatReq = new RecommendationRequestDTO("gợi ý phim hay cuối tuần", "Thư giãn", 3);
+        ResponseEntity<Object> okRes = recCtrl.processChat(chatReq, httpReq, null);
+        assertEquals(HttpStatus.OK, okRes.getStatusCode());
+        assertEquals(1, findAllByIdCallCount.get(), "Phải suy luận thể loại yêu thích bằng 1 truy vấn batch findAllById");
+
+        Map<String, Object> sent = capturedAiBodies.get(0);
+        List<Map<String, Object>> userHistory = (List<Map<String, Object>>) sent.get("user_history");
+        assertEquals(3, userHistory.size());
+
+        List<String> favGenres = (List<String>) sent.get("user_favorite_genres");
+        assertFalse(favGenres.isEmpty());
+        assertEquals("Science Fiction", favGenres.get(0));
+        assertFalse(favGenres.contains("Horror"), "Phim dislike không được cộng điểm vào thể loại yêu thích");
+
+        // Khi interaction-service tat, chatbot van hoat dong binh thuong khong bi loi 500
+        interactionOffline.set(true);
+        ResponseEntity<Object> fallbackRes = recCtrl.processChat(chatReq, httpReq, null);
+        assertEquals(HttpStatus.OK, fallbackRes.getStatusCode());
+        List<Map<String, Object>> emptyHist = (List<Map<String, Object>>) capturedAiBodies.get(1).get("user_history");
+        assertTrue(emptyHist.isEmpty());
     }
 
     // Ham ho tro va dynamic proxy cho kiem thu
