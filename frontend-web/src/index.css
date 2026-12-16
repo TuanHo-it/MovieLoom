@@ -1,16 +1,93 @@
 @import "tailwindcss";
 
-@theme {
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-base: #09090a;
+  --bg-elevated: #121215;
+  --bg-overlay: #18181c;
+  --bg-subtle: rgba(255, 255, 255, 0.06);
+  --bg-subtle-hover: rgba(255, 255, 255, 0.10);
+  --bg-header: rgba(9, 9, 10, 0.85);
+  --bg-header-scrolled: rgba(9, 9, 10, 0.95);
+  --text-primary: #f4f4f6;
+  --text-secondary: #d4d4dc;
+  --text-muted: #9a9aa6;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --accent: #ffb800;
+  --accent-bright: #ffd34d;
+  --accent-text: #ffb800;
+  --accent-text-strong: #ffd34d;
+  --accent-soft: rgba(255, 184, 0, 0.12);
+  --accent-border: rgba(255, 184, 0, 0.32);
+  --card-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  --scrollbar-track: #09090a;
+  --scrollbar-thumb: #27272e;
+  --skeleton-bg: rgba(255, 255, 255, 0.05);
+  --skeleton-shine: rgba(255, 255, 255, 0.08);
+  --divider-color: rgba(255, 255, 255, 0.10);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-base: #f6f6f3;
+  --bg-elevated: #ffffff;
+  --bg-overlay: #eeede8;
+  --bg-subtle: rgba(15, 23, 42, 0.05);
+  --bg-subtle-hover: rgba(15, 23, 42, 0.09);
+  --bg-header: rgba(255, 255, 255, 0.88);
+  --bg-header-scrolled: rgba(255, 255, 255, 0.96);
+  --text-primary: #141418;
+  --text-secondary: #3f3f4a;
+  --text-muted: #646474;
+  --border-subtle: rgba(15, 23, 42, 0.10);
+  --border-strong: rgba(15, 23, 42, 0.18);
+  --accent: #ffb800;
+  --accent-bright: #f59e0b;
+  --accent-text: #b45309;
+  --accent-text-strong: #92400e;
+  --accent-soft: rgba(217, 119, 6, 0.10);
+  --accent-border: rgba(217, 119, 6, 0.30);
+  --card-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --scrollbar-track: #eeede8;
+  --scrollbar-thumb: #c4c4ce;
+  --skeleton-bg: rgba(15, 23, 42, 0.07);
+  --skeleton-shine: rgba(255, 255, 255, 0.65);
+  --divider-color: rgba(15, 23, 42, 0.10);
+}
+
+@theme inline {
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-display: "Outfit", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-brand: #ffb800;
-  --color-brand-bright: #ffd34d;
-  --color-surface-base: #09090a;
-  --color-surface-elevated: #121215;
-  --color-surface-overlay: #18181c;
-  --color-text-muted: #9a9aa6;
+  --color-brand: var(--accent);
+  --color-brand-bright: var(--accent-bright);
+  --color-brand-text: var(--accent-text);
+  --color-brand-text-strong: var(--accent-text-strong);
+  --color-brand-soft: var(--accent-soft);
+  --color-brand-border: var(--accent-border);
+  --color-surface-base: var(--bg-base);
+  --color-surface-elevated: var(--bg-elevated);
+  --color-surface-overlay: var(--bg-overlay);
+  --color-surface-subtle: var(--bg-subtle);
+  --color-surface-subtle-hover: var(--bg-subtle-hover);
+  --color-ink-primary: var(--text-primary);
+  --color-ink-secondary: var(--text-secondary);
+  --color-ink-muted: var(--text-muted);
+  --color-line-subtle: var(--border-subtle);
+  --color-line-strong: var(--border-strong);
+  --color-text-muted: var(--text-muted);
+}
+
+body {
+  background-color: var(--bg-base);
+  color: var(--text-primary);
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 /* Vien focus ban phim ro rang theo mau nhan MovieLoom */
@@ -117,16 +194,16 @@ select:focus-visible,
 }
 
 ::-webkit-scrollbar-track {
-  background: #09090a;
+  background: var(--scrollbar-track);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #27272e;
+  background: var(--scrollbar-thumb);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #ffb800;
+  background: var(--accent);
 }
 
 .animate-card-in {
@@ -155,7 +232,7 @@ select:focus-visible,
 .skeleton-shimmer {
   position: relative;
   overflow: hidden;
-  background-color: rgba(255, 255, 255, 0.04);
+  background-color: var(--skeleton-bg);
 }
 
 .skeleton-shimmer::after {
@@ -165,7 +242,7 @@ select:focus-visible,
   transform: translateX(-100%);
   background-image: linear-gradient(90deg,
       transparent 0%,
-      rgba(255, 255, 255, 0.06) 50%,
+      var(--skeleton-shine) 50%,
       transparent 100%);
   animation: shimmer 1.8s infinite;
 }

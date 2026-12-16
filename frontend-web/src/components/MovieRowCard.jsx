@@ -134,11 +134,14 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
     <article
       className="
         group relative select-none overflow-hidden rounded-2xl
-        border border-white/10 bg-gradient-to-b from-[#17171c] to-[#0f0f13]
+        border border-line-subtle bg-surface-elevated
+        dark:bg-gradient-to-b dark:from-[#17171c] dark:to-[#0f0f13]
+        shadow-sm light:shadow-black/5
         transition-all duration-300 ease-out
-        hover:-translate-y-1.5 hover:border-[#ffb800]/50
-        focus-within:-translate-y-1.5 focus-within:border-[#ffb800]/60
-        hover:shadow-[0_16px_36px_-10px_rgba(255,184,0,0.25),0_8px_20px_-6px_rgba(0,0,0,0.8)]
+        hover:-translate-y-1.5 hover:border-brand-border
+        focus-within:-translate-y-1.5 focus-within:border-brand-border
+        hover:shadow-[0_14px_30px_-10px_rgba(255,184,0,0.22),0_6px_16px_-6px_rgba(0,0,0,0.18)]
+        dark:hover:shadow-[0_16px_36px_-10px_rgba(255,184,0,0.25),0_8px_20px_-6px_rgba(0,0,0,0.8)]
         w-full h-full flex flex-col justify-between
       "
     >
@@ -166,7 +169,7 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
           "
         />
 
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0f0f13] via-transparent to-transparent opacity-80" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent dark:from-[#0f0f13] opacity-75" />
 
         {/* Nhan trang thai hoac diem danh gia goc tren trai */}
         {isUpcoming ? (
@@ -238,15 +241,15 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
       {/* Thong tin tom tat ben duoi */}
       <div className="p-3 flex flex-col justify-between flex-1">
         <div>
-          <h3 className="truncate text-xs sm:text-sm font-bold text-[#f4f4f6] group-hover:text-[#ffd34d] transition-colors duration-200">
+          <h3 className="truncate text-xs sm:text-sm font-bold text-ink-primary group-hover:text-brand-text transition-colors duration-200">
             {movie.title}
           </h3>
 
-          <div className="mt-1.5 flex items-center justify-between text-xs text-[#9a9aa6] font-mono">
-            <span className="truncate max-w-[65%] text-[#9a9aa6] font-sans">{genres}</span>
+          <div className="mt-1.5 flex items-center justify-between text-xs text-ink-muted font-mono">
+            <span className="truncate max-w-[65%] text-ink-muted font-sans">{genres}</span>
             {releaseYear && (
-              <span className={`shrink-0 flex items-center gap-1 ${isUpcoming ? 'text-[#ffd34d] font-bold' : ''}`}>
-                <Calendar size={11} className="text-[#ffb800]/80" />
+              <span className={`shrink-0 flex items-center gap-1 ${isUpcoming ? 'text-brand-text font-bold' : ''}`}>
+                <Calendar size={11} className="text-brand-text/80" />
                 {releaseYear}
               </span>
             )}

@@ -32,12 +32,13 @@ export default function MovieCard({ movie, onSelectMovie }) {
       }}
       aria-label={`Xem chi tiết phim ${movie.title}`}
       className="
-        block relative my-2.5 p-4 rounded-2xl text-white font-sans cursor-pointer select-none
-        bg-gradient-to-b from-[#17171c] to-[#0f0f13]
-        border border-white/10 overflow-hidden
+        block relative my-2.5 p-4 rounded-2xl text-ink-primary font-sans cursor-pointer select-none
+        bg-surface-overlay/70 dark:bg-gradient-to-b dark:from-[#17171c] dark:to-[#0f0f13]
+        border border-line-subtle overflow-hidden
         transition-all duration-300 ease-out group
-        hover:border-[#ffb800]/50 hover:-translate-y-1
-        hover:shadow-[0_14px_34px_-10px_rgba(255,184,0,0.3),0_4px_16px_-6px_rgba(0,0,0,0.7)]
+        hover:border-brand-border hover:-translate-y-1
+        hover:shadow-[0_14px_34px_-10px_rgba(255,184,0,0.22),0_4px_16px_-6px_rgba(0,0,0,0.18)]
+        dark:hover:shadow-[0_14px_34px_-10px_rgba(255,184,0,0.3),0_4px_16px_-6px_rgba(0,0,0,0.7)]
         active:translate-y-0 active:scale-[0.995]
       "
     >
@@ -47,11 +48,11 @@ export default function MovieCard({ movie, onSelectMovie }) {
         bg-[#ffb800]/10 blur-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-500
       " />
 
-      {/* Phan dau: poster, tieu de va diem phu hop */}
+      {/* Phan dau: poster, tieu de */}
       <div className="flex items-start gap-3 mb-2.5">
         <div className="
           relative shrink-0 w-12 h-16 rounded-lg overflow-hidden bg-black/60
-          ring-1 ring-white/15 group-hover:ring-[#ffb800]/60
+          ring-1 ring-line-strong group-hover:ring-brand-border
           shadow-md transition-all duration-300
         ">
           <img
@@ -65,21 +66,21 @@ export default function MovieCard({ movie, onSelectMovie }) {
 
         <div className="flex-1 min-w-0">
           <h4 className="
-            font-bold text-sm sm:text-base text-[#f4f4f6] leading-snug
-            group-hover:text-[#ffd34d] transition-colors duration-300
+            font-bold text-sm sm:text-base text-ink-primary leading-snug
+            group-hover:text-brand-text transition-colors duration-300
             line-clamp-2
           ">
             {movie.title}
           </h4>
 
-          <div className="mt-1 flex items-center gap-2 text-xs text-[#9a9aa6]">
+          <div className="mt-1 flex items-center gap-2 text-xs text-ink-muted">
             {releaseYear && (
               <span className="flex items-center gap-1 font-mono">
-                <Calendar size={11} className="text-[#ffb800]/80" />
+                <Calendar size={11} className="text-brand-text/80" />
                 {releaseYear}
               </span>
             )}
-            <span className="hidden sm:flex items-center gap-1 text-[#9a9aa6]">
+            <span className="hidden sm:flex items-center gap-1 text-ink-muted">
               <Film size={11} /> Phim đề xuất
             </span>
           </div>
@@ -94,8 +95,8 @@ export default function MovieCard({ movie, onSelectMovie }) {
           ))}
           {genres.length > 3 && (
             <span className="
-              px-2 py-0.5 rounded-md text-[10px] font-semibold text-[#8f8f98]
-              bg-white/5 border border-white/10
+              px-2 py-0.5 rounded-md text-[10px] font-semibold text-ink-muted
+              bg-surface-subtle border border-line-subtle
             ">
               +{genres.length - 3}
             </span>
@@ -105,22 +106,22 @@ export default function MovieCard({ movie, onSelectMovie }) {
 
       {/* Dao dien va dien vien */}
       {(director || topCast) && (
-        <div className="text-xs text-[#9a9aa6] space-y-1.5 mb-1">
+        <div className="text-xs text-ink-muted space-y-1.5 mb-1">
           {director && (
             <p className="flex items-center gap-1.5">
-              <span className="shrink-0 w-4 h-4 rounded-md bg-[#ffb800]/10 flex items-center justify-center">
-                <Clapperboard size={10} className="text-[#ffb800]" />
+              <span className="shrink-0 w-4 h-4 rounded-md bg-brand-soft flex items-center justify-center">
+                <Clapperboard size={10} className="text-brand-text" />
               </span>
-              <span className="font-semibold text-[#f4f4f6] shrink-0">Đạo diễn:</span>
+              <span className="font-semibold text-ink-primary shrink-0">Đạo diễn:</span>
               <span className="truncate">{director}</span>
             </p>
           )}
           {topCast && (
             <p className="flex items-center gap-1.5">
-              <span className="shrink-0 w-4 h-4 rounded-md bg-[#ffb800]/10 flex items-center justify-center">
-                <User size={10} className="text-[#ffb800]" />
+              <span className="shrink-0 w-4 h-4 rounded-md bg-brand-soft flex items-center justify-center">
+                <User size={10} className="text-brand-text" />
               </span>
-              <span className="font-semibold text-[#f4f4f6] shrink-0">Diễn viên:</span>
+              <span className="font-semibold text-ink-primary shrink-0">Diễn viên:</span>
               <span className="truncate">{topCast}</span>
             </p>
           )}
@@ -130,8 +131,8 @@ export default function MovieCard({ movie, onSelectMovie }) {
       {/* Tom tat phim */}
       {movie.overview && (
         <p className="
-          text-xs text-[#b7b2a6] line-clamp-2 leading-relaxed
-          border-t border-white/[0.06] pt-2.5 mt-2.5
+          text-xs text-ink-secondary line-clamp-2 leading-relaxed
+          border-t border-line-subtle pt-2.5 mt-2.5
         ">
           {movie.overview}
         </p>
@@ -140,7 +141,7 @@ export default function MovieCard({ movie, onSelectMovie }) {
       {/* Goi y hanh dong khi hover */}
       <div className="
         touch-visible flex items-center justify-end gap-1 mt-2
-        text-xs font-bold text-[#ffb800]
+        text-xs font-bold text-brand-text
         opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0
         transition-all duration-300
       ">

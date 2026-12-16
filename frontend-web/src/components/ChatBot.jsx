@@ -272,20 +272,20 @@ export default function ChatBot({ onSelectMovie }) {
           id="movieloom-chatbot-panel"
           role="dialog"
           aria-label="Trợ lý MovieLoom"
-          className="fixed inset-x-3 bottom-20 top-20 sm:static sm:w-[400px] sm:h-[520px] max-h-[calc(100dvh-6rem)] bg-[#121215] border border-white/10 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col sm:mb-4"
+          className="fixed inset-x-3 bottom-20 top-20 sm:static sm:w-[400px] sm:h-[520px] max-h-[calc(100dvh-6rem)] bg-surface-elevated border border-line-strong rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.22)] dark:shadow-[0_20px_50px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col sm:mb-4"
         >
 
           {/* Tieu de widget */}
-          <div className="bg-gradient-to-r from-[#17171c] via-[#121215] to-[#0a0a0d] p-3.5 border-b border-white/10 flex items-center justify-between">
+          <div className="bg-surface-elevated dark:bg-gradient-to-r dark:from-[#17171c] dark:via-[#121215] dark:to-[#0a0a0d] p-3.5 border-b border-line-subtle flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="p-1.5 bg-[#ffb800]/15 border border-[#ffb800]/30 rounded-lg text-[#ffd34d]">
+              <div className="p-1.5 bg-brand-soft border border-brand-border rounded-lg text-brand-text">
                 <Film className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-display font-bold text-sm text-white flex items-center gap-1.5">
-                  Trợ lý MovieLoom <Sparkles className="w-3.5 h-3.5 text-[#ffb800]" />
+                <h3 className="font-display font-bold text-sm text-ink-primary flex items-center gap-1.5">
+                  Trợ lý MovieLoom <Sparkles className="w-3.5 h-3.5 text-brand-text" />
                 </h3>
-                <p className="text-xs text-[#9a9aa6]">
+                <p className="text-xs text-ink-muted">
                   {isPersonalized || isAuthenticated
                     ? 'Cá nhân hóa theo gu & tâm trạng của bạn'
                     : 'Gợi ý phim theo gu & tâm trạng'}
@@ -298,7 +298,7 @@ export default function ChatBot({ onSelectMovie }) {
                 aria-label="Chọn tâm trạng xem phim"
                 value={selectedMood}
                 onChange={(e) => setSelectedMood(e.target.value)}
-                className="bg-[#18181c] text-xs text-[#ffd34d] font-medium focus:outline-none cursor-pointer rounded-md px-2 py-1 border border-white/10"
+                className="bg-surface-overlay text-xs text-brand-text font-medium focus:outline-none cursor-pointer rounded-md px-2 py-1 border border-line-subtle"
               >
                 <option value="Bình thường">😐 Thường</option>
                 <option value="Hào hứng">🔥 Hào hứng</option>
@@ -314,7 +314,7 @@ export default function ChatBot({ onSelectMovie }) {
                   aria-label="Bắt đầu cuộc trò chuyện mới"
                   onClick={handleResetChat}
                   disabled={loading}
-                  className="text-gray-400 hover:text-[#ffd34d] disabled:opacity-40 p-1 rounded-lg transition cursor-pointer"
+                  className="text-ink-muted hover:text-brand-text disabled:opacity-40 p-1 rounded-lg transition cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4" />
                 </button>
@@ -324,7 +324,7 @@ export default function ChatBot({ onSelectMovie }) {
                 type="button"
                 aria-label="Đóng cửa sổ trợ lý"
                 onClick={() => setIsOpen(false)}
-                className="text-gray-400 hover:text-white p-1 rounded-lg transition cursor-pointer"
+                className="text-ink-muted hover:text-ink-primary p-1 rounded-lg transition cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -334,7 +334,7 @@ export default function ChatBot({ onSelectMovie }) {
           {/* Danh sach tin nhan */}
           <div
             aria-live="polite"
-            className="flex-1 overflow-y-auto p-3 space-y-3 bg-[#0a0a0d]/80 text-xs"
+            className="flex-1 overflow-y-auto p-3 space-y-3 bg-surface-base/90 text-xs"
           >
             {messages.map((msg, index) => (
               <div
@@ -342,15 +342,15 @@ export default function ChatBot({ onSelectMovie }) {
                 className={`flex gap-2 ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
               >
                 {msg.sender === 'ai' && (
-                  <div className="w-6 h-6 rounded-full bg-[#ffb800]/10 border border-[#ffb800]/30 flex items-center justify-center shrink-0">
-                    <Bot className="w-3.5 h-3.5 text-[#ffb800]" />
+                  <div className="w-6 h-6 rounded-full bg-brand-soft border border-brand-border flex items-center justify-center shrink-0">
+                    <Bot className="w-3.5 h-3.5 text-brand-text" />
                   </div>
                 )}
 
                 <div
                   className={`max-w-[85%] rounded-xl p-3 leading-relaxed ${msg.sender === 'user'
                     ? 'bg-[#ffb800] text-[#09090a] font-semibold rounded-br-none'
-                    : 'bg-[#18181c] text-gray-200 border border-white/10 rounded-bl-none'
+                    : 'bg-surface-elevated text-ink-primary border border-line-subtle rounded-bl-none shadow-sm dark:shadow-none'
                     }`}
                 >
                   <div className="text-xs sm:text-sm leading-relaxed">
@@ -358,7 +358,7 @@ export default function ChatBot({ onSelectMovie }) {
                       components={{
                         strong: ({ node, ...props }) => (
                           <strong
-                            className={`font-bold ${msg.sender === 'user' ? 'text-[#09090a] underline' : 'text-[#ffb800]'}`}
+                            className={`font-bold ${msg.sender === 'user' ? 'text-[#09090a] underline' : 'text-brand-text'}`}
                             {...props}
                           />
                         ),
@@ -373,8 +373,8 @@ export default function ChatBot({ onSelectMovie }) {
 
                   {/* Danh sach phim de xuat */}
                   {msg.movies && msg.movies.length > 0 && (
-                    <div className="mt-2 pt-2 border-t border-white/10 space-y-1.5">
-                      <p className="text-xs font-bold text-[#ffb800] tracking-wide">
+                    <div className="mt-2 pt-2 border-t border-line-subtle space-y-1.5">
+                      <p className="text-xs font-bold text-brand-text tracking-wide">
                         {msg.ragMode === 'compare'
                           ? 'Phim đang so sánh:'
                           : msg.ragMode === 'movie_qa'
@@ -395,8 +395,8 @@ export default function ChatBot({ onSelectMovie }) {
                 </div>
 
                 {msg.sender === 'user' && (
-                  <div className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center shrink-0">
-                    <User className="w-3.5 h-3.5 text-gray-300" />
+                  <div className="w-6 h-6 rounded-full bg-surface-subtle border border-line-subtle flex items-center justify-center shrink-0">
+                    <User className="w-3.5 h-3.5 text-ink-secondary" />
                   </div>
                 )}
               </div>
@@ -404,14 +404,14 @@ export default function ChatBot({ onSelectMovie }) {
 
             {showQuickPrompts && (
               <div className="pl-8 pt-1">
-                <p className="text-[11px] text-[#9a9aa6] mb-1.5">Gợi ý nhanh:</p>
+                <p className="text-[11px] text-ink-muted mb-1.5">Gợi ý nhanh:</p>
                 <div className="flex flex-wrap gap-1.5">
                   {QUICK_PROMPT_CHIPS.map((promptText) => (
                     <button
                       key={promptText}
                       type="button"
                       onClick={() => sendQuery(promptText)}
-                      className="text-[11px] text-[#ffd34d] bg-[#ffb800]/10 hover:bg-[#ffb800]/20 border border-[#ffb800]/30 hover:border-[#ffb800]/60 rounded-full px-2.5 py-1 transition cursor-pointer"
+                      className="text-[11px] text-brand-text bg-brand-soft hover:bg-[#ffb800]/20 border border-brand-border rounded-full px-2.5 py-1 transition cursor-pointer"
                     >
                       {promptText}
                     </button>
@@ -422,14 +422,14 @@ export default function ChatBot({ onSelectMovie }) {
 
             {showFollowUpChips && (
               <div className="pl-8 pt-1">
-                <p className="text-[11px] text-[#9a9aa6] mb-1.5">Hỏi tiếp:</p>
+                <p className="text-[11px] text-ink-muted mb-1.5">Hỏi tiếp:</p>
                 <div className="flex flex-wrap gap-1.5">
                   {getFollowUpChips(latestMessage.movies, latestMessage.ragMode).map((followUpText) => (
                     <button
                       key={followUpText}
                       type="button"
                       onClick={() => sendQuery(followUpText)}
-                      className="text-[11px] text-gray-200 hover:text-[#ffd34d] bg-[#18181c] hover:bg-[#ffb800]/15 border border-white/10 hover:border-[#ffb800]/50 rounded-full px-2.5 py-1 transition cursor-pointer"
+                      className="text-[11px] text-ink-secondary hover:text-brand-text bg-surface-elevated hover:bg-brand-soft border border-line-subtle hover:border-brand-border rounded-full px-2.5 py-1 transition cursor-pointer"
                     >
                       {followUpText}
                     </button>
@@ -439,9 +439,9 @@ export default function ChatBot({ onSelectMovie }) {
             )}
 
             {loading && (
-              <div className="flex gap-2 items-center text-gray-400 text-xs">
-                <Bot className="w-4 h-4 text-[#ffb800] animate-pulse" />
-                <span className="bg-[#18181c] px-3 py-1.5 rounded-xl text-xs border border-white/5">
+              <div className="flex gap-2 items-center text-ink-muted text-xs">
+                <Bot className="w-4 h-4 text-brand-text animate-pulse" />
+                <span className="bg-surface-elevated px-3 py-1.5 rounded-xl text-xs border border-line-subtle">
                   Đang tìm phim phù hợp cho bạn...
                 </span>
               </div>
@@ -450,7 +450,7 @@ export default function ChatBot({ onSelectMovie }) {
           </div>
 
           {/* Form nhap tin nhan */}
-          <form onSubmit={handleSendMessage} className="p-2.5 bg-[#121215] border-t border-white/10 flex gap-2">
+          <form onSubmit={handleSendMessage} className="p-2.5 bg-surface-elevated border-t border-line-subtle flex gap-2">
             <input
               ref={inputRef}
               type="text"
@@ -458,7 +458,7 @@ export default function ChatBot({ onSelectMovie }) {
               value={inputQuery}
               onChange={(e) => setInputQuery(e.target.value)}
               placeholder="Nhập phim bạn muốn tìm (vd: phim học đường Mỹ)..."
-              className="flex-1 bg-[#18181c] text-white placeholder-[#9a9aa6] text-base sm:text-xs rounded-lg px-3 py-2 border border-white/10 focus:outline-none focus:border-[#ffb800]/60"
+              className="flex-1 bg-surface-overlay text-ink-primary placeholder-ink-muted text-base sm:text-xs rounded-lg px-3 py-2 border border-line-subtle focus:outline-none focus:border-brand-border"
             />
             <button
               type="submit"

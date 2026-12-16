@@ -118,23 +118,23 @@ export default function HybridRecommendationRow({ showTopDivider = false, onVisi
     return (
         <>
             {showTopDivider && (
-                <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+                <div className="h-px bg-gradient-to-r from-transparent via-line-subtle to-transparent" />
             )}
 
             {loading ? (
                 <MovieRowSkeleton titleWidth="w-56" subtitleWidth="w-80" />
             ) : error ? (
-                <section className="font-sans rounded-2xl bg-[#121215] border border-white/10 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <section className="font-sans rounded-2xl bg-surface-elevated border border-line-subtle px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                        <h3 className="text-sm sm:text-base font-bold text-white">{rowTitle}</h3>
-                        <p className="text-xs text-[#9494a0] mt-0.5">
+                        <h3 className="text-sm sm:text-base font-bold text-ink-primary">{rowTitle}</h3>
+                        <p className="text-xs text-ink-muted mt-0.5">
                             Chưa tải được danh sách gợi ý lúc này.
                         </p>
                     </div>
                     <button
                         type="button"
                         onClick={loadRecommendations}
-                        className="self-start sm:self-auto inline-flex items-center gap-1.5 rounded-xl bg-white/5 hover:bg-[#ffb800] text-white hover:text-[#09090A] border border-white/10 hover:border-[#ffb800] px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer"
+                        className="self-start sm:self-auto inline-flex items-center gap-1.5 rounded-xl bg-surface-subtle hover:bg-[#ffb800] text-ink-primary hover:text-[#09090A] border border-line-subtle hover:border-[#ffb800] px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer"
                     >
                         <RotateCw size={13} />
                         Thử lại

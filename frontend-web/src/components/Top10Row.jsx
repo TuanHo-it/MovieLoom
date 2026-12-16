@@ -90,7 +90,7 @@ function Top3Card({ movie, rank, onSelectMovie }) {
 
     return (
         <article
-            className="relative flex gap-3.5 sm:gap-4 p-3.5 sm:p-4 rounded-2xl bg-[#121215] border border-white/10 hover:border-[#ffb800]/50 focus-within:border-[#ffb800]/60 hover:bg-[#16161b] transition-all duration-300 group shadow-xl sm:min-h-[240px]"
+            className="relative flex gap-3.5 sm:gap-4 p-3.5 sm:p-4 rounded-2xl bg-surface-elevated border border-line-subtle hover:border-brand-border focus-within:border-brand-border hover:bg-surface-overlay/50 transition-all duration-300 group shadow-lg light:shadow-black/5 sm:min-h-[240px]"
         >
             <Link
                 to={detailHref}
@@ -130,18 +130,18 @@ function Top3Card({ movie, rank, onSelectMovie }) {
                         className={`inline-flex items-center px-2.5 py-0.5 mb-1.5 text-xs font-black font-mono rounded ${
                             rank === 1
                                 ? 'bg-[#ffb800] text-[#09090A]'
-                                : 'bg-[#ffb800]/15 text-[#ffd34d] border border-[#ffb800]/35'
+                                : 'bg-brand-soft text-brand-text border border-brand-border'
                         }`}
                     >
                         #{rank}
                     </span>
 
-                    <h3 className="font-bold text-base text-white truncate group-hover:text-[#ffd34d] transition-colors">
+                    <h3 className="font-bold text-base text-ink-primary truncate group-hover:text-brand-text transition-colors">
                         {movie.title}
                     </h3>
 
                     {(year || runtime) && (
-                        <div className="flex items-center gap-2 text-xs text-[#9494a0] font-mono mt-1">
+                        <div className="flex items-center gap-2 text-xs text-ink-muted font-mono mt-1">
                             {year && <span>{year}</span>}
                             {year && runtime && <span>•</span>}
                             {runtime && <span>{runtime}</span>}
@@ -150,24 +150,24 @@ function Top3Card({ movie, rank, onSelectMovie }) {
 
                     {rating && (
                         <div className="flex items-center gap-1.5 text-xs font-mono mt-2">
-                            <span className="flex items-center gap-1 text-white font-bold">
+                            <span className="flex items-center gap-1 text-ink-primary font-bold">
                                 <Star size={12} className="fill-[#ffb800] text-[#ffb800]" />
                                 {rating}
                             </span>
                             {voteCount && (
-                                <span className="text-[#9494a0]">({voteCount})</span>
+                                <span className="text-ink-muted">({voteCount})</span>
                             )}
                         </div>
                     )}
 
                     {movie.overview && (
-                        <p className="text-xs text-[#9494a0] line-clamp-3 leading-relaxed mt-2.5 border-t border-white/5 pt-2">
+                        <p className="text-xs text-ink-muted line-clamp-3 leading-relaxed mt-2.5 border-t border-line-subtle pt-2">
                             {movie.overview}
                         </p>
                     )}
                 </div>
 
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#ffb800] group-hover:text-[#ffd34d] transition mt-2">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand-text group-hover:text-brand-text-strong transition mt-2">
                     Xem chi tiết <ChevronRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
                 </span>
             </div>
@@ -191,21 +191,21 @@ export default function Top10Row({
     const next7 = movies.slice(3, 10);
 
     return (
-        <section className="font-sans text-white">
+        <section className="font-sans text-ink-primary">
             {/* Tieu de hang top 10 */}
             <div className="flex items-end justify-between mb-4">
                 <div>
                     <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight">
                         <Link
                             to={viewAllLink}
-                            className="group inline-flex items-center gap-2 text-white hover:text-[#ffb800] transition cursor-pointer rounded-md"
+                            className="group inline-flex items-center gap-2 text-ink-primary hover:text-brand-text transition cursor-pointer rounded-md"
                         >
                             <span className="w-1.5 h-5 bg-[#ffb800] rounded-sm" />
-                            {title} <ChevronRight size={20} className="text-[#ffb800] group-hover:translate-x-1 transition-transform" />
+                            {title} <ChevronRight size={20} className="text-brand-text group-hover:translate-x-1 transition-transform" />
                         </Link>
                     </h2>
                     {subtitle && (
-                        <p className="text-xs text-[#9a9aa6] mt-1 ml-3.5">
+                        <p className="text-xs text-ink-muted mt-1 ml-3.5">
                             {subtitle}
                         </p>
                     )}
@@ -214,7 +214,7 @@ export default function Top10Row({
                 {viewAllLink && (
                     <Link
                         to={viewAllLink}
-                        className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-[#ffb800] hover:text-[#ffd34d] hover:underline transition font-sans"
+                        className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-brand-text hover:text-brand-text-strong hover:underline transition font-sans"
                     >
                         Xem tất cả <ChevronRight size={14} />
                     </Link>
@@ -253,7 +253,7 @@ export default function Top10Row({
                                     }
                                 }}
                                 aria-label={`Hạng ${rank}: Xem chi tiết phim ${movie.title}`}
-                                className="rounded-xl overflow-hidden bg-[#121215] border border-white/10 hover:border-[#ffb800]/50 hover:bg-[#16161b] transition-all duration-300 cursor-pointer group flex flex-col justify-between shadow-md"
+                                className="rounded-xl overflow-hidden bg-surface-elevated border border-line-subtle hover:border-brand-border hover:bg-surface-overlay/50 transition-all duration-300 cursor-pointer group flex flex-col justify-between shadow-md light:shadow-black/5"
                             >
                                 {/* Poster kem nhan thu hang */}
                                 <div className="relative aspect-[2/3] w-full bg-black/60 overflow-hidden">
@@ -269,7 +269,7 @@ export default function Top10Row({
                                 </div>
 
                                 <div className="p-2.5 flex-1 flex items-center">
-                                    <h3 className="text-xs font-semibold text-white truncate group-hover:text-[#ffd34d] transition-colors">
+                                    <h3 className="text-xs font-semibold text-ink-primary truncate group-hover:text-brand-text transition-colors">
                                         {movie.title}
                                     </h3>
                                 </div>

@@ -96,19 +96,19 @@ export default function ActorPage() {
   }, [actorName]);
 
   return (
-    <div className="min-h-screen bg-[#07090E] text-white font-sans selection:bg-[#ffb800] selection:text-[#07090E]">
+    <div className="min-h-screen bg-surface-base text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#07090E]">
       <Navbar />
 
       <div className="max-w-6xl mx-auto px-4 sm:px-8 lg:px-12 pt-6 pb-16">
         <button
           onClick={() => navigate(-1)}
-          className="flex items-center gap-2 text-xs text-slate-500 hover:text-[#ffb800] transition mb-8 cursor-pointer font-mono"
+          className="flex items-center gap-2 text-xs text-ink-muted hover:text-brand-text transition mb-8 cursor-pointer font-mono"
         >
           <ArrowLeft size={15} /> Quay lại
         </button>
 
         {/* Thong tin dien vien */}
-        <div className="flex flex-col sm:flex-row items-center sm:items-end gap-7 pb-8 border-b border-white/[0.06] mb-10">
+        <div className="flex flex-col sm:flex-row items-center sm:items-end gap-7 pb-8 border-b border-line-subtle mb-10">
           <div className="shrink-0">
             {loadingActor ? (
               <Skeleton className="w-28 h-28 sm:w-36 sm:h-36 rounded-full" />
@@ -116,7 +116,7 @@ export default function ActorPage() {
               <img
                 src={actorInfo.profilePathLarge}
                 alt={actorName}
-                className="w-28 h-28 sm:w-36 sm:h-36 rounded-full object-cover border-2 border-white/10 shadow-2xl"
+                className="w-28 h-28 sm:w-36 sm:h-36 rounded-full object-cover border-2 border-line-strong shadow-2xl"
               />
             ) : (
               <ActorInitials name={actorName} size="lg" />
@@ -124,19 +124,19 @@ export default function ActorPage() {
           </div>
 
           <div className="text-center sm:text-left">
-            <p className="text-xs font-mono text-slate-500 uppercase tracking-widest mb-1">Diễn viên</p>
-            <h1 className="text-3xl sm:text-4xl font-black text-white">{actorName}</h1>
+            <p className="text-xs font-mono text-ink-muted uppercase tracking-widest mb-1">Diễn viên</p>
+            <h1 className="text-3xl sm:text-4xl font-black text-ink-primary">{actorName}</h1>
 
             {!loadingActor && actorInfo?.profilePathLarge && (
               <div className="mt-2">
-                <span className="text-xs border border-white/10 px-2.5 py-1 rounded-full text-slate-400">
+                <span className="text-xs border border-line-subtle px-2.5 py-1 rounded-full text-ink-muted">
                   Diễn viên điện ảnh
                 </span>
               </div>
             )}
 
-            <div className="mt-3 flex items-center justify-center sm:justify-start gap-1.5 text-sm text-slate-400">
-              <Film size={14} className="text-[#ffb800]" />
+            <div className="mt-3 flex items-center justify-center sm:justify-start gap-1.5 text-sm text-ink-secondary">
+              <Film size={14} className="text-brand-text" />
               <span>
                 {loadingMovies ? '...' : movies.length} phim trong kho dữ liệu
               </span>
@@ -146,7 +146,7 @@ export default function ActorPage() {
 
         {/* Danh sach phim da tham gia */}
         <div>
-          <h2 className="text-lg font-bold text-white mb-5">
+          <h2 className="text-lg font-bold text-ink-primary mb-5">
             Phim đã tham gia
           </h2>
 
@@ -157,9 +157,9 @@ export default function ActorPage() {
               ))}
             </div>
           ) : movies.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-white/[0.08] p-16 text-center">
+            <div className="rounded-2xl border border-dashed border-line-strong p-16 text-center">
               <p className="text-4xl mb-3">🎬</p>
-              <p className="text-slate-500 text-sm">Chưa tìm thấy phim nào trong kho dữ liệu.</p>
+              <p className="text-ink-muted text-sm">Chưa tìm thấy phim nào trong kho dữ liệu.</p>
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
@@ -173,7 +173,7 @@ export default function ActorPage() {
                   <div
                     key={movie.id}
                     onClick={() => navigate(`/movie/${movie.id}`)}
-                    className="group relative flex flex-col overflow-hidden rounded-xl border border-white/[0.06] bg-[#0d1117] hover:border-white/20 hover:-translate-y-1.5 hover:shadow-xl transition-all duration-300 cursor-pointer"
+                    className="group relative flex flex-col overflow-hidden rounded-xl border border-line-subtle bg-surface-elevated hover:border-brand-border hover:-translate-y-1.5 hover:shadow-xl transition-all duration-300 cursor-pointer"
                   >
                     <div className="relative aspect-[2/3] w-full overflow-hidden bg-black/60">
                       <img
@@ -185,7 +185,7 @@ export default function ActorPage() {
                         }}
                         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                       />
-                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0d1117] via-transparent to-transparent" />
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent dark:from-[#0d1117]" />
 
                       {rating && (
                         <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/70 text-[#ffd34d] text-[11px] font-mono font-bold backdrop-blur-sm flex items-center gap-0.5">
@@ -195,14 +195,14 @@ export default function ActorPage() {
                     </div>
 
                     <div className="p-3 flex flex-col gap-0.5">
-                      <h3 className="text-xs font-semibold text-white group-hover:text-[#ffd34d] transition-colors line-clamp-1">
+                      <h3 className="text-xs font-semibold text-ink-primary group-hover:text-brand-text transition-colors line-clamp-1">
                         {movie.title}
                       </h3>
-                      <div className="flex items-center justify-between text-[10px] text-slate-500">
+                      <div className="flex items-center justify-between text-[10px] text-ink-muted">
                         <span className="truncate max-w-[70%]">
                           {parseGenres(movie.genresText || movie.genres).slice(0, 2).join(' • ') || 'Điện ảnh'}
                         </span>
-                        {year && <span className="text-slate-400">{year}</span>}
+                        {year && <span className="text-ink-secondary">{year}</span>}
                       </div>
                     </div>
                   </div>

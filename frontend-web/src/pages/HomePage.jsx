@@ -8,6 +8,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, RotateCw } from 'lucide-react';
 import { apiUrl } from '../config/api';
 import HybridRecommendationRow from '../components/HybridRecommendationRow';
+import logoMark from '../assets/logo-mark.png';
 
 export default function HomePage() {
   const [heroFeaturedMovies, setHeroFeaturedMovies] = useState([]);
@@ -113,16 +114,16 @@ export default function HomePage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen relative bg-[#09090A] text-white font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
+      <div className="min-h-screen relative bg-surface-base text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
         <Navbar />
         <HeroBannerSkeleton />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 relative z-20 pb-16 space-y-12">
           <Top10RowSkeleton />
-          <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+          <div className="h-px bg-gradient-to-r from-transparent via-line-subtle to-transparent" />
           <MovieRowSkeleton titleWidth="w-56" subtitleWidth="w-80" />
-          <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+          <div className="h-px bg-gradient-to-r from-transparent via-line-subtle to-transparent" />
           <MovieRowSkeleton titleWidth="w-48" subtitleWidth="w-72" />
-          <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+          <div className="h-px bg-gradient-to-r from-transparent via-line-subtle to-transparent" />
           <MovieRowSkeleton titleWidth="w-64" subtitleWidth="w-80" />
         </div>
       </div>
@@ -131,15 +132,15 @@ export default function HomePage() {
 
   if (error) {
     return (
-      <div className="min-h-screen flex flex-col bg-[#09090A] text-white font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
+      <div className="min-h-screen flex flex-col bg-surface-base text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
         <Navbar />
         <main className="flex-1 flex items-center justify-center px-4 py-16">
-          <div className="max-w-md w-full rounded-2xl bg-[#121215] border border-white/10 p-6 sm:p-8 text-center shadow-2xl">
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-500/10 border border-red-500/25 text-red-400">
+          <div className="max-w-md w-full rounded-2xl bg-surface-elevated border border-line-subtle p-6 sm:p-8 text-center shadow-2xl">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-500/10 border border-red-500/25 text-red-500 dark:text-red-400">
               <AlertCircle size={22} />
             </div>
-            <h1 className="text-lg font-bold text-white">Không thể tải trang chủ</h1>
-            <p className="mt-2 text-sm text-[#9a9aa6] leading-relaxed">
+            <h1 className="text-lg font-bold text-ink-primary">Không thể tải trang chủ</h1>
+            <p className="mt-2 text-sm text-ink-muted leading-relaxed">
               {error}
             </p>
             <button
@@ -165,7 +166,7 @@ export default function HomePage() {
         : classicMovies;
 
   return (
-    <div className="min-h-screen relative bg-[#09090A] text-white font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
+    <div className="min-h-screen relative bg-surface-base text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
       <Navbar />
 
       <main>
@@ -201,7 +202,7 @@ export default function HomePage() {
         {upcomingMovies.length > 0 && (
           <>
             {(top10Movies.length > 0 || hasHybridRow) && (
-              <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+              <div className="h-px bg-gradient-to-r from-transparent via-line-subtle to-transparent" />
             )}
             <MovieRow
               title="Phim sắp ra rạp"
@@ -218,7 +219,7 @@ export default function HomePage() {
         {classicMovies.length > 0 && (
           <>
             {(top10Movies.length > 0 || hasHybridRow || upcomingMovies.length > 0) && (
-              <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+              <div className="h-px bg-gradient-to-r from-transparent via-line-subtle to-transparent" />
             )}
             <MovieRow
               title="Tuyển tập kinh điển được yêu thích"
@@ -233,32 +234,37 @@ export default function HomePage() {
         </div>
       </main>
 
-      <footer className="relative border-t border-white/10 bg-[#09090A] py-10 px-6">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#9494a0]">
+      <footer className="relative border-t border-line-subtle bg-surface-base py-10 px-6">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-ink-muted">
           <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 text-center sm:text-left">
-            <span className="text-sm font-black tracking-tight text-white">
-              Movie<span className="text-[#ffb800]">Loom</span>
+            <span className="inline-flex items-center gap-2 text-sm font-black tracking-tight text-ink-primary">
+              <img
+                src={logoMark}
+                alt="MovieLoom"
+                className="w-6 h-6 rounded-md object-cover ring-1 ring-black/10 dark:ring-white/10"
+              />
+              <span>Movie<span className="text-brand-text">Loom</span></span>
             </span>
-            <span className="hidden sm:inline text-white/20">•</span>
+            <span className="hidden sm:inline text-line-strong">•</span>
             <span>Khám phá phim hợp gu &amp; đặt vé trực tuyến</span>
           </div>
 
           <nav className="flex flex-wrap items-center justify-center gap-5">
-            <Link to="/movies" className="hover:text-white transition-colors">
+            <Link to="/movies" className="hover:text-ink-primary transition-colors">
               Kho phim
             </Link>
-            <Link to="/movies?status=released" className="hover:text-white transition-colors">
+            <Link to="/movies?status=released" className="hover:text-ink-primary transition-colors">
               Đang chiếu
             </Link>
-            <Link to="/movies?status=upcoming" className="hover:text-white transition-colors">
+            <Link to="/movies?status=upcoming" className="hover:text-ink-primary transition-colors">
               Sắp chiếu
             </Link>
-            <Link to="/movies?sortBy=voteAverage" className="hover:text-white transition-colors">
+            <Link to="/movies?sortBy=voteAverage" className="hover:text-ink-primary transition-colors">
               Đánh giá cao
             </Link>
           </nav>
 
-          <p className="font-mono text-xs text-[#828290]">
+          <p className="font-mono text-xs text-ink-muted">
             © 2026 MovieLoom
           </p>
         </div>

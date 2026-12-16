@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import axios from 'axios'
 import './index.css'
 import App from './App.jsx'
+import { ThemeProvider } from './context/ThemeContext.jsx'
 
 // Chi gan header bo qua canh bao ngrok cho request noi bo hoac ngrok de tranh loi CORS
 function isInternalOrNgrokUrl(urlStr) {
@@ -43,6 +44,8 @@ axios.interceptors.request.use((config) => {
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
+    <ThemeProvider>
+      <App />
+    </ThemeProvider>
   </StrictMode>,
 )

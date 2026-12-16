@@ -6,7 +6,7 @@ import { getValidToken, handleAuthError } from '../utils/authHelper';
 
 const REVIEW_LIMIT = 1000;
 const dateFormat = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium' });
-const secondaryButton = 'rounded-lg border border-white/15 px-4 py-2.5 text-sm font-semibold text-gray-200 transition hover:bg-white/10 disabled:opacity-40';
+const secondaryButton = 'rounded-lg border border-line-strong px-4 py-2.5 text-sm font-semibold text-ink-secondary transition hover:bg-surface-subtle hover:text-ink-primary disabled:opacity-40 cursor-pointer';
 const reviewActions = {
     create: {
         title: 'Gửi nhận xét?',
@@ -25,9 +25,9 @@ const reviewActions = {
     },
 };
 const moderationLabels = {
-    PENDING: { label: 'Chờ duyệt', style: 'text-amber-200' },
-    APPROVED: { label: 'Đã duyệt', style: 'text-teal-200' },
-    REJECTED: { label: 'Bị từ chối', style: 'text-red-300' },
+    PENDING: { label: 'Chờ duyệt', style: 'text-amber-600 dark:text-amber-200' },
+    APPROVED: { label: 'Đã duyệt', style: 'text-teal-600 dark:text-teal-200' },
+    REJECTED: { label: 'Bị từ chối', style: 'text-red-600 dark:text-red-300' },
 };
 
 function ReviewCard({ review, score }) {
@@ -35,31 +35,31 @@ function ReviewCard({ review, score }) {
     const initial = Array.from(review.authorName.trim())[0]?.toLocaleUpperCase('vi-VN') || '?';
 
     return (
-        <li className="rounded-xl border border-white/10 bg-[#121215] p-4 sm:p-5">
+        <li className="rounded-xl border border-line-subtle bg-surface-elevated p-4 sm:p-5 shadow-sm dark:shadow-none">
             <div className="flex items-start gap-3">
-                <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-400/10 font-semibold text-amber-300">
+                <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft font-semibold text-brand-text">
                     {initial}
                 </span>
                 <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <h3 className="break-words font-semibold text-white">{review.authorName}</h3>
+                        <h3 className="break-words font-semibold text-ink-primary">{review.authorName}</h3>
                         {review.verifiedBuyer && (
-                            <span title="Thành viên đã đặt vé xem phim này trên MovieLoom" className="inline-flex items-center gap-1 rounded-full border border-teal-400/30 bg-teal-400/10 px-2 py-0.5 text-xs font-medium text-teal-200">
+                            <span title="Thành viên đã đặt vé xem phim này trên MovieLoom" className="inline-flex items-center gap-1 rounded-full border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-xs font-medium text-teal-700 dark:text-teal-200">
                                 <Ticket size={13} aria-hidden="true" /> Đã mua vé
                             </span>
                         )}
                     </div>
-                    <time dateTime={review.updatedAt} className="text-xs text-gray-400">
+                    <time dateTime={review.updatedAt} className="text-xs text-ink-muted">
                         {updated ? 'Đã sửa ' : ''}{dateFormat.format(new Date(review.updatedAt))}
                     </time>
                 </div>
                 {score != null && score > 0 && (
-                    <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-amber-300">
+                    <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-brand-text">
                         <Star size={15} fill="currentColor" aria-hidden="true" /> {score}/10
                     </span>
                 )}
             </div>
-            <p className="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-gray-200 [overflow-wrap:anywhere]">
+            <p className="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-ink-secondary [overflow-wrap:anywhere]">
                 {review.comment}
             </p>
         </li>
@@ -174,27 +174,27 @@ export default function MovieReviewsSection({ movieId, userRating }) {
     return (
         <section aria-labelledby="movie-reviews-title" className="mx-auto max-w-7xl px-4 pb-10 sm:px-8 lg:px-12">
             <div className="mb-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <h2 id="movie-reviews-title" className="text-2xl font-bold text-white">Nhận xét về phim</h2>
-                {result && <span className="text-sm text-gray-400">{result.totalReviews.toLocaleString('vi-VN')} nhận xét</span>}
+                <h2 id="movie-reviews-title" className="text-2xl font-bold text-ink-primary">Nhận xét về phim</h2>
+                {result && <span className="text-sm text-ink-muted">{result.totalReviews.toLocaleString('vi-VN')} nhận xét</span>}
             </div>
 
             {!token && (
-                <div className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/10 bg-[#121215] p-4">
-                    <p className="text-sm text-gray-200">Đăng nhập để chia sẻ cảm nhận của bạn về bộ phim.</p>
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line-subtle bg-surface-elevated p-4">
+                    <p className="text-sm text-ink-secondary">Đăng nhập để chia sẻ cảm nhận của bạn về bộ phim.</p>
                     <Link className={secondaryButton} to="/login">Đăng nhập</Link>
                 </div>
             )}
 
             {token && result && (
-                <form className="mb-5 space-y-3 rounded-xl border border-white/10 bg-[#121215] p-4 sm:p-5"
+                <form className="mb-5 space-y-3 rounded-xl border border-line-subtle bg-surface-elevated p-4 sm:p-5 shadow-sm dark:shadow-none"
                     onSubmit={(event) => {
                         event.preventDefault();
                         if (canSave && !saving && !loading) setPendingAction(myReview ? 'update' : 'create');
                     }}>
                     <div className="flex flex-wrap justify-between gap-2">
-                        <label htmlFor="movie-review-comment" className="font-semibold text-white">Nhận xét của bạn</label>
+                        <label htmlFor="movie-review-comment" className="font-semibold text-ink-primary">Nhận xét của bạn</label>
                         {userRating > 0 && (
-                            <span className="flex items-center gap-1 text-sm text-amber-300">
+                            <span className="flex items-center gap-1 text-sm text-brand-text">
                                 <Star size={15} fill="currentColor" aria-hidden="true" /> Điểm bạn đã chấm {userRating}/10
                             </span>
                         )}
@@ -203,7 +203,7 @@ export default function MovieReviewsSection({ movieId, userRating }) {
                         <p className={`text-sm ${moderation.style} [overflow-wrap:anywhere]`}>
                             {moderation.label}
                             {myReview.moderationStatus === 'REJECTED' && myReview.moderationReason && (
-                                <span className="block text-gray-300">Lý do: {myReview.moderationReason}</span>
+                                <span className="block text-ink-secondary">Lý do: {myReview.moderationReason}</span>
                             )}
                         </p>
                     )}
@@ -212,11 +212,11 @@ export default function MovieReviewsSection({ movieId, userRating }) {
                         aria-describedby="movie-review-length"
                         disabled={saving}
                         onChange={(event) => setDraft(Array.from(event.target.value).slice(0, REVIEW_LIMIT).join(''))}
-                        className="w-full resize-y rounded-lg border border-white/15 bg-[#09090a] px-3 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-amber-400 focus:outline-none"
+                        className="w-full resize-y rounded-lg border border-line-strong bg-surface-base px-3 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:border-brand-border focus:outline-none"
                     />
                     <div className="flex flex-wrap items-center gap-3">
                         <button type="submit" disabled={!canSave || saving || loading}
-                            className="rounded-lg bg-amber-400 px-4 py-2.5 text-sm font-bold text-black transition enabled:hover:bg-amber-300 disabled:opacity-40">
+                            className="rounded-lg bg-amber-400 px-4 py-2.5 text-sm font-bold text-black transition enabled:hover:bg-amber-300 disabled:opacity-40 cursor-pointer">
                             {myReview ? 'Cập nhật nhận xét' : 'Gửi nhận xét'}
                         </button>
                         {myReview && (
@@ -224,27 +224,27 @@ export default function MovieReviewsSection({ movieId, userRating }) {
                                 Xóa nhận xét
                             </button>
                         )}
-                        <span id="movie-review-length" className="ml-auto text-xs tabular-nums text-gray-400">
+                        <span id="movie-review-length" className="ml-auto text-xs tabular-nums text-ink-muted">
                             {characterCount}/{REVIEW_LIMIT}
                         </span>
                     </div>
                 </form>
             )}
 
-            {saving && <p role="status" className="mb-4 text-sm text-gray-400">Đang lưu thay đổi…</p>}
-            {notice && <p role="status" className="mb-4 text-sm text-teal-200">{notice}</p>}
-            {editError && <p role="alert" className="mb-4 text-sm text-red-300">{editError}</p>}
+            {saving && <p role="status" className="mb-4 text-sm text-ink-muted">Đang lưu thay đổi…</p>}
+            {notice && <p role="status" className="mb-4 text-sm text-teal-600 dark:text-teal-200">{notice}</p>}
+            {editError && <p role="alert" className="mb-4 text-sm text-red-600 dark:text-red-300">{editError}</p>}
 
             <dialog ref={dialogRef} aria-labelledby="review-confirm-title" aria-describedby="review-confirm-description"
                 onCancel={(event) => {
                     event.preventDefault();
                     setPendingAction(null);
                 }}
-                className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-xl border border-white/15 bg-[#121215] p-5 text-white backdrop:bg-black/75 sm:p-6">
+                className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-xl border border-line-strong bg-surface-elevated p-5 text-ink-primary backdrop:bg-black/75 sm:p-6">
                 {confirmation && (
                     <>
                         <h3 id="review-confirm-title" className="text-lg font-bold">{confirmation.title}</h3>
-                        <p id="review-confirm-description" className="mt-2 text-sm leading-relaxed text-gray-300">
+                        <p id="review-confirm-description" className="mt-2 text-sm leading-relaxed text-ink-secondary">
                             {confirmation.description}
                         </p>
                         <div className="mt-5 flex flex-wrap justify-end gap-3">
@@ -252,7 +252,7 @@ export default function MovieReviewsSection({ movieId, userRating }) {
                                 Quay lại
                             </button>
                             <button type="button" disabled={saving}
-                                className={`rounded-lg px-4 py-2.5 text-sm font-bold disabled:opacity-40 ${pendingAction === 'delete'
+                                className={`rounded-lg px-4 py-2.5 text-sm font-bold disabled:opacity-40 cursor-pointer ${pendingAction === 'delete'
                                     ? 'bg-red-500 text-white hover:bg-red-400'
                                     : 'bg-amber-400 text-black hover:bg-amber-300'}`}
                                 onClick={() => {
@@ -266,10 +266,10 @@ export default function MovieReviewsSection({ movieId, userRating }) {
                 )}
             </dialog>
 
-            {loading && <p role="status" className="text-sm text-gray-400">Đang tải nhận xét…</p>}
+            {loading && <p role="status" className="text-sm text-ink-muted">Đang tải nhận xét…</p>}
             {loadError && (
                 <div className="flex flex-wrap items-center gap-3">
-                    <p role="alert" className="text-sm text-red-300">{loadError}</p>
+                    <p role="alert" className="text-sm text-red-600 dark:text-red-300">{loadError}</p>
                     <button type="button" className={secondaryButton} onClick={() => setRevision((value) => value + 1)}>
                         Thử lại
                     </button>
@@ -285,13 +285,13 @@ export default function MovieReviewsSection({ movieId, userRating }) {
                             ))}
                         </ul>
                     ) : (
-                        <p className="rounded-xl border border-white/10 bg-[#121215] p-4 text-sm text-gray-400">Chưa có nhận xét về phim này.</p>
+                        <p className="rounded-xl border border-line-subtle bg-surface-elevated p-4 text-sm text-ink-muted">Chưa có nhận xét về phim này.</p>
                     )}
                     {(page > 0 || result.hasNext) && (
                         <nav aria-label="Trang nhận xét" className="mt-4 flex items-center justify-end gap-3">
                             <button type="button" className={secondaryButton} disabled={page === 0}
                                 onClick={() => setPage((value) => value - 1)}>Trang trước</button>
-                            <span className="text-sm text-gray-400">Trang {page + 1}</span>
+                            <span className="text-sm text-ink-muted">Trang {page + 1}</span>
                             <button type="button" className={secondaryButton} disabled={!result.hasNext}
                                 onClick={() => setPage((value) => value + 1)}>Trang sau</button>
                         </nav>

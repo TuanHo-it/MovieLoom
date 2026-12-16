@@ -13,7 +13,7 @@ export default function GenreChip({ label, onClick, active = false }) {
         ${
           active
             ? 'bg-[#ffb800] text-[#09090a] font-bold border border-[#ffb800]'
-            : 'text-gray-300 bg-white/[0.07] border border-white/10 hover:border-[#ffb800]/50 hover:text-[#ffd34d]'
+            : 'text-ink-secondary bg-surface-subtle border border-line-subtle hover:border-brand-border hover:text-brand-text'
         }
       `}
     >

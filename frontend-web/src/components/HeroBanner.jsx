@@ -115,11 +115,11 @@ export default function HeroBanner({ movies = [], onSelectMovie }) {
   }
 
   return (
-    <div className="w-full bg-[#09090A] text-white px-4 sm:px-6 lg:px-8 pt-4 pb-6 sm:pt-6 sm:pb-8 font-sans select-none">
+    <div className="w-full bg-surface-base text-ink-primary px-4 sm:px-6 lg:px-8 pt-4 pb-6 sm:pt-6 sm:pb-8 font-sans select-none">
       <div className="max-w-7xl mx-auto flex flex-col lg:flex-row gap-6 items-stretch">
-        {/* Cot trai: banner phim chinh */}
+        {/* Cot trai: banner phim chinh (luon giu chu trang tren nen anh toi) */}
         <div
-          className="w-full lg:w-[68%] relative rounded-2xl overflow-hidden bg-[#121215] border border-white/10 group aspect-[16/9] shadow-2xl flex flex-col justify-end shrink-0"
+          className="w-full lg:w-[68%] relative rounded-2xl overflow-hidden bg-[#121215] text-white border border-line-subtle group aspect-[16/9] shadow-2xl flex flex-col justify-end shrink-0"
         >
           <Link
             to={currentMovieId ? `/movie/${currentMovieId}` : '/movies'}
@@ -248,71 +248,70 @@ export default function HeroBanner({ movies = [], onSelectMovie }) {
 
         {/* Cot phai: danh sach phim ke tiep */}
         {upcomingQueue.length > 0 && (
-          <div className="w-full lg:w-[32%] flex flex-col justify-between rounded-2xl bg-[#121215] border border-white/10 p-4 shadow-xl shrink-0">
-            <div>
-              <div className="flex items-center justify-between mb-3 pb-2 border-b border-white/10">
-                <h3 className="font-display text-sm font-bold text-[#ffb800] tracking-wide flex items-center gap-2">
-                  <span className="w-1.5 h-3.5 bg-[#ffb800] rounded-sm" />
-                  Tiếp theo
-                </h3>
-                <span className="text-xs font-mono text-[#9a9aa6]">
-                  {safeIndex + 1}/{movies.length}
-                </span>
-              </div>
+          <div className="w-full lg:w-[32%] flex flex-col rounded-2xl bg-surface-elevated border border-line-subtle p-4 shadow-xl light:shadow-black/5 shrink-0">
+            <div className="flex items-center justify-between mb-3 pb-2 border-b border-line-subtle shrink-0">
+              <h3 className="font-display text-sm font-bold text-brand-text tracking-wide flex items-center gap-2">
+                <span className="w-1.5 h-3.5 bg-[#ffb800] rounded-sm" />
+                Tiếp theo
+              </h3>
+              <span className="text-xs font-mono text-ink-muted">
+                {safeIndex + 1}/{movies.length}
+              </span>
+            </div>
 
-              <div className="flex flex-col gap-2.5">
-                {upcomingQueue.map(({ item, index }) => {
-                  const meta = getMovieMeta(item);
-                  return (
-                    <button
-                      type="button"
-                      key={item.id || index}
-                      onClick={() => setCurrentIndex(index)}
-                      aria-label={`Chuyển banner sang phim ${item.title}`}
-                      className="w-full text-left group/item flex items-start gap-3 p-2 rounded-xl border bg-[#18181c]/70 border-white/5 hover:border-[#ffb800]/40 hover:bg-[#18181c] transition-all cursor-pointer"
-                    >
-                      <div className="relative shrink-0 w-[56px] aspect-[2/3] rounded-lg overflow-hidden bg-black/60 border border-white/10 shadow-md">
-                        <img
-                          src={getPosterUrl(item.posterPath || item.poster_path, 'w185')}
-                          alt={item.title}
-                          className="w-full h-full object-cover group-hover/item:scale-105 transition-transform duration-300"
-                        />
-                      </div>
+            <div className="flex-1 flex flex-col gap-3 min-h-0">
+              {upcomingQueue.map(({ item, index }) => {
+                const meta = getMovieMeta(item);
+                return (
+                  <button
+                    type="button"
+                    key={item.id || index}
+                    onClick={() => setCurrentIndex(index)}
+                    aria-label={`Chuyển banner sang phim ${item.title}`}
+                    className="w-full flex-1 text-left group/item flex items-center gap-3.5 px-3 py-2.5 rounded-xl border bg-surface-overlay/70 border-line-subtle hover:border-brand-border hover:bg-surface-overlay transition-all cursor-pointer"
+                  >
+                    <div className="relative shrink-0 w-[64px] lg:w-[68px] aspect-[2/3] rounded-lg overflow-hidden bg-black/60 border border-line-subtle shadow-md">
+                      <img
+                        src={getPosterUrl(item.posterPath || item.poster_path, 'w185')}
+                        alt={item.title}
+                        className="w-full h-full object-cover group-hover/item:scale-105 transition-transform duration-300"
+                      />
+                    </div>
 
-                      <div className="flex-1 min-w-0 flex flex-col justify-center py-0.5">
-                        <h4 className="text-xs sm:text-sm font-bold text-white leading-snug truncate group-hover/item:text-[#ffd34d] transition-colors">
-                          {item.title}
-                        </h4>
+                    <div className="flex-1 min-w-0 flex flex-col justify-center">
+                      <h4 className="text-xs sm:text-sm font-bold text-ink-primary leading-snug line-clamp-2 group-hover/item:text-brand-text transition-colors">
+                        {item.title}
+                      </h4>
 
-                        {(meta.rating || meta.year) && (
-                          <div className="flex items-center gap-2 mt-1 text-xs font-mono text-[#9494a0]">
-                            {meta.rating && (
-                              <span className="inline-flex items-center gap-1 text-gray-200 font-semibold">
-                                <Star size={11} className="fill-[#ffb800] text-[#ffb800]" />
-                                {meta.rating}
-                              </span>
-                            )}
-                            {meta.year && <span>{meta.year}</span>}
-                          </div>
-                        )}
+                      {(meta.rating || meta.year || meta.runtime) && (
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1.5 text-xs font-mono text-ink-muted">
+                          {meta.rating && (
+                            <span className="inline-flex items-center gap-1 text-ink-primary font-semibold">
+                              <Star size={11} className="fill-[#ffb800] text-[#ffb800]" />
+                              {meta.rating}
+                            </span>
+                          )}
+                          {meta.year && <span>{meta.year}</span>}
+                          {meta.runtime && <span>• {meta.runtime}</span>}
+                        </div>
+                      )}
 
-                        {meta.genres && (
-                          <p className="text-xs text-[#9494a0] truncate mt-1">
-                            {meta.genres}
-                          </p>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+                      {meta.genres && (
+                        <p className="text-xs text-ink-muted truncate mt-1">
+                          {meta.genres}
+                        </p>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
 
             <Link
               to="/movies"
-              className="w-full py-2.5 mt-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-[#ffb800]/40 text-xs font-bold text-white transition flex items-center justify-center gap-1 cursor-pointer"
+              className="w-full py-2.5 mt-3 shrink-0 rounded-xl bg-surface-subtle hover:bg-surface-subtle-hover border border-line-subtle hover:border-brand-border text-xs font-bold text-ink-primary transition flex items-center justify-center gap-1 cursor-pointer"
             >
-              Khám phá kho phim <ChevronRight size={14} className="text-[#ffb800]" />
+              Khám phá kho phim <ChevronRight size={14} className="text-brand-text" />
             </Link>
           </div>
         )}

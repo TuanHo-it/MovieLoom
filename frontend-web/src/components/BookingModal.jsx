@@ -212,15 +212,13 @@ export default function BookingModal({ movie, onClose }) {
 
     return (
         <div
-            className="fixed inset-0 z-[100] flex items-center justify-center p-4"
-            style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)' }}
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 dark:bg-black/85 backdrop-blur-sm"
             onClick={(e) => e.target === e.currentTarget && onClose()}
         >
-            <div className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-2xl overflow-hidden"
-                style={{ background: '#0e0e12', border: '1px solid rgba(255,255,255,0.08)' }}>
+            <div className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-2xl overflow-hidden bg-surface-elevated border border-line-strong text-ink-primary shadow-2xl">
 
                 {/* Tieu de modal */}
-                <div className="flex items-center gap-4 px-6 py-4 border-b border-white/10 shrink-0">
+                <div className="flex items-center gap-4 px-6 py-4 border-b border-line-subtle shrink-0">
                     {movie.posterPath && (
                         <img
                             src={getPosterUrl(movie.posterPath, 'w92')}
@@ -229,12 +227,12 @@ export default function BookingModal({ movie, onClose }) {
                         />
                     )}
                     <div className="flex-1 min-w-0">
-                        <h2 className="text-white font-bold text-base truncate">{movie.title}</h2>
-                        <p className="text-xs text-gray-400 font-mono mt-0.5">Đặt vé xem phim</p>
+                        <h2 className="text-ink-primary font-bold text-base truncate">{movie.title}</h2>
+                        <p className="text-xs text-ink-secondary font-mono mt-0.5">Đặt vé xem phim</p>
                     </div>
                     <button
                         onClick={onClose}
-                        className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white transition cursor-pointer"
+                        className="p-2 rounded-xl bg-surface-subtle hover:bg-surface-subtle-hover text-ink-secondary hover:text-ink-primary transition cursor-pointer"
                     >
                         <X size={18} />
                     </button>
@@ -242,20 +240,20 @@ export default function BookingModal({ movie, onClose }) {
 
                 {/* Thanh tien trinh cac buoc */}
                 {!bookingResult && !pendingPaymentInfo && (
-                    <div className="flex items-center gap-0 px-6 py-3 border-b border-white/10 shrink-0 overflow-x-auto">
+                    <div className="flex items-center gap-0 px-6 py-3 border-b border-line-subtle shrink-0 overflow-x-auto">
                         {STEPS.map((s, idx) => (
                             <React.Fragment key={s.id}>
                                 <div className="flex items-center gap-1.5 shrink-0">
                                     <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold font-mono transition-all
-                                        ${step > s.id ? 'bg-[#ffb800] text-black' : step === s.id ? 'bg-[#ffb800]/20 border border-[#ffb800] text-[#ffb800]' : 'bg-white/5 border border-white/10 text-gray-500'}`}>
+                                        ${step > s.id ? 'bg-[#ffb800] text-[#09090A]' : step === s.id ? 'bg-brand-soft border border-brand-border text-brand-text' : 'bg-surface-subtle border border-line-subtle text-ink-muted'}`}>
                                         {step > s.id ? '✓' : s.id}
                                     </div>
-                                    <span className={`text-xs font-mono transition-colors ${step === s.id ? 'text-[#ffb800]' : step > s.id ? 'text-gray-300' : 'text-gray-600'}`}>
+                                    <span className={`text-xs font-mono transition-colors ${step === s.id ? 'text-brand-text font-semibold' : step > s.id ? 'text-ink-primary' : 'text-ink-muted'}`}>
                                         {s.label}
                                     </span>
                                 </div>
                                 {idx < STEPS.length - 1 && (
-                                    <div className={`flex-1 mx-2 h-px min-w-[20px] transition-colors ${step > s.id ? 'bg-[#ffb800]/50' : 'bg-white/10'}`} />
+                                    <div className={`flex-1 mx-2 h-px min-w-[20px] transition-colors ${step > s.id ? 'bg-[#ffb800]/60' : 'bg-line-subtle'}`} />
                                 )}
                             </React.Fragment>
                         ))}
@@ -268,20 +266,20 @@ export default function BookingModal({ movie, onClose }) {
                     {/* Buoc 1: Chon rap */}
                     {step === 1 && (
                         <div className="space-y-4">
-                            <div className="flex items-center justify-between">
-                                <h3 className="text-white font-bold text-sm flex items-center gap-2">
+                            <div className="flex items-center justify-between flex-wrap gap-2">
+                                <h3 className="text-ink-primary font-bold text-sm flex items-center gap-2">
                                     <Building2 size={16} className="text-[#ffb800]" /> Chọn rạp chiếu phim
                                 </h3>
                                 {/* Loc theo thanh pho */}
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex items-center gap-1.5 flex-wrap">
                                     <button
                                         onClick={() => setSelectedCity('all')}
-                                        className={`px-3 py-1 rounded-lg text-xs font-mono transition cursor-pointer ${selectedCity === 'all' ? 'bg-[#ffb800] text-black font-bold' : 'bg-white/5 text-gray-400 hover:bg-white/10'}`}
+                                        className={`px-3 py-1 rounded-lg text-xs font-mono transition cursor-pointer ${selectedCity === 'all' ? 'bg-[#ffb800] text-[#09090A] font-bold' : 'bg-surface-subtle text-ink-secondary hover:bg-surface-subtle-hover border border-line-subtle'}`}
                                     >Tất cả</button>
                                     {cities.map(city => (
                                         <button key={city}
                                             onClick={() => setSelectedCity(city)}
-                                            className={`px-3 py-1 rounded-lg text-xs font-mono transition cursor-pointer ${selectedCity === city ? 'bg-[#ffb800] text-black font-bold' : 'bg-white/5 text-gray-400 hover:bg-white/10'}`}
+                                            className={`px-3 py-1 rounded-lg text-xs font-mono transition cursor-pointer ${selectedCity === city ? 'bg-[#ffb800] text-[#09090A] font-bold' : 'bg-surface-subtle text-ink-secondary hover:bg-surface-subtle-hover border border-line-subtle'}`}
                                         >{city.replace('TP. Hồ Chí Minh', 'HCM')}</button>
                                     ))}
                                 </div>
@@ -294,7 +292,7 @@ export default function BookingModal({ movie, onClose }) {
                             )}
 
                             {cinemasError && (
-                                <div className="flex items-center gap-3 p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-sm">
+                                <div className="flex items-center gap-3 p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-sm">
                                     <AlertCircle size={18} />
                                     <span>{cinemasError}</span>
                                 </div>
@@ -309,8 +307,8 @@ export default function BookingModal({ movie, onClose }) {
                                             <button key={cinema.id}
                                                 onClick={() => setSelectedCinema(cinema)}
                                                 className={`text-left p-4 rounded-xl border transition-all cursor-pointer group ${isSelected
-                                                    ? 'border-[#ffb800] bg-[#ffb800]/10'
-                                                    : `${brand.border} bg-white/[0.02] hover:bg-white/5`}`}
+                                                    ? 'border-[#ffb800] bg-brand-soft'
+                                                    : `${brand.border} bg-surface-subtle hover:bg-surface-subtle-hover`}`}
                                             >
                                                 <div className="flex items-start justify-between gap-2">
                                                     <div>
@@ -320,17 +318,17 @@ export default function BookingModal({ movie, onClose }) {
                                                             </span>
                                                             {isSelected && <CheckCircle size={14} className="text-[#ffb800]" />}
                                                         </div>
-                                                        <p className={`text-sm font-semibold ${isSelected ? 'text-[#ffb800]' : 'text-white group-hover:text-[#ffd34d]'} transition-colors`}>
+                                                        <p className={`text-sm font-semibold ${isSelected ? 'text-brand-text' : 'text-ink-primary group-hover:text-brand-text'} transition-colors`}>
                                                             {cinema.name}
                                                         </p>
-                                                        <p className="text-xs text-gray-500 mt-1 flex items-start gap-1">
+                                                        <p className="text-xs text-ink-muted mt-1 flex items-start gap-1">
                                                             <MapPin size={11} className="mt-0.5 shrink-0" />
                                                             {cinema.address}
                                                         </p>
                                                     </div>
                                                     <div className="text-right shrink-0">
-                                                        <span className="text-[10px] text-gray-500 font-mono block">{cinema.city}</span>
-                                                        <span className="text-[10px] text-gray-600 font-mono">{cinema.hallCount} phòng</span>
+                                                        <span className="text-[10px] text-ink-secondary font-mono block">{cinema.city}</span>
+                                                        <span className="text-[10px] text-ink-muted font-mono">{cinema.hallCount} phòng</span>
                                                     </div>
                                                 </div>
                                             </button>
@@ -344,17 +342,17 @@ export default function BookingModal({ movie, onClose }) {
                     {/* Buoc 2: Chon suat chieu */}
                     {step === 2 && selectedCinema && (
                         <div className="space-y-5">
-                            <div className="flex items-center gap-3 p-3 rounded-xl bg-white/[0.03] border border-white/10">
+                            <div className="flex items-center gap-3 p-3 rounded-xl bg-surface-subtle border border-line-subtle">
                                 <Building2 size={16} className="text-[#ffb800] shrink-0" />
                                 <div>
-                                    <p className="text-white text-sm font-semibold">{selectedCinema.name}</p>
-                                    <p className="text-gray-500 text-xs">{selectedCinema.address}</p>
+                                    <p className="text-ink-primary text-sm font-semibold">{selectedCinema.name}</p>
+                                    <p className="text-ink-muted text-xs">{selectedCinema.address}</p>
                                 </div>
                             </div>
 
                             {/* Chon ngay chieu */}
                             <div>
-                                <h3 className="text-white font-bold text-sm flex items-center gap-2 mb-3">
+                                <h3 className="text-ink-primary font-bold text-sm flex items-center gap-2 mb-3">
                                     <Calendar size={16} className="text-[#ffb800]" /> Chọn ngày
                                 </h3>
                                 <div className="flex gap-2 overflow-x-auto pb-1">
@@ -362,8 +360,8 @@ export default function BookingModal({ movie, onClose }) {
                                         <button key={d}
                                             onClick={() => setSelectedDate(d)}
                                             className={`shrink-0 px-3 py-2 rounded-xl text-xs font-mono transition cursor-pointer ${selectedDate === d
-                                                ? 'bg-[#ffb800] text-black font-bold'
-                                                : 'bg-white/5 text-gray-300 hover:bg-white/10 border border-white/10'}`}
+                                                ? 'bg-[#ffb800] text-[#09090A] font-bold'
+                                                : 'bg-surface-subtle text-ink-secondary hover:bg-surface-subtle-hover border border-line-subtle'}`}
                                         >
                                             {i === 0 ? 'Hôm nay' : i === 1 ? 'Ngày mai' : formatDateVN(d)}
                                         </button>
@@ -373,7 +371,7 @@ export default function BookingModal({ movie, onClose }) {
 
                             {/* Danh sach suat chieu */}
                             <div>
-                                <h3 className="text-white font-bold text-sm flex items-center gap-2 mb-3">
+                                <h3 className="text-ink-primary font-bold text-sm flex items-center gap-2 mb-3">
                                     <Clock size={16} className="text-[#ffb800]" /> Suất chiếu
                                 </h3>
 
@@ -384,7 +382,7 @@ export default function BookingModal({ movie, onClose }) {
                                 )}
 
                                 {!showtimesLoading && showtimes.length === 0 && (
-                                    <p className="text-gray-500 text-sm py-6 text-center">Không có suất chiếu trong ngày này</p>
+                                    <p className="text-ink-muted text-sm py-6 text-center">Không có suất chiếu trong ngày này</p>
                                 )}
 
                                 {!showtimesLoading && showtimes.length > 0 && (
@@ -395,24 +393,24 @@ export default function BookingModal({ movie, onClose }) {
                                                 <button key={st.id}
                                                     onClick={() => setSelectedShowtime(st)}
                                                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${isSelected
-                                                        ? 'border-[#ffb800] bg-[#ffb800]/10'
-                                                        : 'border-white/10 bg-white/[0.02] hover:border-white/20 hover:bg-white/5'}`}
+                                                        ? 'border-[#ffb800] bg-brand-soft'
+                                                        : 'border-line-subtle bg-surface-subtle hover:border-line-strong hover:bg-surface-subtle-hover'}`}
                                                 >
-                                                    <p className={`text-base font-bold font-mono ${isSelected ? 'text-[#ffb800]' : 'text-white'}`}>
+                                                    <p className={`text-base font-bold font-mono ${isSelected ? 'text-brand-text' : 'text-ink-primary'}`}>
                                                         {st.startTime}
                                                     </p>
-                                                    <p className="text-[10px] text-gray-500 mt-0.5">{st.format}</p>
-                                                    <p className="text-[11px] text-gray-400 mt-1 font-mono">
+                                                    <p className="text-[10px] text-ink-muted mt-0.5">{st.format}</p>
+                                                    <p className="text-[11px] text-ink-secondary mt-1 font-mono">
                                                         {formatPrice(st.price)}
                                                     </p>
                                                     <div className="mt-1.5">
-                                                        <div className="h-1 rounded-full bg-white/10 overflow-hidden">
+                                                        <div className="h-1 rounded-full bg-line-subtle overflow-hidden">
                                                             <div
                                                                 className="h-full bg-green-500 rounded-full"
                                                                 style={{ width: `${(st.availableSeats / st.totalSeats) * 100}%` }}
                                                             />
                                                         </div>
-                                                        <p className="text-[9px] text-gray-600 mt-0.5">{st.availableSeats} ghế còn</p>
+                                                        <p className="text-[9px] text-ink-muted mt-0.5">{st.availableSeats} ghế còn</p>
                                                     </div>
                                                 </button>
                                             );
@@ -427,14 +425,14 @@ export default function BookingModal({ movie, onClose }) {
                     {step === 3 && selectedShowtime && (
                         <div className="space-y-5">
                             {/* Tom tat suat chieu */}
-                            <div className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-white/[0.03] border border-white/10 text-xs text-gray-300 font-mono">
+                            <div className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-surface-subtle border border-line-subtle text-xs text-ink-secondary font-mono">
                                 <span className="flex items-center gap-1"><Building2 size={13} /> {selectedCinema.name}</span>
                                 <span>•</span>
                                 <span className="flex items-center gap-1"><Clock size={13} /> {selectedShowtime.startTime} — {selectedShowtime.endTime}</span>
                                 <span>•</span>
                                 <span className="flex items-center gap-1"><Monitor size={13} /> {selectedShowtime.hallName}</span>
                                 <span>•</span>
-                                <span className="text-[#ffb800]">{formatDateVN(selectedShowtime.date)}</span>
+                                <span className="text-brand-text font-semibold">{formatDateVN(selectedShowtime.date)}</span>
                             </div>
 
                             {/* So do ghe */}
@@ -448,14 +446,14 @@ export default function BookingModal({ movie, onClose }) {
                                     <div className="text-center mb-6">
                                         <div className="inline-block w-3/4 h-2 rounded-full mb-1"
                                             style={{ background: 'linear-gradient(90deg, transparent, #ffb800, transparent)' }} />
-                                        <p className="text-[10px] text-gray-500 font-mono tracking-widest uppercase">Màn hình chiếu</p>
+                                        <p className="text-[10px] text-ink-muted font-mono tracking-widest uppercase">Màn hình chiếu</p>
                                     </div>
 
                                     {/* Luoi ghe */}
                                     <div className="space-y-2 min-w-fit mx-auto w-fit">
                                         {Object.entries(seatsByRow).map(([row, rowSeats]) => (
                                             <div key={row} className="flex items-center gap-2">
-                                                <span className="text-[11px] text-gray-600 font-mono w-4 text-right shrink-0">{row}</span>
+                                                <span className="text-[11px] text-ink-muted font-mono w-4 text-right shrink-0">{row}</span>
                                                 <div className="flex gap-1 flex-wrap">
                                                     {rowSeats.map(seat => {
                                                         const isBooked = seat.status === 'BOOKED';
@@ -471,20 +469,21 @@ export default function BookingModal({ movie, onClose }) {
                                                                 className="w-7 h-7 rounded-md text-[9px] font-bold font-mono transition-all cursor-pointer disabled:cursor-not-allowed"
                                                                 style={{
                                                                     background: isBooked
-                                                                        ? 'rgba(255,255,255,0.05)'
+                                                                        ? 'var(--bg-subtle)'
                                                                         : isSelected
                                                                             ? '#ffb800'
                                                                             : `${config.color}20`,
                                                                     border: isBooked
-                                                                        ? '1px solid rgba(255,255,255,0.06)'
+                                                                        ? '1px solid var(--border-subtle)'
                                                                         : isSelected
                                                                             ? '1px solid #ffb800'
                                                                             : `1px solid ${config.color}60`,
                                                                     color: isBooked
-                                                                        ? 'rgba(255,255,255,0.15)'
+                                                                        ? 'var(--text-muted)'
                                                                         : isSelected
-                                                                            ? '#000'
+                                                                            ? '#09090A'
                                                                             : config.color,
+                                                                    opacity: isBooked ? 0.45 : 1,
                                                                     transform: isSelected ? 'scale(1.1)' : 'scale(1)',
                                                                 }}
                                                             >
@@ -493,26 +492,26 @@ export default function BookingModal({ movie, onClose }) {
                                                         );
                                                     })}
                                                 </div>
-                                                <span className="text-[11px] text-gray-600 font-mono w-4 shrink-0">{row}</span>
+                                                <span className="text-[11px] text-ink-muted font-mono w-4 shrink-0">{row}</span>
                                             </div>
                                         ))}
                                     </div>
 
                                     {/* Chu thich loai ghe */}
-                                    <div className="flex flex-wrap justify-center gap-4 mt-6 pt-4 border-t border-white/10">
+                                    <div className="flex flex-wrap justify-center gap-4 mt-6 pt-4 border-t border-line-subtle">
                                         {Object.entries(SEAT_TYPE_CONFIG).map(([type, conf]) => (
                                             <div key={type} className="flex items-center gap-1.5">
                                                 <div className="w-4 h-4 rounded-sm border" style={{ background: `${conf.color}20`, borderColor: `${conf.color}60` }} />
-                                                <span className="text-[11px] text-gray-400 font-mono">{conf.label}</span>
+                                                <span className="text-[11px] text-ink-secondary font-mono">{conf.label}</span>
                                             </div>
                                         ))}
                                         <div className="flex items-center gap-1.5">
                                             <div className="w-4 h-4 rounded-sm bg-[#ffb800] border border-[#ffb800]" />
-                                            <span className="text-[11px] text-gray-400 font-mono">Đang chọn</span>
+                                            <span className="text-[11px] text-ink-secondary font-mono">Đang chọn</span>
                                         </div>
                                         <div className="flex items-center gap-1.5">
-                                            <div className="w-4 h-4 rounded-sm bg-white/5 border border-white/10" />
-                                            <span className="text-[11px] text-gray-400 font-mono">Đã đặt</span>
+                                            <div className="w-4 h-4 rounded-sm bg-surface-subtle border border-line-strong opacity-60" />
+                                            <span className="text-[11px] text-ink-secondary font-mono">Đã đặt</span>
                                         </div>
                                     </div>
                                 </div>
@@ -520,16 +519,16 @@ export default function BookingModal({ movie, onClose }) {
 
                             {/* Tom tat ghe da chon */}
                             {selectedSeats.length > 0 && (
-                                <div className="p-3 rounded-xl bg-[#ffb800]/5 border border-[#ffb800]/20">
-                                    <p className="text-xs text-[#ffb800] font-mono font-bold mb-1.5">Ghế đã chọn</p>
+                                <div className="p-3 rounded-xl bg-brand-soft border border-brand-border">
+                                    <p className="text-xs text-brand-text font-mono font-bold mb-1.5">Ghế đã chọn</p>
                                     <div className="flex flex-wrap gap-1.5">
                                         {selectedSeats.map(s => (
-                                            <span key={s.code} className="px-2 py-0.5 rounded bg-[#ffb800]/20 text-[#ffd34d] text-xs font-mono">
+                                            <span key={s.code} className="px-2 py-0.5 rounded bg-[#ffb800]/20 text-brand-text-strong font-bold text-xs font-mono">
                                                 {s.code}
                                             </span>
                                         ))}
                                     </div>
-                                    <p className="text-right text-sm font-bold text-[#ffb800] font-mono mt-2">
+                                    <p className="text-right text-sm font-bold text-brand-text font-mono mt-2">
                                         Tổng: {formatPrice(totalAmount)}
                                     </p>
                                 </div>
@@ -540,25 +539,25 @@ export default function BookingModal({ movie, onClose }) {
                     {/* Buoc 4: Xac nhan dat ve */}
                     {step === 4 && !bookingResult && !pendingPaymentInfo && (
                         <div className="space-y-5 max-w-lg mx-auto">
-                            <h3 className="text-white font-bold text-sm flex items-center gap-2">
+                            <h3 className="text-ink-primary font-bold text-sm flex items-center gap-2">
                                 <Ticket size={16} className="text-[#ffb800]" /> Xác nhận đặt vé
                             </h3>
 
                             {/* The tom tat don ve */}
-                            <div className="rounded-2xl border border-white/10 overflow-hidden">
-                                <div className="flex gap-4 p-4 bg-white/[0.03] border-b border-white/10">
+                            <div className="rounded-2xl border border-line-subtle overflow-hidden">
+                                <div className="flex gap-4 p-4 bg-surface-subtle border-b border-line-subtle">
                                     {movie.posterPath && (
                                         <img src={getPosterUrl(movie.posterPath, 'w92')} alt={movie.title}
                                             className="w-14 h-20 object-cover rounded-lg shadow" />
                                     )}
                                     <div>
-                                        <h4 className="text-white font-bold text-base leading-snug">{movie.title}</h4>
+                                        <h4 className="text-ink-primary font-bold text-base leading-snug">{movie.title}</h4>
                                         {movie.genresText && (
-                                            <p className="text-gray-500 text-xs mt-1">{movie.genresText.split(' ').slice(0, 3).join(' • ')}</p>
+                                            <p className="text-ink-muted text-xs mt-1">{movie.genresText.split(' ').slice(0, 3).join(' • ')}</p>
                                         )}
                                         <div className="flex items-center gap-1 mt-2">
                                             <Star size={12} className="fill-[#ffb800] text-[#ffb800]" />
-                                            <span className="text-xs text-gray-300">{movie.voteAverage?.toFixed(1)}/10</span>
+                                            <span className="text-xs text-ink-secondary">{movie.voteAverage?.toFixed(1)}/10</span>
                                         </div>
                                     </div>
                                 </div>
@@ -573,63 +572,63 @@ export default function BookingModal({ movie, onClose }) {
                                         { label: 'Ngôn ngữ', value: selectedShowtime?.language },
                                     ].map(row => (
                                         <div key={row.label} className="flex justify-between gap-4">
-                                            <span className="text-gray-500">{row.label}</span>
-                                            <span className="text-gray-200 text-right">{row.value || '—'}</span>
+                                            <span className="text-ink-muted">{row.label}</span>
+                                            <span className="text-ink-primary text-right">{row.value || '—'}</span>
                                         </div>
                                     ))}
-                                    <div className="flex justify-between gap-4 pt-2 border-t border-white/10">
-                                        <span className="text-gray-500">Ghế đã chọn</span>
+                                    <div className="flex justify-between gap-4 pt-2 border-t border-line-subtle">
+                                        <span className="text-ink-muted">Ghế đã chọn</span>
                                         <div className="flex flex-wrap gap-1 justify-end max-w-[60%]">
                                             {selectedSeats.map(s => (
-                                                <span key={s.code} className="px-1.5 py-0.5 bg-[#ffb800]/20 text-[#ffd34d] text-xs rounded">
+                                                <span key={s.code} className="px-1.5 py-0.5 bg-brand-soft border border-brand-border text-brand-text-strong font-bold text-xs rounded">
                                                     {s.code}
                                                 </span>
                                             ))}
                                         </div>
                                     </div>
-                                    <div className="flex justify-between gap-4 pt-2 border-t border-white/10">
-                                        <span className="text-white font-bold">Tổng thanh toán</span>
-                                        <span className="text-[#ffb800] font-black text-base">{formatPrice(totalAmount)}</span>
+                                    <div className="flex justify-between gap-4 pt-2 border-t border-line-subtle">
+                                        <span className="text-ink-primary font-bold">Tổng thanh toán</span>
+                                        <span className="text-brand-text font-black text-base">{formatPrice(totalAmount)}</span>
                                     </div>
                                 </div>
                             </div>
 
                             {/* Phuong thuc thanh toan VNPay Sandbox */}
-                            <div className="p-4 rounded-2xl border border-[#ffb800]/30 bg-[#ffb800]/5 space-y-3">
-                                <div className="flex items-center justify-between">
+                            <div className="p-4 rounded-2xl border border-brand-border bg-brand-soft space-y-3">
+                                <div className="flex items-center justify-between gap-2">
                                     <div className="flex items-center gap-3">
-                                        <div className="w-10 h-10 rounded-xl bg-[#005BAA] flex items-center justify-center font-black text-white text-xs tracking-tighter shadow-md">
+                                        <div className="w-10 h-10 rounded-xl bg-[#005BAA] flex items-center justify-center font-black text-white text-xs tracking-tighter shadow-md shrink-0">
                                             VNPAY
                                         </div>
                                         <div>
-                                            <p className="text-white font-bold text-sm">Cổng thanh toán VNPay Sandbox</p>
-                                            <p className="text-xs text-gray-400 font-mono">Thẻ ATM nội địa NCB / QR Code / Visa / Master</p>
+                                            <p className="text-ink-primary font-bold text-sm">Cổng thanh toán VNPay Sandbox</p>
+                                            <p className="text-xs text-ink-secondary font-mono">Thẻ ATM nội địa NCB / QR Code / Visa / Master</p>
                                         </div>
                                     </div>
-                                    <span className="px-2.5 py-1 rounded-full bg-green-500/15 border border-green-500/30 text-green-400 text-[10px] font-mono font-bold uppercase">
+                                    <span className="px-2.5 py-1 rounded-full bg-green-500/15 border border-green-500/30 text-green-700 dark:text-green-400 text-[10px] font-mono font-bold uppercase shrink-0">
                                         Khuyên Dùng
                                     </span>
                                 </div>
 
                                 {/* Thong tin the test sandbox */}
-                                <div className="p-3 rounded-xl bg-black/50 border border-white/10 text-xs font-mono text-gray-300 space-y-1">
-                                    <p className="text-[#ffb800] font-bold flex items-center gap-1.5">
+                                <div className="p-3 rounded-xl bg-surface-base border border-line-subtle text-xs font-mono text-ink-secondary space-y-1">
+                                    <p className="text-brand-text font-bold flex items-center gap-1.5">
                                         <CreditCard size={13} /> Thẻ test VNPay Sandbox (Ngân hàng NCB):
                                     </p>
-                                    <p className="text-gray-400">
-                                        • Số thẻ: <span className="text-white font-bold">9704198526191432198</span>
+                                    <p className="text-ink-secondary">
+                                        • Số thẻ: <span className="text-ink-primary font-bold">9704198526191432198</span>
                                     </p>
-                                    <p className="text-gray-400">
-                                        • Tên chủ thẻ: <span className="text-white font-bold">NGUYEN VAN A</span>
+                                    <p className="text-ink-secondary">
+                                        • Tên chủ thẻ: <span className="text-ink-primary font-bold">NGUYEN VAN A</span>
                                     </p>
-                                    <p className="text-gray-400">
-                                        • Ngày phát hành: <span className="text-white font-bold">07/15</span> • OTP: <span className="text-white font-bold">123456</span>
+                                    <p className="text-ink-secondary">
+                                        • Ngày phát hành: <span className="text-ink-primary font-bold">07/15</span> • OTP: <span className="text-ink-primary font-bold">123456</span>
                                     </p>
                                 </div>
                             </div>
 
                             {bookingError && (
-                                <div className="flex items-center gap-3 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-sm">
+                                <div className="flex items-center gap-3 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-sm">
                                     <AlertCircle size={16} /> {bookingError}
                                 </div>
                             )}
@@ -640,26 +639,26 @@ export default function BookingModal({ movie, onClose }) {
                     {pendingPaymentInfo && (
                         <div className="flex flex-col items-center justify-center py-8 text-center space-y-5">
                             <div className="w-16 h-16 rounded-full bg-amber-500/15 border border-amber-500/40 flex items-center justify-center">
-                                <Clock size={36} className="text-amber-400" />
+                                <Clock size={36} className="text-amber-600 dark:text-amber-400" />
                             </div>
                             <div className="max-w-md">
-                                <h3 className="text-white font-black text-xl">Đơn giữ ghế đang chờ thanh toán</h3>
-                                <p className="text-amber-300 text-sm mt-1.5">{pendingPaymentInfo.message}</p>
+                                <h3 className="text-ink-primary font-black text-xl">Đơn giữ ghế đang chờ thanh toán</h3>
+                                <p className="text-amber-700 dark:text-amber-300 text-sm mt-1.5">{pendingPaymentInfo.message}</p>
                             </div>
                             {pendingPaymentInfo.booking && (
                                 <div className="p-4 rounded-2xl border border-amber-500/30 bg-amber-500/5 space-y-2 text-sm font-mono w-full max-w-xs">
-                                    <p className="text-[#ffb800] font-black text-lg">{pendingPaymentInfo.booking.qrCode}</p>
-                                    <p className="text-gray-400 text-xs">Mã đơn giữ ghế (Chưa thanh toán)</p>
-                                    <div className="border-t border-white/10 pt-2 text-xs text-gray-300 space-y-1 text-left">
+                                    <p className="text-brand-text font-black text-lg">{pendingPaymentInfo.booking.qrCode}</p>
+                                    <p className="text-ink-secondary text-xs">Mã đơn giữ ghế (Chưa thanh toán)</p>
+                                    <div className="border-t border-line-subtle pt-2 text-xs text-ink-secondary space-y-1 text-left">
                                         <p>📍 {pendingPaymentInfo.booking.cinemaName}</p>
                                         <p>🕐 {pendingPaymentInfo.booking.startTime} — {pendingPaymentInfo.booking.date}</p>
                                         <p>💺 {pendingPaymentInfo.booking.seats?.map(s => s.code).join(', ')}</p>
-                                        <p className="text-[#ffb800] font-bold">💰 {formatPrice(pendingPaymentInfo.booking.totalAmount)}</p>
+                                        <p className="text-brand-text font-bold">💰 {formatPrice(pendingPaymentInfo.booking.totalAmount)}</p>
                                     </div>
                                 </div>
                             )}
                             {bookingError && (
-                                <div className="flex items-center gap-2 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs max-w-md">
+                                <div className="flex items-center gap-2 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs max-w-md">
                                     <AlertCircle size={15} className="shrink-0" /> {bookingError}
                                 </div>
                             )}
@@ -676,11 +675,11 @@ export default function BookingModal({ movie, onClose }) {
                                     )}
                                 </button>
                                 <a href="/my-tickets"
-                                    className="px-5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-gray-200 hover:text-white font-semibold text-sm transition-colors">
+                                    className="px-5 py-2.5 rounded-xl bg-surface-subtle hover:bg-surface-subtle-hover border border-line-subtle hover:border-line-strong text-ink-primary font-semibold text-sm transition-colors">
                                     Xem vé của tôi →
                                 </a>
                                 <button onClick={onClose}
-                                    className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-gray-300 hover:text-white text-sm transition-colors cursor-pointer">
+                                    className="px-4 py-2.5 rounded-xl bg-surface-subtle hover:bg-surface-subtle-hover border border-line-subtle hover:border-line-strong text-ink-secondary hover:text-ink-primary text-sm transition-colors cursor-pointer">
                                     Đóng
                                 </button>
                             </div>
@@ -691,25 +690,25 @@ export default function BookingModal({ movie, onClose }) {
                     {bookingResult && (
                         <div className="flex flex-col items-center justify-center py-8 text-center space-y-5">
                             <div className="w-16 h-16 rounded-full bg-green-500/15 border border-green-500/40 flex items-center justify-center">
-                                <CheckCircle size={36} className="text-green-400" />
+                                <CheckCircle size={36} className="text-green-600 dark:text-green-400" />
                             </div>
                             <div>
-                                <h3 className="text-white font-black text-xl">Đặt vé thành công!</h3>
-                                <p className="text-gray-400 text-sm mt-1">Vé của bạn đã được xác nhận</p>
+                                <h3 className="text-ink-primary font-black text-xl">Đặt vé thành công!</h3>
+                                <p className="text-ink-secondary text-sm mt-1">Vé của bạn đã được xác nhận</p>
                             </div>
-                            <div className="p-4 rounded-2xl border border-[#ffb800]/30 bg-[#ffb800]/5 space-y-2 text-sm font-mono w-full max-w-xs">
-                                <p className="text-[#ffb800] font-black text-lg">{bookingResult.qrCode}</p>
-                                <p className="text-gray-400 text-xs">Mã đặt vé của bạn</p>
-                                <div className="border-t border-white/10 pt-2 text-xs text-gray-300 space-y-1 text-left">
+                            <div className="p-4 rounded-2xl border border-brand-border bg-brand-soft space-y-2 text-sm font-mono w-full max-w-xs">
+                                <p className="text-brand-text font-black text-lg">{bookingResult.qrCode}</p>
+                                <p className="text-ink-secondary text-xs">Mã đặt vé của bạn</p>
+                                <div className="border-t border-line-subtle pt-2 text-xs text-ink-secondary space-y-1 text-left">
                                     <p>📍 {bookingResult.cinemaName}</p>
                                     <p>🕐 {bookingResult.startTime} — {bookingResult.date}</p>
                                     <p>💺 {bookingResult.seats?.map(s => s.code).join(', ')}</p>
-                                    <p className="text-[#ffb800] font-bold">💰 {formatPrice(bookingResult.totalAmount)}</p>
+                                    <p className="text-brand-text font-bold">💰 {formatPrice(bookingResult.totalAmount)}</p>
                                 </div>
                             </div>
                             <div className="flex gap-3">
                                 <button onClick={onClose}
-                                    className="px-5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-gray-300 hover:text-white text-sm transition-colors cursor-pointer">
+                                    className="px-5 py-2 rounded-xl bg-surface-subtle hover:bg-surface-subtle-hover border border-line-subtle hover:border-line-strong text-ink-secondary hover:text-ink-primary text-sm transition-colors cursor-pointer">
                                     Đóng
                                 </button>
                                 <a href="/my-tickets"
@@ -723,17 +722,17 @@ export default function BookingModal({ movie, onClose }) {
 
                 {/* Thanh dieu huong chan trang */}
                 {!bookingResult && !pendingPaymentInfo && (
-                    <div className="flex items-center justify-between px-6 py-4 border-t border-white/10 shrink-0">
+                    <div className="flex items-center justify-between px-6 py-4 border-t border-line-subtle shrink-0">
                         <button
                             onClick={() => step > 1 ? setStep(step - 1) : onClose()}
-                            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-gray-300 hover:text-white text-sm transition-colors cursor-pointer"
+                            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-subtle hover:bg-surface-subtle-hover border border-line-subtle hover:border-line-strong text-ink-secondary hover:text-ink-primary text-sm transition-colors cursor-pointer"
                         >
                             <ChevronLeft size={16} /> {step === 1 ? 'Hủy' : 'Quay lại'}
                         </button>
 
                         <div className="flex items-center gap-3">
                             {step === 3 && selectedSeats.length > 0 && (
-                                <span className="text-[#ffb800] font-bold font-mono text-sm">
+                                <span className="text-brand-text font-bold font-mono text-sm">
                                     {formatPrice(totalAmount)}
                                 </span>
                             )}

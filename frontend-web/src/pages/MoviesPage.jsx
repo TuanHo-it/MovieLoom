@@ -11,6 +11,7 @@ import Navbar from "../components/Navbar";
 import { MovieCardSkeleton, WidescreenCardSkeleton } from "../components/skeleton/MovieSkeletons";
 import { getPosterUrl, getBackdropOrYoutubeThumbnail, parseGenres } from "../utils/movieHelper";
 import { apiUrl } from "../config/api";
+import { useTheme } from "../context/ThemeContext";
 
 
 const GENRE_METADATA = {
@@ -61,32 +62,8 @@ function useReducedMotion() {
   return reduced;
 }
 
-// Style dung chung cho card va panel
-const CARD_BASE = {
-  background: "rgba(13,17,23,0.88)",
-  border: "1px solid rgba(255,255,255,0.06)",
-  boxShadow: "0 4px 16px rgba(0,0,0,0.30), 0 20px 40px rgba(0,0,0,0.05)",
-  transition: "transform 0.35s ease-out, box-shadow 0.35s ease-out, border-color 0.35s ease-out",
-  willChange: "transform",
-};
-const WIDE_BASE = {
-  ...CARD_BASE,
-  boxShadow: "0 8px 24px rgba(0,0,0,0.25), 0 20px 40px rgba(0,0,0,0.05)",
-};
-const BTN_GHOST = {
-  background: "rgba(255,255,255,0.03)",
-  border: "1px solid rgba(255,255,255,0.08)",
-  transition: "all 0.3s ease-out",
-};
-const GLASS_PANEL = {
-  background: "rgba(13,17,23,0.94)",
-  backdropFilter: "blur(24px)",
-  WebkitBackdropFilter: "blur(24px)",
-  border: "1px solid rgba(255,255,255,0.10)",
-  boxShadow: "0 32px 64px rgba(0,0,0,0.65)",
-};
-
 export default function MoviesPage() {
+  const { isDark } = useTheme();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const reducedMotion = useReducedMotion();
@@ -239,52 +216,36 @@ export default function MoviesPage() {
     sortBy !== "popularity" || order !== "desc" || page !== 0
   );
 
-  // Hieu ung hover cho the phim va nut bam
-  const cardIn = (e) => {
-    if (reducedMotion) return;
-    e.currentTarget.style.transform = "translateY(-8px) scale(1.02)";
-    e.currentTarget.style.boxShadow = "0 24px 48px rgba(0,0,0,0.52), 0 0 0 1px rgba(255,255,255,0.14)";
-    e.currentTarget.style.borderColor = "rgba(255,255,255,0.18)";
-  };
-  const cardOut = (e) => {
-    e.currentTarget.style.transform = "translateY(0) scale(1)";
-    e.currentTarget.style.boxShadow = CARD_BASE.boxShadow;
-    e.currentTarget.style.borderColor = "rgba(255,255,255,0.06)";
-  };
-  const wideIn = (e) => {
-    if (reducedMotion) return;
-    e.currentTarget.style.transform = "translateY(-6px)";
-    e.currentTarget.style.boxShadow = "0 28px 56px rgba(0,0,0,0.56), 0 0 0 1px rgba(255,255,255,0.12)";
-    e.currentTarget.style.borderColor = "rgba(255,255,255,0.16)";
-  };
-  const wideOut = (e) => {
-    e.currentTarget.style.transform = "translateY(0)";
-    e.currentTarget.style.boxShadow = WIDE_BASE.boxShadow;
-    e.currentTarget.style.borderColor = "rgba(255,255,255,0.06)";
-  };
-  const btnIn = (e) => { e.currentTarget.style.background = "rgba(255,255,255,0.08)"; e.currentTarget.style.color = "white"; };
-  const btnOut = (e) => { e.currentTarget.style.background = "rgba(255,255,255,0.03)"; e.currentTarget.style.color = "rgba(148,163,184,1)"; };
-
-  return (
-    <div
-      className="noise-bg min-h-screen text-slate-100 font-sans selection:bg-[#ffb800] selection:text-[#07090E] overflow-x-hidden"
-      style={{
+  const pageBgStyle = isDark
+    ? {
         background: [
           "radial-gradient(ellipse 180% 50% at 50% -8%, hsl(265,45%,14%) 0%, transparent 65%)",
           "radial-gradient(ellipse 70% 55% at -8% 50%, hsl(240,40%,10%) 0%, transparent 60%)",
           "radial-gradient(ellipse 65% 45% at 108% 95%, hsl(32,50%,10%) 0%, transparent 60%)",
           "linear-gradient(180deg, hsl(226,28%,7%) 0%, hsl(223,24%,6%) 60%, hsl(220,20%,5%) 100%)",
         ].join(","),
-        // Giu nen gradient co dinh theo khung nhin khi cuon trang
         backgroundAttachment: "fixed",
-      }}
+      }
+    : {
+        background: [
+          "radial-gradient(ellipse 160% 45% at 50% -10%, rgba(255,184,0,0.12) 0%, transparent 65%)",
+          "radial-gradient(ellipse 70% 55% at 105% 95%, rgba(217,119,6,0.07) 0%, transparent 60%)",
+          "linear-gradient(180deg, #f8f8f5 0%, #f4f4ef 100%)",
+        ].join(","),
+        backgroundAttachment: "fixed",
+      };
+
+  return (
+    <div
+      className="noise-bg min-h-screen text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#07090E] overflow-x-hidden"
+      style={pageBgStyle}
     >
       <Navbar />
 
       {/* Phan dau trang va tim kiem */}
       <section
         ref={headerRef}
-        className="relative border-b border-white/[0.06] pt-10 pb-8 px-4 sm:px-8 lg:px-12 overflow-hidden"
+        className="relative border-b border-line-subtle pt-10 pb-8 px-4 sm:px-8 lg:px-12 overflow-hidden"
         style={{ opacity: reducedMotion ? 1 : 0 }}
       >
         <div ref={orbRef} className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[700px] h-[260px] rounded-full"
@@ -297,14 +258,12 @@ export default function MoviesPage() {
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-end justify-between gap-6 relative z-10">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <Film size={18} className="text-[#ffb800]" />
-              <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-slate-500">MovieLoom</span>
+              <Film size={18} className="text-brand-text" />
+              <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-ink-muted">MovieLoom</span>
             </div>
-            <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-white">
+            <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-ink-primary">
               Thư Viện Phim
-              <span className="ml-3 text-sm font-mono font-normal text-slate-500 border border-white/10 px-2.5 py-1 rounded-full align-middle"
-                style={{ background: "rgba(255,255,255,0.04)", backdropFilter: "blur(8px)" }}
-              >
+              <span className="ml-3 text-sm font-mono font-normal text-ink-muted border border-line-subtle bg-surface-subtle backdrop-blur-sm px-2.5 py-1 rounded-full align-middle">
                 {totalElements.toLocaleString()} phim
               </span>
             </h1>
@@ -318,14 +277,11 @@ export default function MoviesPage() {
                 type="text" value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Tìm phim, đạo diễn, diễn viên..."
-                className="w-full text-sm text-white placeholder-slate-500 rounded-xl pl-10 pr-10 py-2.5 focus:outline-none"
-                style={{ background: "rgba(255,255,255,0.04)", backdropFilter: "blur(12px)", border: "1px solid rgba(255,255,255,0.10)", boxShadow: "0 8px 24px rgba(0,0,0,0.15)", transition: "all 0.3s ease-out" }}
-                onFocus={(e) => { e.target.style.border = "1px solid rgba(255,184,0,0.50)"; e.target.style.background = "rgba(255,255,255,0.06)"; e.target.style.boxShadow = "0 0 0 3px rgba(255,184,0,0.09), 0 8px 24px rgba(0,0,0,0.2)"; }}
-                onBlur={(e) => { e.target.style.border = "1px solid rgba(255,255,255,0.10)"; e.target.style.background = "rgba(255,255,255,0.04)"; e.target.style.boxShadow = "0 8px 24px rgba(0,0,0,0.15)"; }}
+                className="w-full text-sm text-ink-primary placeholder-ink-muted rounded-xl pl-10 pr-10 py-2.5 bg-surface-elevated/80 border border-line-subtle shadow-sm backdrop-blur-md focus:outline-none focus:border-brand-border focus:ring-2 focus:ring-[#ffb800]/15 transition"
               />
-              <Search className="absolute left-3.5 top-3 w-4 h-4 text-slate-500 pointer-events-none" />
+              <Search className="absolute left-3.5 top-3 w-4 h-4 text-ink-muted pointer-events-none" />
               {searchInput && (
-                <button type="button" onClick={handleClearSearch} className="absolute right-3.5 top-3 text-slate-500 hover:text-white cursor-pointer" style={{ transition: "color 0.3s ease-out" }}>
+                <button type="button" onClick={handleClearSearch} className="absolute right-3.5 top-3 text-ink-muted hover:text-ink-primary cursor-pointer transition-colors">
                   <X size={14} />
                 </button>
               )}
@@ -336,22 +292,25 @@ export default function MoviesPage() {
 
       {/* Thanh loc va sap xep */}
       <section
-        className="sticky top-16 z-30 border-b border-white/[0.06] py-3 px-4 sm:px-8 lg:px-12"
-        style={{ background: "rgba(12,9,26,0.55)", backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", boxShadow: "0 4px 32px rgba(0,0,0,0.25)" }}
+        className="sticky top-16 z-30 border-b border-line-subtle py-3 px-4 sm:px-8 lg:px-12 backdrop-blur-xl shadow-sm dark:shadow-black/30"
+        style={{ backgroundColor: "var(--bg-header)" }}
       >
         <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-3">
 
           <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar">
-            <div className="flex items-center gap-1 p-1 rounded-lg shrink-0" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
+            <div className="flex items-center gap-1 p-1 rounded-lg shrink-0 bg-surface-subtle border border-line-subtle">
               {[{ id: "all", label: "Tất cả" }, { id: "released", label: "Đang chiếu" }, { id: "upcoming", label: "Sắp chiếu" }].map((s) => (
                 <button key={s.id} type="button" onClick={() => handleStatusSelect(s.id)}
-                  className="px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer"
-                  style={{ transition: "all 0.3s ease-out", background: selectedStatus === s.id ? "#ffb800" : "transparent", color: selectedStatus === s.id ? "#07090E" : "rgba(148,163,184,1)" }}
+                  className={`px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer transition ${
+                    selectedStatus === s.id
+                      ? "bg-[#ffb800] text-[#07090E]"
+                      : "text-ink-muted hover:text-ink-primary"
+                  }`}
                 >{s.label}</button>
               ))}
             </div>
 
-            <div className="h-4 w-px bg-white/10 shrink-0 hidden sm:block" />
+            <div className="h-4 w-px bg-line-subtle shrink-0 hidden sm:block" />
 
             <div className="flex items-center gap-1.5">
               {TOP_GENRES.map((gKey) => {
@@ -359,16 +318,16 @@ export default function MoviesPage() {
                 const meta = GENRE_METADATA[gKey] || { label: gKey };
                 return (
                   <button key={gKey} type="button" onClick={() => handleGenreSelect(gKey)}
-                    className="px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap"
-                    style={{ transition: "all 0.3s ease-out", background: isSel ? "rgba(255,255,255,0.10)" : "transparent", color: isSel ? "white" : "rgba(148,163,184,1)", border: isSel ? "1px solid rgba(255,255,255,0.20)" : "1px solid transparent", fontWeight: isSel ? 600 : 400 }}
+                    className={`px-3 py-1.5 rounded-lg text-xs cursor-pointer whitespace-nowrap transition border ${
+                      isSel
+                        ? "bg-surface-subtle-hover text-ink-primary border-line-strong font-semibold"
+                        : "bg-transparent text-ink-muted border-transparent hover:text-ink-primary hover:bg-surface-subtle font-normal"
+                    }`}
                   >{meta.label}</button>
                 );
               })}
               <button type="button" onClick={() => setIsGenreDrawerOpen(true)}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-[#ffb800] cursor-pointer whitespace-nowrap"
-                style={{ border: "1px solid rgba(255,184,0,0.20)", transition: "all 0.3s ease-out", background: "transparent" }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,184,0,0.10)"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-brand-text border border-brand-border hover:bg-brand-soft cursor-pointer whitespace-nowrap transition"
               >+ Khác</button>
             </div>
           </div>
@@ -376,43 +335,42 @@ export default function MoviesPage() {
           <div className="flex items-center gap-2 shrink-0 justify-between lg:justify-end">
             <div className="relative" ref={sortDropdownRef}>
               <button type="button" onClick={() => setIsSortDropdownOpen(!isSortDropdownOpen)}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 cursor-pointer"
-                style={BTN_GHOST}
-                onMouseEnter={(e) => { e.currentTarget.style.color = "white"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.20)"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(203,213,225,1)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.08)"; }}
+                className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium text-ink-secondary hover:text-ink-primary bg-surface-subtle border border-line-subtle hover:border-line-strong cursor-pointer transition"
               >
-                <span className="text-slate-500 hidden sm:inline">Xếp theo:</span>
+                <span className="text-ink-muted hidden sm:inline">Xếp theo:</span>
                 <span>{activeSort.label}</span>
-                <ChevronDown size={13} className="text-slate-500" style={{ transform: isSortDropdownOpen ? "rotate(180deg)" : "rotate(0)", transition: "transform 0.3s ease-out" }} />
+                <ChevronDown size={13} className="text-ink-muted" style={{ transform: isSortDropdownOpen ? "rotate(180deg)" : "rotate(0)", transition: "transform 0.3s ease-out" }} />
               </button>
               {isSortDropdownOpen && (
-                <div className="absolute right-0 mt-1.5 w-48 rounded-xl p-1 z-50"
-                  style={{ background: "rgba(13,17,23,0.95)", backdropFilter: "blur(16px)", border: "1px solid rgba(255,255,255,0.10)", boxShadow: "0 20px 40px rgba(0,0,0,0.55)" }}
-                >
+                <div className="absolute right-0 mt-1.5 w-48 rounded-xl p-1 z-50 bg-surface-elevated border border-line-strong shadow-2xl">
                   {SORT_OPTIONS.map((opt) => (
                     <button key={opt.id} type="button" onClick={() => handleSortSelect(opt.id)}
-                      className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium cursor-pointer"
-                      style={{ transition: "all 0.2s ease-out", background: sortBy === opt.id ? "rgba(255,184,0,0.10)" : "transparent", color: sortBy === opt.id ? "#ffb800" : "rgba(148,163,184,1)", fontWeight: sortBy === opt.id ? 600 : 400 }}
-                      onMouseEnter={(e) => { if (sortBy !== opt.id) { e.currentTarget.style.background = "rgba(255,255,255,0.05)"; e.currentTarget.style.color = "white"; } }}
-                      onMouseLeave={(e) => { if (sortBy !== opt.id) { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "rgba(148,163,184,1)"; } }}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-xs cursor-pointer transition ${
+                        sortBy === opt.id
+                          ? "bg-brand-soft text-brand-text font-semibold"
+                          : "text-ink-muted hover:text-ink-primary hover:bg-surface-subtle font-medium"
+                      }`}
                     >{opt.label}</button>
                   ))}
                 </div>
               )}
             </div>
 
-            <button type="button" onClick={handleToggleOrder} className="p-1.5 rounded-lg text-slate-400 cursor-pointer" style={BTN_GHOST} title={order === "desc" ? "Giảm dần" : "Tăng dần"}
-              onMouseEnter={(e) => { e.currentTarget.style.color = "white"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.20)"; }}
-              onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(148,163,184,1)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.08)"; }}
+            <button type="button" onClick={handleToggleOrder}
+              className="p-1.5 rounded-lg text-ink-muted hover:text-ink-primary bg-surface-subtle border border-line-subtle hover:border-line-strong cursor-pointer transition"
+              title={order === "desc" ? "Giảm dần" : "Tăng dần"}
             >
               {order === "desc" ? <ArrowDownWideNarrow size={14} /> : <ArrowUpWideNarrow size={14} />}
             </button>
 
-            <div className="flex items-center gap-0.5 p-1 rounded-lg" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
+            <div className="flex items-center gap-0.5 p-1 rounded-lg bg-surface-subtle border border-line-subtle">
               {[{ mode: "grid", Icon: LayoutGrid, title: "Dạng lưới" }, { mode: "widescreen", Icon: StretchHorizontal, title: "Dạng toàn cảnh" }].map(({ mode, Icon, title }) => (
                 <button key={mode} type="button" onClick={() => handleToggleView(mode)} title={title}
-                  className="p-1.5 rounded-md cursor-pointer"
-                  style={{ transition: "all 0.3s ease-out", background: viewMode === mode ? "#ffb800" : "transparent", color: viewMode === mode ? "#07090E" : "rgba(148,163,184,1)" }}
+                  className={`p-1.5 rounded-md cursor-pointer transition ${
+                    viewMode === mode
+                      ? "bg-[#ffb800] text-[#07090E]"
+                      : "text-ink-muted hover:text-ink-primary"
+                  }`}
                 ><Icon size={14} /></button>
               ))}
             </div>
@@ -420,27 +378,27 @@ export default function MoviesPage() {
         </div>
 
         {hasActiveFilters && (
-          <div className="max-w-7xl mx-auto mt-2.5 pt-2 border-t border-white/[0.05] flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-slate-600 uppercase tracking-wider text-[10px] font-mono">Lọc:</span>
+          <div className="max-w-7xl mx-auto mt-2.5 pt-2 border-t border-line-subtle flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-ink-muted uppercase tracking-wider text-[10px] font-mono">Lọc:</span>
             {keyword && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[#ffb800] text-xs" style={{ background: "rgba(255,184,0,0.10)", border: "1px solid rgba(255,184,0,0.20)" }}>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-brand-text bg-brand-soft border border-brand-border text-xs">
                 &ldquo;{keyword}&rdquo;
-                <button type="button" onClick={handleClearSearch} className="hover:text-white cursor-pointer"><X size={11} /></button>
+                <button type="button" onClick={handleClearSearch} className="hover:text-ink-primary cursor-pointer"><X size={11} /></button>
               </span>
             )}
             {selectedGenre !== "all" && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-slate-300 text-xs" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.10)" }}>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-ink-secondary bg-surface-subtle border border-line-subtle text-xs">
                 {GENRE_METADATA[selectedGenre]?.label || selectedGenre}
-                <button type="button" onClick={() => handleGenreSelect("all")} className="hover:text-white cursor-pointer"><X size={11} /></button>
+                <button type="button" onClick={() => handleGenreSelect("all")} className="hover:text-ink-primary cursor-pointer"><X size={11} /></button>
               </span>
             )}
             {selectedStatus !== "all" && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-slate-300 text-xs" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.10)" }}>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-ink-secondary bg-surface-subtle border border-line-subtle text-xs">
                 {selectedStatus === "upcoming" ? "Sắp chiếu" : "Đang chiếu"}
-                <button type="button" onClick={() => handleStatusSelect("all")} className="hover:text-white cursor-pointer"><X size={11} /></button>
+                <button type="button" onClick={() => handleStatusSelect("all")} className="hover:text-ink-primary cursor-pointer"><X size={11} /></button>
               </span>
             )}
-            <button type="button" onClick={handleResetAll} className="ml-auto flex items-center gap-1 text-[11px] text-slate-500 hover:text-rose-400 cursor-pointer" style={{ transition: "color 0.3s ease-out" }}>
+            <button type="button" onClick={handleResetAll} className="ml-auto flex items-center gap-1 text-[11px] text-ink-muted hover:text-rose-500 cursor-pointer transition-colors">
               <RotateCcw size={11} /> Đặt lại
             </button>
           </div>
@@ -454,20 +412,19 @@ export default function MoviesPage() {
             ? <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">{Array.from({ length: pageSize }).map((_, i) => <MovieCardSkeleton key={i} />)}</div>
             : <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">{Array.from({ length: 6 }).map((_, i) => <WidescreenCardSkeleton key={i} />)}</div>
         ) : error ? (
-          <div className="rounded-2xl p-12 text-center text-red-300 max-w-md mx-auto"
-            style={{ background: "rgba(239,68,68,0.05)", border: "1px solid rgba(239,68,68,0.20)", boxShadow: "0 20px 40px rgba(0,0,0,0.20)" }}>
+          <div className="rounded-2xl p-12 text-center text-red-600 dark:text-red-300 max-w-md mx-auto bg-red-500/5 border border-red-500/20 shadow-xl">
             <p className="font-bold text-lg">Lỗi tải dữ liệu</p>
-            <p className="text-xs text-red-300/70 mt-2">{error}</p>
-            <button type="button" onClick={() => window.location.reload()} className="mt-5 px-5 py-2 rounded-lg bg-red-500 text-white font-bold text-xs cursor-pointer" style={{ transition: "all 0.3s ease-out" }}>Thử lại</button>
+            <p className="text-xs opacity-80 mt-2">{error}</p>
+            <button type="button" onClick={() => window.location.reload()} className="mt-5 px-5 py-2 rounded-lg bg-red-500 text-white font-bold text-xs cursor-pointer transition">Thử lại</button>
           </div>
         ) : movies.length === 0 ? (
-          <div className="min-h-96 rounded-2xl flex flex-col items-center justify-center text-center p-10 space-y-4" style={{ border: "1px dashed rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.01)" }}>
+          <div className="min-h-96 rounded-2xl flex flex-col items-center justify-center text-center p-10 space-y-4 border border-dashed border-line-strong bg-surface-elevated/50">
             <p className="text-5xl">🎬</p>
             <div>
-              <h3 className="text-lg font-bold text-white">Không tìm thấy phim phù hợp</h3>
-              <p className="text-sm text-slate-500 mt-1 max-w-md mx-auto">Hãy thử từ khóa khác hoặc xóa bộ lọc đang áp dụng.</p>
+              <h3 className="text-lg font-bold text-ink-primary">Không tìm thấy phim phù hợp</h3>
+              <p className="text-sm text-ink-muted mt-1 max-w-md mx-auto">Hãy thử từ khóa khác hoặc xóa bộ lọc đang áp dụng.</p>
             </div>
-            <button type="button" onClick={handleResetAll} className="px-5 py-2 rounded-lg bg-[#ffb800] text-[#07090E] font-bold text-xs cursor-pointer" style={{ transition: "all 0.3s ease-out" }}>Xem tất cả phim</button>
+            <button type="button" onClick={handleResetAll} className="px-5 py-2 rounded-lg bg-[#ffb800] text-[#07090E] font-bold text-xs cursor-pointer transition">Xem tất cả phim</button>
           </div>
         ) : (
           <div ref={gridRef}>
@@ -484,49 +441,40 @@ export default function MoviesPage() {
                   const genres = parseGenres(movie.genresText || movie.genres).slice(0, 2).join(" • ");
                   return (
                     <div key={movie.id} onClick={() => handleSelectMovie(movie)}
-                      className="movie-card group relative flex flex-col overflow-hidden rounded-xl cursor-pointer"
+                      className="movie-card group relative flex flex-col overflow-hidden rounded-xl cursor-pointer bg-surface-elevated border border-line-subtle shadow-sm hover:-translate-y-1.5 hover:scale-[1.01] hover:border-brand-border hover:shadow-xl transition-all duration-300"
                       style={{
-                        ...CARD_BASE,
-                        // Dung CSS animation de hien thi lan luot tung the phim
                         animation: reducedMotion
                           ? "none"
                           : `cardIn 0.45s cubic-bezier(0.16,1,0.3,1) ${index * 0.055}s both`,
                       }}
-                      onMouseEnter={cardIn} onMouseLeave={cardOut}
                     >
                       <div className="relative aspect-[2/3] w-full overflow-hidden bg-black/60">
                         <img src={poster} alt={movie.title} loading="lazy"
                           onError={(e) => { e.target.src = "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?q=80&w=342&auto=format&fit=crop"; }}
-                          className="h-full w-full object-cover"
-                          style={{ transition: "transform 0.55s ease-out", willChange: "transform" }}
-                          onMouseEnter={(e) => { if (!reducedMotion) e.currentTarget.style.transform = "scale(1.08)"; }}
-                          onMouseLeave={(e) => { e.currentTarget.style.transform = "scale(1)"; }}
+                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                         />
-                        <div className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(to top,rgba(13,17,23,1) 0%,transparent 55%)" }} />
+                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent dark:from-[#0d1117]" />
                         <div className="absolute top-2 left-2 right-2 flex items-center justify-between pointer-events-none">
                           {isUpcoming ? (
                             <span className="px-1.5 py-0.5 rounded bg-sky-500 text-[10px] font-bold text-white flex items-center gap-1"><Clock size={9} /> Sắp chiếu</span>
                           ) : rating ? (
-                            <span className="px-1.5 py-0.5 rounded text-[#ffd34d] text-[11px] font-mono font-bold flex items-center gap-0.5" style={{ background: "rgba(0,0,0,0.72)", backdropFilter: "blur(6px)" }}>
+                            <span className="px-1.5 py-0.5 rounded text-[#ffd34d] text-[11px] font-mono font-bold flex items-center gap-0.5 bg-black/75 backdrop-blur-sm">
                               <Star size={9} className="fill-[#ffb800] text-[#ffb800]" /> {rating}
                             </span>
                           ) : <span />}
                           {(movie.trailerYoutubeKey || movie.trailer_youtube_key) && (
                             <button type="button" onClick={(e) => { e.stopPropagation(); setTrailerMovie(movie); }}
-                              className="pointer-events-auto w-7 h-7 rounded-full text-white flex items-center justify-center opacity-0 group-hover:opacity-100"
-                              style={{ background: "rgba(0,0,0,0.62)", backdropFilter: "blur(6px)", transition: "all 0.3s ease-out", willChange: "transform,opacity" }}
-                              onMouseEnter={(e) => { e.currentTarget.style.background = "#ffb800"; e.currentTarget.style.color = "#07090E"; }}
-                              onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(0,0,0,0.62)"; e.currentTarget.style.color = "white"; }}
+                              className="pointer-events-auto w-7 h-7 rounded-full bg-black/65 hover:bg-[#ffb800] text-white hover:text-[#07090E] flex items-center justify-center opacity-0 group-hover:opacity-100 backdrop-blur-sm transition"
                               title="Xem Trailer"
                             ><Play size={11} className="ml-0.5 fill-current" /></button>
                           )}
                         </div>
                       </div>
                       <div className="p-3 flex flex-col gap-0.5">
-                        <h3 className="text-xs font-semibold text-white group-hover:text-[#ffd34d] line-clamp-1 leading-snug" style={{ transition: "color 0.3s ease-out" }}>{movie.title}</h3>
-                        <div className="flex items-center justify-between text-[10px] text-slate-500">
+                        <h3 className="text-xs font-semibold text-ink-primary group-hover:text-brand-text line-clamp-1 leading-snug transition-colors">{movie.title}</h3>
+                        <div className="flex items-center justify-between text-[10px] text-ink-muted">
                           <span className="truncate max-w-[70%]">{genres || "Điện ảnh"}</span>
-                          {year && <span className="text-slate-400">{year}</span>}
+                          {year && <span className="text-ink-secondary">{year}</span>}
                         </div>
                       </div>
                     </div>
@@ -546,52 +494,44 @@ export default function MoviesPage() {
                   const wideGenres = parseGenres(movie.genresText || movie.genres).join(" • ") || "Điện ảnh";
                   return (
                     <div key={movie.id} onClick={() => handleSelectMovie(movie)}
-                      className="movie-card group relative flex flex-col overflow-hidden rounded-xl cursor-pointer"
+                      className="movie-card group relative flex flex-col overflow-hidden rounded-xl cursor-pointer bg-surface-elevated border border-line-subtle shadow-sm hover:-translate-y-1.5 hover:border-brand-border hover:shadow-xl transition-all duration-300"
                       style={{
-                        ...WIDE_BASE,
                         animation: reducedMotion
                           ? "none"
                           : `cardIn 0.45s cubic-bezier(0.16,1,0.3,1) ${index * 0.07}s both`,
                       }}
-                      onMouseEnter={wideIn} onMouseLeave={wideOut}
                     >
                       <div className="relative aspect-[16/9] w-full overflow-hidden bg-black">
                         <img src={backdrop} alt={movie.title} loading="lazy"
-                          className="h-full w-full object-cover"
-                          style={{ transition: "transform 0.55s ease-out", willChange: "transform" }}
-                          onMouseEnter={(e) => { if (!reducedMotion) e.currentTarget.style.transform = "scale(1.06)"; }}
-                          onMouseLeave={(e) => { e.currentTarget.style.transform = "scale(1)"; }}
+                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                         />
-                        <div className="absolute inset-0" style={{ background: "linear-gradient(to top,rgba(13,17,23,1) 0%,rgba(0,0,0,0.3) 50%,transparent 100%)" }} />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
                         <div className="absolute top-3 left-3 flex items-center gap-1.5">
                           {isUpcoming ? (
                             <span className="px-2 py-0.5 rounded bg-sky-500 text-[10px] font-bold text-white">Sắp chiếu</span>
                           ) : rating ? (
-                            <span className="px-2 py-0.5 rounded text-[#ffd34d] text-xs font-mono font-bold flex items-center gap-1" style={{ background: "rgba(0,0,0,0.72)", backdropFilter: "blur(6px)" }}>
+                            <span className="px-2 py-0.5 rounded text-[#ffd34d] text-xs font-mono font-bold flex items-center gap-1 bg-black/75 backdrop-blur-sm">
                               <Star size={10} className="fill-[#ffb800] text-[#ffb800]" /> {rating}
                             </span>
                           ) : null}
-                          {year && <span className="px-2 py-0.5 rounded text-slate-300 text-xs font-mono" style={{ background: "rgba(0,0,0,0.50)" }}>{year}</span>}
+                          {year && <span className="px-2 py-0.5 rounded text-slate-200 text-xs font-mono bg-black/55">{year}</span>}
                         </div>
                         {(movie.trailerYoutubeKey || movie.trailer_youtube_key) && (
                           <button type="button" onClick={(e) => { e.stopPropagation(); setTrailerMovie(movie); }}
-                            className="absolute inset-0 m-auto w-11 h-11 rounded-full text-[#07090E] flex items-center justify-center opacity-0 group-hover:opacity-100"
-                            style={{ background: "#ffb800", transform: "scale(0.75)", transition: "opacity 0.3s ease-out,transform 0.3s ease-out", boxShadow: "0 8px 24px rgba(255,184,0,0.35)", willChange: "transform,opacity" }}
-                            onMouseEnter={(e) => { e.currentTarget.style.transform = "scale(1.12)"; }}
-                            onMouseLeave={(e) => { e.currentTarget.style.transform = "scale(1)"; }}
+                            className="absolute inset-0 m-auto w-11 h-11 rounded-full bg-[#ffb800] text-[#07090E] flex items-center justify-center opacity-0 group-hover:opacity-100 scale-75 group-hover:scale-100 hover:scale-110 shadow-lg transition-all duration-300"
                             title="Phát Trailer"
                           ><Play size={16} className="ml-0.5 fill-current" /></button>
                         )}
                       </div>
                       <div className="p-4 flex flex-col gap-2 flex-1">
                         <div>
-                          <h3 className="text-sm font-bold text-white group-hover:text-[#ffd34d] line-clamp-1" style={{ transition: "color 0.3s ease-out" }}>{movie.title}</h3>
-                          <p className="text-xs text-[#ffb800]/80 mt-0.5">{wideGenres}</p>
-                          {movie.overview && <p className="text-xs text-slate-500 line-clamp-2 mt-1.5 leading-relaxed">{movie.overview}</p>}
+                          <h3 className="text-sm font-bold text-ink-primary group-hover:text-brand-text line-clamp-1 transition-colors">{movie.title}</h3>
+                          <p className="text-xs text-brand-text mt-0.5">{wideGenres}</p>
+                          {movie.overview && <p className="text-xs text-ink-muted line-clamp-2 mt-1.5 leading-relaxed">{movie.overview}</p>}
                         </div>
-                        <div className="pt-2.5 flex items-center justify-between text-xs text-slate-500" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
-                          <span>Đạo diễn: <strong className="text-slate-300">{movie.director || "Đang cập nhật"}</strong></span>
-                          <span className="text-[#ffb800] font-medium group-hover:translate-x-1" style={{ transition: "transform 0.3s ease-out" }}>Chi tiết →</span>
+                        <div className="pt-2.5 flex items-center justify-between text-xs text-ink-muted border-t border-line-subtle">
+                          <span>Đạo diễn: <strong className="text-ink-secondary">{movie.director || "Đang cập nhật"}</strong></span>
+                          <span className="text-brand-text font-medium group-hover:translate-x-1 transition-transform">Chi tiết →</span>
                         </div>
                       </div>
                     </div>
@@ -610,34 +550,34 @@ export default function MoviesPage() {
               { onClick: () => { const p = Math.max(0, page - 1); setPage(p); updateUrlParams({ page: p }); }, disabled: page === 0, icon: <ChevronLeft size={15} /> },
             ].map((btn, i) => (
               <button key={i} type="button" onClick={btn.onClick} disabled={btn.disabled}
-                className="p-2 rounded-lg text-slate-400 disabled:opacity-20 disabled:pointer-events-none cursor-pointer"
-                style={BTN_GHOST} onMouseEnter={btnIn} onMouseLeave={btnOut}
+                className="p-2 rounded-lg text-ink-muted hover:text-ink-primary bg-surface-subtle hover:bg-surface-subtle-hover border border-line-subtle disabled:opacity-25 disabled:pointer-events-none cursor-pointer transition"
               >{btn.icon}</button>
             ))}
 
             {pageNumbers[0] > 0 && (
               <>
                 <button type="button" onClick={() => { setPage(0); updateUrlParams({ page: 0 }); }}
-                  className="px-3.5 py-2 rounded-lg text-slate-400 cursor-pointer" style={BTN_GHOST} onMouseEnter={btnIn} onMouseLeave={btnOut}
+                  className="px-3.5 py-2 rounded-lg text-ink-muted hover:text-ink-primary bg-surface-subtle hover:bg-surface-subtle-hover border border-line-subtle cursor-pointer transition"
                 >1</button>
-                {pageNumbers[0] > 1 && <span className="px-1 text-slate-700">…</span>}
+                {pageNumbers[0] > 1 && <span className="px-1 text-ink-muted">…</span>}
               </>
             )}
 
             {pageNumbers.map((p) => (
               <button key={p} type="button" onClick={() => { setPage(p); updateUrlParams({ page: p }); }}
-                className="px-3.5 py-2 rounded-lg font-semibold cursor-pointer"
-                style={{ background: page === p ? "#ffb800" : "rgba(255,255,255,0.03)", border: page === p ? "1px solid #ffb800" : "1px solid rgba(255,255,255,0.08)", color: page === p ? "#07090E" : "rgba(148,163,184,1)", transition: "all 0.3s ease-out", boxShadow: page === p ? "0 4px 16px rgba(255,184,0,0.28)" : "none" }}
-                onMouseEnter={(e) => { if (page !== p) { e.currentTarget.style.background = "rgba(255,255,255,0.08)"; e.currentTarget.style.color = "white"; } }}
-                onMouseLeave={(e) => { if (page !== p) { e.currentTarget.style.background = "rgba(255,255,255,0.03)"; e.currentTarget.style.color = "rgba(148,163,184,1)"; } }}
+                className={`px-3.5 py-2 rounded-lg font-semibold cursor-pointer transition border ${
+                  page === p
+                    ? "bg-[#ffb800] border-[#ffb800] text-[#07090E] shadow-md shadow-[#ffb800]/25"
+                    : "bg-surface-subtle border-line-subtle text-ink-muted hover:bg-surface-subtle-hover hover:text-ink-primary"
+                }`}
               >{p + 1}</button>
             ))}
 
             {pageNumbers[pageNumbers.length - 1] < totalPages - 1 && (
               <>
-                {pageNumbers[pageNumbers.length - 1] < totalPages - 2 && <span className="px-1 text-slate-700">…</span>}
+                {pageNumbers[pageNumbers.length - 1] < totalPages - 2 && <span className="px-1 text-ink-muted">…</span>}
                 <button type="button" onClick={() => { setPage(totalPages - 1); updateUrlParams({ page: totalPages - 1 }); }}
-                  className="px-3.5 py-2 rounded-lg text-slate-400 cursor-pointer" style={BTN_GHOST} onMouseEnter={btnIn} onMouseLeave={btnOut}
+                  className="px-3.5 py-2 rounded-lg text-ink-muted hover:text-ink-primary bg-surface-subtle hover:bg-surface-subtle-hover border border-line-subtle cursor-pointer transition"
                 >{totalPages}</button>
               </>
             )}
@@ -647,8 +587,7 @@ export default function MoviesPage() {
               { onClick: () => { setPage(totalPages - 1); updateUrlParams({ page: totalPages - 1 }); }, disabled: page >= totalPages - 1, icon: <ChevronsRight size={15} /> },
             ].map((btn, i) => (
               <button key={i} type="button" onClick={btn.onClick} disabled={btn.disabled}
-                className="p-2 rounded-lg text-slate-400 disabled:opacity-20 disabled:pointer-events-none cursor-pointer"
-                style={BTN_GHOST} onMouseEnter={btnIn} onMouseLeave={btnOut}
+                className="p-2 rounded-lg text-ink-muted hover:text-ink-primary bg-surface-subtle hover:bg-surface-subtle-hover border border-line-subtle disabled:opacity-25 disabled:pointer-events-none cursor-pointer transition"
               >{btn.icon}</button>
             ))}
           </nav>
@@ -657,30 +596,29 @@ export default function MoviesPage() {
 
       {/* Hop thoai chon the loai */}
       {isGenreDrawerOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ background: "rgba(0,0,0,0.72)", backdropFilter: "blur(16px)" }}
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md"
           onClick={() => setIsGenreDrawerOpen(false)}
         >
-          <div className="relative w-full max-w-lg rounded-2xl p-6 space-y-5 max-h-[80vh] overflow-y-auto" style={GLASS_PANEL} onClick={(e) => e.stopPropagation()}>
+          <div className="relative w-full max-w-lg rounded-2xl p-6 space-y-5 max-h-[80vh] overflow-y-auto bg-surface-elevated border border-line-strong shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-base font-bold text-white">Tất Cả Thể Loại</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Chọn thể loại để lọc phim</p>
+                <h3 className="text-base font-bold text-ink-primary">Tất Cả Thể Loại</h3>
+                <p className="text-xs text-ink-muted mt-0.5">Chọn thể loại để lọc phim</p>
               </div>
-              <button type="button" onClick={() => setIsGenreDrawerOpen(false)} className="p-1.5 rounded-lg text-slate-500 cursor-pointer" style={{ transition: "all 0.3s ease-out" }}
-                onMouseEnter={(e) => { e.currentTarget.style.color = "white"; e.currentTarget.style.background = "rgba(255,255,255,0.05)"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(100,116,139,1)"; e.currentTarget.style.background = "transparent"; }}
-              ><X size={17} /></button>
+              <button type="button" onClick={() => setIsGenreDrawerOpen(false)} className="p-1.5 rounded-lg text-ink-muted hover:text-ink-primary hover:bg-surface-subtle cursor-pointer transition">
+                <X size={17} />
+              </button>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {[{ key: "all", label: "Tất cả thể loại" }, ...allGenresList.map(g => ({ key: g, label: (GENRE_METADATA[g] || { label: g }).label }))].map(({ key, label }) => {
                 const isSel = selectedGenre.toLowerCase() === key.toLowerCase();
                 return (
                   <button key={key} type="button" onClick={() => handleGenreSelect(key)}
-                    className="p-2.5 rounded-xl text-left text-xs font-medium cursor-pointer"
-                    style={{ background: isSel ? "#ffb800" : "rgba(255,255,255,0.03)", border: isSel ? "1px solid #ffb800" : "1px solid rgba(255,255,255,0.08)", color: isSel ? "#07090E" : "rgba(203,213,225,1)", fontWeight: isSel ? 700 : 500, transition: "all 0.3s ease-out" }}
-                    onMouseEnter={(e) => { if (!isSel) { e.currentTarget.style.borderColor = "rgba(255,255,255,0.20)"; e.currentTarget.style.color = "white"; } }}
-                    onMouseLeave={(e) => { if (!isSel) { e.currentTarget.style.borderColor = "rgba(255,255,255,0.08)"; e.currentTarget.style.color = "rgba(203,213,225,1)"; } }}
+                    className={`p-2.5 rounded-xl text-left text-xs cursor-pointer transition border ${
+                      isSel
+                        ? "bg-[#ffb800] border-[#ffb800] text-[#07090E] font-bold"
+                        : "bg-surface-subtle border-line-subtle text-ink-secondary hover:border-line-strong hover:text-ink-primary font-medium"
+                    }`}
                   >{label}</button>
                 );
               })}
@@ -691,23 +629,20 @@ export default function MoviesPage() {
 
       {/* Hop thoai xem trailer */}
       {trailerMovie && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
-          style={{ background: "rgba(0,0,0,0.88)", backdropFilter: "blur(24px)" }}
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-xl"
           onClick={() => setTrailerMovie(null)}
         >
-          <div className="relative w-full max-w-4xl rounded-2xl overflow-hidden"
-            style={{ background: "rgba(13,17,23,0.96)", border: "1px solid rgba(255,255,255,0.10)", boxShadow: "0 40px 80px rgba(0,0,0,0.72)" }}
+          <div className="relative w-full max-w-4xl rounded-2xl overflow-hidden bg-surface-elevated border border-line-strong shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between p-4 px-5" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+            <div className="flex items-center justify-between p-4 px-5 border-b border-line-subtle">
               <div className="flex items-center gap-2.5">
-                <span className="px-2 py-0.5 rounded text-black text-[10px] font-black" style={{ background: "#ffb800" }}>TRAILER</span>
-                <h3 className="text-sm font-bold text-white truncate max-w-lg">{trailerMovie.title}</h3>
+                <span className="px-2 py-0.5 rounded bg-[#ffb800] text-black text-[10px] font-black">TRAILER</span>
+                <h3 className="text-sm font-bold text-ink-primary truncate max-w-lg">{trailerMovie.title}</h3>
               </div>
-              <button type="button" onClick={() => setTrailerMovie(null)} className="p-1.5 rounded-lg text-slate-500 cursor-pointer" style={{ transition: "all 0.3s ease-out" }}
-                onMouseEnter={(e) => { e.currentTarget.style.color = "white"; e.currentTarget.style.background = "rgba(255,255,255,0.05)"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(100,116,139,1)"; e.currentTarget.style.background = "transparent"; }}
-              ><X size={18} /></button>
+              <button type="button" onClick={() => setTrailerMovie(null)} className="p-1.5 rounded-lg text-ink-muted hover:text-ink-primary hover:bg-surface-subtle cursor-pointer transition">
+                <X size={18} />
+              </button>
             </div>
 
             <div className="relative aspect-[16/9] w-full bg-black">
@@ -719,30 +654,27 @@ export default function MoviesPage() {
                   allowFullScreen className="w-full h-full border-0"
                 />
               ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center text-slate-500 gap-2">
+                <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-2">
                   <span className="text-4xl">🎬</span>
                   <p className="text-xs">Chưa có trailer cho phim này.</p>
                 </div>
               )}
             </div>
 
-            <div className="p-4 px-5 flex items-center justify-between" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
-              <span className="text-xs text-slate-500">{trailerMovie.genresText || trailerMovie.genres || "Điện ảnh"}</span>
+            <div className="p-4 px-5 flex items-center justify-between border-t border-line-subtle">
+              <span className="text-xs text-ink-muted">{trailerMovie.genresText || trailerMovie.genres || "Điện ảnh"}</span>
               <button type="button"
                 onClick={() => { const mId = trailerMovie.id || trailerMovie.movie_id; setTrailerMovie(null); navigate(`/movie/${mId}`); }}
-                className="px-4 py-1.5 rounded-lg bg-[#ffb800] text-black font-bold text-xs cursor-pointer"
-                style={{ transition: "all 0.3s ease-out" }}
-                onMouseEnter={(e) => { e.currentTarget.style.filter = "brightness(1.10)"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.filter = "brightness(1)"; }}
+                className="px-4 py-1.5 rounded-lg bg-[#ffb800] hover:bg-[#ffd34d] text-black font-bold text-xs cursor-pointer transition"
               >Xem chi tiết →</button>
             </div>
           </div>
         </div>
       )}
 
-      <footer style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }} className="py-8 px-6 text-center">
-        <p className="text-xs tracking-wider text-slate-700 uppercase font-mono">
-          © 2026 MovieStream — All Rights Reserved
+      <footer className="border-t border-line-subtle py-8 px-6 text-center">
+        <p className="text-xs tracking-wider text-ink-muted uppercase font-mono">
+          © 2026 MovieLoom — All Rights Reserved
         </p>
       </footer>
     </div>
