@@ -25,15 +25,19 @@ const QUICK_PROMPT_CHIPS = [
   'Phim khoa học viễn tưởng hay'
 ];
 
-function getFollowUpChips(movies) {
+function getFollowUpChips(movies, ragMode) {
+  const hasMultiple = Array.isArray(movies) && movies.length >= 2;
   const chips = [
     'Còn phim nào khác không?',
-    'Lọc sau năm 2020',
-    'Giống phim đầu tiên'
+    'Lọc sau năm 2020'
   ];
-  if (Array.isArray(movies) && movies.length >= 2) {
-    chips.push('Giống phim thứ 2');
+  if (ragMode !== 'movie_qa') {
+    chips.push('Phim đầu tiên nói về gì?');
   }
+  if (hasMultiple && ragMode !== 'compare') {
+    chips.push('So sánh phim 1 & 2');
+  }
+  chips.push('Giống phim đầu tiên');
   return chips;
 }
 
@@ -224,7 +228,9 @@ export default function ChatBot({ onSelectMovie }) {
           sender: 'ai',
           text: data.ai_explanation || 'Mình đã tìm các bộ phim phù hợp cho bạn:',
           movies: data.recommended_movies || [],
-          personalized: Boolean(data.personalized)
+          personalized: Boolean(data.personalized),
+          grounded: Boolean(data.grounded),
+          ragMode: data.rag_mode || 'recommend'
         }
       ]);
     } catch (error) {
@@ -369,7 +375,13 @@ export default function ChatBot({ onSelectMovie }) {
                   {msg.movies && msg.movies.length > 0 && (
                     <div className="mt-2 pt-2 border-t border-white/10 space-y-1.5">
                       <p className="text-xs font-bold text-[#ffb800] tracking-wide">
-                        {msg.personalized ? 'Đề xuất cá nhân hóa cho bạn:' : 'Đề xuất cho bạn:'}
+                        {msg.ragMode === 'compare'
+                          ? 'Phim đang so sánh:'
+                          : msg.ragMode === 'movie_qa'
+                            ? 'Thông tin phim:'
+                            : msg.personalized
+                              ? 'Đề xuất cá nhân hóa cho bạn:'
+                              : 'Đề xuất cho bạn:'}
                       </p>
                       {msg.movies.map((movie) => (
                         <MovieCard
@@ -412,7 +424,7 @@ export default function ChatBot({ onSelectMovie }) {
               <div className="pl-8 pt-1">
                 <p className="text-[11px] text-[#9a9aa6] mb-1.5">Hỏi tiếp:</p>
                 <div className="flex flex-wrap gap-1.5">
-                  {getFollowUpChips(latestMessage.movies).map((followUpText) => (
+                  {getFollowUpChips(latestMessage.movies, latestMessage.ragMode).map((followUpText) => (
                     <button
                       key={followUpText}
                       type="button"

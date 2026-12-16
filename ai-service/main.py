@@ -22,8 +22,26 @@ from google.genai import types
 
 try:
     from .context_manager import ContextManager, ManagedContext
+    from .rag_engine import (
+        LexicalBM25Index,
+        QueryMode,
+        detect_fallback_query_mode,
+        detect_language_filter,
+        generate_grounded_reply,
+        reciprocal_rank_fusion,
+        resolve_target_movie_indices,
+    )
 except (ImportError, ValueError):
     from context_manager import ContextManager, ManagedContext  # type: ignore
+    from rag_engine import (  # type: ignore
+        LexicalBM25Index,
+        QueryMode,
+        detect_fallback_query_mode,
+        detect_language_filter,
+        generate_grounded_reply,
+        reciprocal_rank_fusion,
+        resolve_target_movie_indices,
+    )
 
 os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
 warnings.filterwarnings("ignore", category=UserWarning, module="huggingface_hub")
@@ -155,11 +173,14 @@ assert faiss_index.ntotal == movie_vectors.shape[0] == len(movies_metadata), \
 
 artifacts_lock = threading.RLock()
 GEMINI_TIMEOUT_MS = int(os.getenv("GEMINI_TIMEOUT_MS", "10000"))
+RAG_GENERATION_TIMEOUT_MS = int(os.getenv("RAG_GENERATION_TIMEOUT_MS", "8000"))
+RAG_GROUNDED_RECOMMEND = os.getenv("RAG_GROUNDED_RECOMMEND", "true").strip().lower() in ("true", "1", "yes")
 ai_client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 context_manager = ContextManager(
     max_input_messages=int(os.getenv("CHAT_MAX_HISTORY_ITEMS", "20")),
     recent_window=int(os.getenv("CHAT_RECENT_WINDOW", "6")),
 )
+lexical_index = LexicalBM25Index(movies_metadata)
 print(f"Hệ thống đã sẵn sàng với {len(movies_metadata)} phim!")
 
 
@@ -258,12 +279,20 @@ def build_fallback_intent(req: "RecommendRequest", managed_ctx: Optional[Managed
         return {
             "is_recommendation_needed": False,
             "is_similarity_search": False,
+            "query_mode": QueryMode.CHAT.value,
             "extracted_movie_title": None,
+            "target_movie_titles": [],
             "search_keywords": raw_query,
             "chat_reply": "Mình luôn sẵn sàng. Bạn có thể mô tả thể loại, nội dung hoặc tâm trạng để mình gợi ý phim phù hợp.",
             "exclude_previously_recommended": False,
             "updated_summary": None,
-            "filter": {"status": "released", "genres": [], "release_year_min": None, "release_year_max": None},
+            "filter": {
+                "status": "released",
+                "genres": [],
+                "release_year_min": None,
+                "release_year_max": None,
+                "original_language": None,
+            },
         }
 
     is_upcoming = any(k in query for k in ["sắp chiếu", "sap chieu", "upcoming", "chưa chiếu", "sắp ra mắt"])
@@ -271,11 +300,20 @@ def build_fallback_intent(req: "RecommendRequest", managed_ctx: Optional[Managed
     wants_more = context_manager.is_more_results_request(raw_query)
     year_min, year_max = context_manager.extract_year_constraints(raw_query)
     is_filter_followup = context_manager.is_pure_filter_followup(raw_query)
+    detected_mode = detect_fallback_query_mode(raw_query, managed_ctx, context_manager)
+    detected_lang = detect_language_filter(raw_query)
 
     extracted_title = None
+    target_titles: List[str] = []
     search_base = raw_query
     if managed_ctx and managed_ctx.has_context:
-        extracted_title = context_manager.resolve_ordinal_movie_reference(raw_query, managed_ctx)
+        ordinals = context_manager.resolve_all_ordinal_indices(raw_query)
+        for pos in ordinals:
+            if 0 <= pos < len(managed_ctx.last_recommended_titles):
+                t = managed_ctx.last_recommended_titles[pos]
+                if t not in target_titles:
+                    target_titles.append(t)
+        extracted_title = target_titles[0] if target_titles else None
         if extracted_title and not is_sim:
             search_base = f"{extracted_title} {raw_query}".strip()
         elif (wants_more or is_filter_followup) and managed_ctx.last_user_query:
@@ -290,7 +328,9 @@ def build_fallback_intent(req: "RecommendRequest", managed_ctx: Optional[Managed
     return {
         "is_recommendation_needed": True,
         "is_similarity_search": is_sim,
+        "query_mode": detected_mode.value,
         "extracted_movie_title": extracted_title,
+        "target_movie_titles": target_titles,
         "search_keywords": f"{search_base}{mood_hint}".strip(),
         "chat_reply": reply,
         "exclude_previously_recommended": wants_more,
@@ -300,6 +340,7 @@ def build_fallback_intent(req: "RecommendRequest", managed_ctx: Optional[Managed
             "genres": [],
             "release_year_min": year_min,
             "release_year_max": year_max,
+            "original_language": detected_lang,
         },
     }
 
@@ -319,11 +360,23 @@ class StructuredFilter(BaseModel):
     genres: Optional[List[str]] = Field(default_factory=list, description="Danh sách thể loại tiếng Anh (e.g. ['Animation', 'Action'])")
     release_year_min: Optional[int] = Field(default=None, description="Năm phát hành tối thiểu nếu người dùng lọc theo năm (vd: sau 2020 -> 2020).")
     release_year_max: Optional[int] = Field(default=None, description="Năm phát hành tối đa nếu người dùng lọc theo năm (vd: trước 2010 -> 2010).")
+    original_language: Optional[str] = Field(
+        default=None,
+        description="Mã ngôn ngữ ISO-639-1 nếu user chỉ rõ quốc gia/ngôn ngữ phim (vd: 'ko' Hàn Quốc, 'ja' Nhật Bản, 'vi' Việt Nam, 'zh' Trung Quốc, 'en' Mỹ/Anh). Để null nếu không chỉ rõ."
+    )
 
 class IntentDecomposition(BaseModel):
     is_recommendation_needed: bool
     is_similarity_search: bool
+    query_mode: QueryMode = Field(
+        default=QueryMode.RECOMMEND,
+        description="'chat' nếu chỉ chào hỏi; 'recommend' nếu tìm/gợi ý phim mới; 'movie_qa' nếu hỏi chi tiết/nội dung/diễn viên/đạo diễn/thời lượng của 1 phim cụ thể; 'compare' nếu so sánh 2 hay nhiều phim."
+    )
     extracted_movie_title: Optional[str] = None
+    target_movie_titles: Optional[List[str]] = Field(
+        default_factory=list,
+        description="Danh sách tên phim tiếng Anh chính thức cần tra cứu/so sánh khi query_mode là 'movie_qa' hoặc 'compare'."
+    )
     search_keywords: str
     chat_reply: str
     exclude_previously_recommended: bool = Field(
@@ -364,6 +417,7 @@ class RecommendRequest(BaseModel):
 class MovieSyncItem(BaseModel):
     id: int
     title: str
+    original_title: Optional[str] = None
     overview: str = ""
     genres_text: str = ""
     keywords_text: Optional[str] = None
@@ -377,6 +431,7 @@ class MovieSyncItem(BaseModel):
     status: str = ""
     backdrop_path: Optional[str] = None
     runtime: Optional[int] = None
+    original_language: Optional[str] = None
 
 @app.get("/api/v1/health", tags=["Health"], summary="Kiểm tra trạng thái AI Core & FAISS Index", description="Kiểm tra trạng thái hoạt động của AI Core Service, số lượng phim và FAISS Index.")
 def health_check():
@@ -537,6 +592,16 @@ def sync_movies_batch(
                 if "keywords_text" in incoming and incoming["keywords_text"] is None:
                     del incoming["keywords_text"]
 
+                if "original_title" in incoming and not incoming["original_title"] and existing.get("original_title"):
+                    del incoming["original_title"]
+                elif "original_title" in incoming and incoming["original_title"] is None:
+                    incoming["original_title"] = existing.get("original_title", "")
+
+                if "original_language" in incoming and not incoming["original_language"] and existing.get("original_language"):
+                    del incoming["original_language"]
+                elif "original_language" in incoming and incoming["original_language"] is None:
+                    incoming["original_language"] = existing.get("original_language", "")
+
                 if "release_date" in incoming:
                     incoming["release_date"] = normalize_release_date(incoming["release_date"])
 
@@ -578,6 +643,8 @@ def sync_movies_batch(
             m_dict["backdrop_path"] = m_dict.get("backdrop_path") or ""
             m_dict["runtime"] = int(m_dict.get("runtime") or 0)
             m_dict["keywords_text"] = m_dict.get("keywords_text") or ""
+            m_dict["original_title"] = m_dict.get("original_title") or m_dict.get("title", "")
+            m_dict["original_language"] = (m_dict.get("original_language") or "").strip().lower()
             if not m_dict.get("status"):
                 m_dict["status"] = infer_release_status(rd_norm)
             m_dict["bayesian_rating"] = 0.5  # Gan diem mac dinh cho phim moi
@@ -598,6 +665,7 @@ def sync_movies_batch(
                 rebuilt_index.add(movie_vectors)
                 faiss_index = rebuilt_index
             if updated_count > 0:
+                lexical_index.rebuild(movies_metadata)
                 persist_artifacts()
             return {
                 "status": "success",
@@ -631,6 +699,7 @@ def sync_movies_batch(
             title_to_idx[m_dict["title"].lower()] = curr_idx
             movie_title_list.append(m_dict["title"])
 
+        lexical_index.rebuild(movies_metadata)
         persist_artifacts()
 
         return {
@@ -669,13 +738,14 @@ def build_movie_response_item(idx: int, m: dict, m_release_date: str, m_status: 
         "trailer_youtube_key": str(m.get("trailer_youtube_key", "") or ""),
         "backdrop_path": str(m.get("backdrop_path", "") or ""),
         "runtime": int(m.get("runtime", 0) or 0),
+        "original_language": str(m.get("original_language", "") or ""),
         "final_ranking_score": round(float(final_score), 4),
     }
 
 
-# Pipeline goi y phim ket hop Gemini va FAISS
+# Pipeline True RAG: Intent Routing -> Hybrid Retrieval (FAISS + BM25 RRF) / Exact Metadata -> Grounded Generation
 
-@app.post("/api/v1/recommend", tags=["AI Recommendation"], summary="Đề xuất phim ngữ nghĩa thông minh (Gemini + FAISS)", description="Đề xuất danh sách phim dựa trên ngữ nghĩa câu hỏi, lịch sử hội thoại, cảm xúc, lịch sử xem phim kết hợp Gemini và FAISS.")
+@app.post("/api/v1/recommend", tags=["AI Recommendation"], summary="Đề xuất & hỏi đáp phim thông minh (True RAG: Gemini + Hybrid FAISS/BM25)", description="Phân tích ý định đa lượt, truy xuất lai FAISS + BM25 RRF (hoặc truy xuất metadata chính xác cho hỏi đáp/so sánh), cá nhân hóa Rocchio và sinh câu trả lời bám sát dữ liệu thực tế.")
 def recommend_pipeline(req: RecommendRequest):
     try:
         # Chuan hoa lich su hoi thoai va tom tat qua Context Manager
@@ -683,7 +753,7 @@ def recommend_pipeline(req: RecommendRequest):
         prompt_context = context_manager.format_for_prompt(managed_ctx)
         context_block = f"\n{prompt_context}\n" if prompt_context else ""
 
-        # Phan tich y dinh nguoi dung qua Gemini, fallback cuc bo neu loi
+        # Buoc 1: Phan tich y dinh & dinh tuyen che do RAG qua Gemini, fallback cuc bo neu loi
         prompt = f"""
 Bạn là Trợ lý AI của MovieLoom.
 {context_block}
@@ -691,14 +761,19 @@ User Query hiện tại: "{req.user_query}"
 Mood: "{req.user_mood}"
 
 Nhiệm vụ:
-1. is_recommendation_needed: True nếu user muốn tìm phim/gợi ý phim hoặc hỏi tiếp về phim; False nếu chỉ chào hỏi hoặc trò chuyện thông thường không cần đề xuất phim.
-2. is_similarity_search: True nếu user hỏi "phim giống như...", False nếu họ hỏi đích danh để xem phim đó.
-3. extracted_movie_title: Nếu câu hỏi có nhắc đến một bộ phim cụ thể (bằng tiếng Việt, tiếng Anh hoặc tham chiếu tới danh sách [Phim đã gợi ý] trong <conversation_context> như "phim đầu tiên", "phim thứ 2"), hãy chuyển thành TÊN TIẾNG ANH CHÍNH THỨC của bộ phim đó (vd: "Parasite", "Inception", "The Lion King", "Spirited Away"). Nếu không nhắc đến phim cụ thể, trả về null.
-4. search_keywords: 3-6 từ khóa tiếng Anh quan trọng nhất về thể loại/nội dung để tìm kiếm vector. Nếu User Query là câu hỏi nối tiếp ngắn (vd: "còn phim nào khác không?", "lọc sau năm 2020 thôi", "thêm yếu tố kinh dị"), BẮT BUỘC kế thừa chủ đề, thể loại, đạo diễn/diễn viên từ <conversation_context> và kết hợp với điều kiện mới.
-5. filter: Cập nhật status ('released'/'upcoming'/'all'), genres (tiếng Anh), release_year_min, release_year_max theo yêu cầu hiện tại (kế thừa bộ lọc trước đó nếu câu hỏi chỉ bổ sung điều kiện).
-6. exclude_previously_recommended: True nếu user muốn xem thêm phim khác/mới chưa từng gợi ý trong <conversation_context> (vd: "còn phim nào khác không?", "gợi ý thêm đi"); ngược lại False.
-7. updated_summary: Nếu trong <conversation_context> có thẻ <older_turns_to_summarize>, hãy gộp <summary> cũ và <older_turns_to_summarize> thành 1 đoạn tóm tắt ngắn gọn (tối đa 3 câu tiếng Việt, giữ lại sở thích/thể loại/bộ lọc và tên phim quan trọng); nếu KHÔNG có <older_turns_to_summarize>, trả về null.
-8. chat_reply: Phản hồi tự nhiên bằng tiếng Việt (2-3 câu), tuyệt đối không tự bịa tên phim chắc chắn sẽ hiển thị nếu không chắc nó có trong danh sách.
+1. is_recommendation_needed: True nếu user muốn tìm/gợi ý phim, hỏi chi tiết phim hoặc so sánh phim; False nếu chỉ chào hỏi hoặc trò chuyện xã giao thông thường.
+2. query_mode:
+   - 'chat': chỉ chào hỏi/xã giao.
+   - 'recommend': tìm kiếm hoặc gợi ý danh sách phim mới.
+   - 'movie_qa': hỏi thông tin chi tiết, tóm tắt nội dung, diễn viên, đạo diễn, thời lượng, điểm số của 1 bộ phim cụ thể (hoặc tham chiếu "phim đầu tiên", "phim thứ 2").
+   - 'compare': so sánh 2 hay nhiều bộ phim (vd: "so sánh phim 1 và 2", "phim nào hay hơn / ngắn hơn?").
+3. is_similarity_search: True nếu user hỏi "phim giống như...", False trong các trường hợp khác.
+4. extracted_movie_title & target_movie_titles: Chuyển các bộ phim user nhắc tới (kể cả tham chiếu tới [Phim đã gợi ý] trong <conversation_context> như "phim đầu tiên", "phim thứ 2") thành TÊN TIẾNG ANH CHÍNH THỨC. Với 'compare', liệt kê tất cả phim cần so sánh vào target_movie_titles.
+5. search_keywords: 3-6 từ khóa tiếng Anh quan trọng nhất về thể loại/nội dung/đạo diễn/diễn viên để truy xuất lai FAISS + BM25. Với câu hỏi nối tiếp ngắn (vd: "còn phim nào khác không?", "lọc sau năm 2020 thôi"), BẮT BUỘC kế thừa chủ đề từ <conversation_context>.
+6. filter: Cập nhật status ('released'/'upcoming'/'all'), genres (tiếng Anh), release_year_min, release_year_max, original_language ('ko', 'ja', 'vi', 'zh', 'en' nếu user chỉ rõ quốc gia/ngôn ngữ).
+7. exclude_previously_recommended: True nếu user muốn xem thêm phim khác/mới chưa từng gợi ý trong <conversation_context>; ngược lại False.
+8. updated_summary: Nếu có <older_turns_to_summarize>, gộp <summary> cũ và <older_turns_to_summarize> thành 1 đoạn tóm tắt ngắn gọn (<= 3 câu tiếng Việt); nếu không có thì trả về null.
+9. chat_reply: Phản hồi tự nhiên ngắn gọn bằng tiếng Việt (chỉ dùng trực tiếp cho 'chat' hoặc làm dự phòng).
 """
         if ai_client is not None:
             try:
@@ -724,15 +799,72 @@ Nhiệm vụ:
 
         next_summary = context_manager.resolve_next_summary(managed_ctx, intent.get("updated_summary"))
 
-        if not intent.get("is_recommendation_needed", False):
+        raw_mode = str(intent.get("query_mode") or QueryMode.RECOMMEND.value).strip().lower()
+        try:
+            query_mode = QueryMode(raw_mode)
+        except ValueError:
+            query_mode = QueryMode.RECOMMEND
+
+        if not intent.get("is_recommendation_needed", False) or query_mode == QueryMode.CHAT:
             return {
                 "status": "success",
                 "ai_explanation": intent.get("chat_reply", "Tôi có thể giúp gì cho bạn?"),
                 "recommended_movies": [],
                 "conversation_summary": next_summary,
                 "personalized": False,
+                "grounded": False,
+                "rag_mode": QueryMode.CHAT.value,
+                "retrieval_method": "none",
             }
 
+        # Buoc 2A: Che do MOVIE_QA / COMPARE -> Truy xuat chinh xac metadata tu kho phim + Grounded Generation
+        if query_mode in (QueryMode.MOVIE_QA, QueryMode.COMPARE):
+            with artifacts_lock:
+                target_indices = resolve_target_movie_indices(
+                    query=req.user_query,
+                    mode=query_mode,
+                    managed_ctx=managed_ctx,
+                    context_manager=context_manager,
+                    extracted_movie_title=intent.get("extracted_movie_title"),
+                    target_movie_titles=intent.get("target_movie_titles"),
+                    movies_metadata=movies_metadata,
+                    id_to_idx=id_to_idx,
+                    title_to_idx=title_to_idx,
+                    movie_title_list=movie_title_list,
+                    max_targets=min(3, req.top_k if query_mode == QueryMode.COMPARE else 1),
+                )
+                target_movies = []
+                for idx in target_indices:
+                    m = movies_metadata[idx]
+                    rd = normalize_release_date(m.get("release_date", ""))
+                    st = m.get("status", "released")
+                    target_movies.append(build_movie_response_item(idx, m, rd, st, 1.0))
+
+            if target_movies:
+                explanation, _ = generate_grounded_reply(
+                    ai_client=ai_client,
+                    query=req.user_query,
+                    mood=req.user_mood,
+                    mode=query_mode,
+                    movies=target_movies,
+                    prompt_context=prompt_context,
+                    timeout_ms=RAG_GENERATION_TIMEOUT_MS,
+                    personalized=False,
+                )
+                return {
+                    "status": "success",
+                    "ai_explanation": explanation,
+                    "recommended_movies": target_movies,
+                    "conversation_summary": next_summary,
+                    "personalized": False,
+                    "grounded": True,
+                    "rag_mode": query_mode.value,
+                    "retrieval_method": "exact_metadata",
+                }
+            # Neu chua khop duoc phim cu the trong lich su/tieu de, chuyen sang truy xuat lai
+            query_mode = QueryMode.RECOMMEND
+
+        # Buoc 2B: Che do RECOMMEND -> Truy xuat lai (Dense FAISS + Lexical BM25 RRF) + Rocchio + MMR
         search_kw = intent.get("search_keywords") or req.user_query
         query_vec = embed_model.encode([search_kw], convert_to_numpy=True)
         query_vec = np.ascontiguousarray(query_vec, dtype=np.float32)
@@ -776,7 +908,7 @@ Nhiệm vụ:
             else:
                 fused_vec = effective_query_vec
 
-            # Tim ung vien bang FAISS, mo rong toan bo index khi loc sap chieu hoac theo dien vien/dao dien
+            # Tim ung vien bang Hybrid Retrieval (FAISS Dense + Lexical BM25 qua RRF)
             filter_spec = intent.get("filter") or {}
             target_status = filter_spec.get("status", "released")
             combined_person_probe = f"{req.user_query} {search_kw}".lower()
@@ -790,6 +922,16 @@ Nhiệm vụ:
             }
             search_k = faiss_index.ntotal if (target_status == "upcoming" or person_matched_indices) else min(250, faiss_index.ntotal)
             distances, indices = faiss_index.search(fused_vec, search_k)
+            dense_sim_map = {
+                int(idx): max(0.0, min(float(distances[0][rank]), 1.0))
+                for rank, idx in enumerate(indices[0])
+                if idx != -1 and idx < len(movies_metadata)
+            }
+            lexical_ranked = lexical_index.search(f"{req.user_query} {search_kw}", top_k=search_k)
+            merged_indices, rrf_scores = reciprocal_rank_fusion(
+                [int(i) for i in indices[0] if i != -1],
+                lexical_ranked,
+            )
 
             # Danh sach phim can loai tru
             excluded_ids = set()
@@ -811,14 +953,17 @@ Nhiệm vụ:
             raw_genres = [g for g in (filter_spec.get("genres") or []) if g]
             min_year = req.release_year_min or filter_spec.get("release_year_min")
             max_year = filter_spec.get("release_year_max")
+            explicit_lang = (req.original_language or "").strip().lower() or None
+            inferred_lang = (filter_spec.get("original_language") or "").strip().lower() or None
             today_str = datetime.now().strftime("%Y-%m-%d")
 
-            def collect_candidates(apply_genre_filter: bool):
+            def collect_candidates(apply_genre_filter: bool, apply_inferred_lang: bool):
                 pool = []
                 direct_item = None
+                effective_lang = explicit_lang or (inferred_lang if apply_inferred_lang else None)
 
-                for rank, idx in enumerate(indices[0]):
-                    if idx == -1 or idx >= len(movies_metadata):
+                for idx in merged_indices:
+                    if idx < 0 or idx >= len(movies_metadata):
                         continue
 
                     m = movies_metadata[idx]
@@ -840,7 +985,7 @@ Nhiệm vụ:
                         continue
                     if max_year and (m_year == 0 or m_year > max_year):
                         continue
-                    if req.original_language and m.get('original_language') != req.original_language:
+                    if effective_lang and str(m.get('original_language', '') or '').strip().lower() != effective_lang:
                         continue
 
                     # Loc theo the loai neu co
@@ -848,13 +993,19 @@ Nhiệm vụ:
                         if not matches_target_genres(str(m.get('genres_text', '') or ''), raw_genres):
                             continue
 
-                    # Tinh diem xep hang ket hop do tuong dong, danh gia va do pho bien
-                    sim_score = max(0.0, min(float(distances[0][rank]), 1.0))
+                    # Tinh diem xep hang ket hop Hybrid Retrieval (Dense + RRF), danh gia va do pho bien
+                    if idx in dense_sim_map:
+                        dense_sim = dense_sim_map[idx]
+                    else:
+                        dense_sim = max(0.0, min(float(np.dot(fused_vec[0], movie_vectors[idx])), 1.0))
+                    rrf_score = rrf_scores.get(idx, 0.0)
+                    sim_score = (0.70 * dense_sim + 0.30 * rrf_score) if lexical_ranked else dense_sim
+
                     bayesian_rate = float(m.get('bayesian_rating', 0.5))
                     pop_score = np.log1p(float(m.get('popularity', 1.0))) / np.log1p(GLOBAL_MAX_POP)
 
                     if target_status == "upcoming":
-                        final_score = 0.70 * sim_score + 0.30 * pop_score
+                        final_score = min(1.0, 0.70 * sim_score + 0.30 * pop_score)
                     else:
                         fav_genres = req.user_favorite_genres or []
                         m_genres_str = str(m.get('genres_text', '') or '').lower()
@@ -879,13 +1030,15 @@ Nhiệm vụ:
 
                 return pool, direct_item
 
-            candidate_pool, direct_match_item = collect_candidates(apply_genre_filter=True)
+            candidate_pool, direct_match_item = collect_candidates(apply_genre_filter=True, apply_inferred_lang=True)
 
-            # Bo loc the loai neu khong tim thay phim phu hop
+            # Noi long bo loc the loai / ngon ngu suy luan neu khong co phim khop
             if not candidate_pool and direct_match_item is None and raw_genres:
-                candidate_pool, direct_match_item = collect_candidates(apply_genre_filter=False)
+                candidate_pool, direct_match_item = collect_candidates(apply_genre_filter=False, apply_inferred_lang=True)
+            if not candidate_pool and direct_match_item is None and inferred_lang and not explicit_lang:
+                candidate_pool, direct_match_item = collect_candidates(apply_genre_filter=False, apply_inferred_lang=False)
 
-            # Bo sung phim tim dich danh neu nam ngoai tap ung vien FAISS
+            # Bo sung phim tim dich danh neu nam ngoai tap ung vien
             if not is_sim and direct_match_item is None and matched_idx is not None and 0 <= matched_idx < len(movies_metadata):
                 m_direct = movies_metadata[matched_idx]
                 rd_direct = normalize_release_date(m_direct.get('release_date', ''))
@@ -903,19 +1056,37 @@ Nhiệm vụ:
             else:
                 final_movies = diverse_list[:req.top_k]
 
-        explanation = intent.get("chat_reply", "Dưới đây là các tác phẩm phù hợp nhất:")
+        is_personalized = bool(profile_vec is not None or bool(req.user_favorite_genres))
+        grounded = False
         if not final_movies:
             explanation = (
                 "Mình chưa tìm thấy bộ phim nào khớp chính xác với toàn bộ điều kiện lọc hiện tại. "
                 "Bạn thử nới rộng năm phát hành, đổi thể loại hoặc bắt đầu cuộc trò chuyện mới nhé!"
             )
+        elif RAG_GROUNDED_RECOMMEND:
+            explanation, _ = generate_grounded_reply(
+                ai_client=ai_client,
+                query=req.user_query,
+                mood=req.user_mood,
+                mode=QueryMode.RECOMMEND,
+                movies=final_movies,
+                prompt_context=prompt_context,
+                timeout_ms=RAG_GENERATION_TIMEOUT_MS,
+                personalized=is_personalized,
+            )
+            grounded = True
+        else:
+            explanation = intent.get("chat_reply", "Dưới đây là các tác phẩm phù hợp nhất:")
 
         return {
             "status": "success",
             "ai_explanation": explanation,
             "recommended_movies": final_movies,
             "conversation_summary": next_summary,
-            "personalized": bool(profile_vec is not None or bool(req.user_favorite_genres)),
+            "personalized": is_personalized,
+            "grounded": grounded,
+            "rag_mode": query_mode.value,
+            "retrieval_method": "hybrid_rrf" if lexical_ranked else "dense_faiss",
         }
 
     except Exception as e:

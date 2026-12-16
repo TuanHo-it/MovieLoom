@@ -1,15 +1,11 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Sparkles, Film, User, Clapperboard, ChevronRight, Calendar } from 'lucide-react';
+import { Film, User, Clapperboard, ChevronRight, Calendar } from 'lucide-react';
 import GenreChip from './ui/GenreChip';
 import { getPosterUrl, parseGenres } from '../utils/movieHelper';
 
 export default function MovieCard({ movie, onSelectMovie }) {
   if (!movie) return null;
-
-  // Tinh phan tram phu hop tu diem xep hang
-  const matchScore = movie.final_ranking_score ?? movie.finalRankingScore ?? movie.score;
-  const matchPercentage = matchScore ? (matchScore * 100).toFixed(0) : null;
 
   // Tach mang the loai tu chuoi hoac mang
   const rawGenres = movie.genres || movie.genres_text || movie.genresText || '';
@@ -88,19 +84,6 @@ export default function MovieCard({ movie, onSelectMovie }) {
             </span>
           </div>
         </div>
-
-        {matchPercentage && (
-          <span className="
-            relative inline-flex items-center gap-1 shrink-0 overflow-hidden
-            px-2 py-1 rounded-md font-mono text-xs font-bold
-            bg-[#ffb800]/10 border border-[#ffb800]/30 text-[#ffd34d]
-            group-hover:bg-[#ffb800]/20 group-hover:border-[#ffb800]/60
-            transition-colors duration-300
-          ">
-            <Sparkles size={11} className="text-[#ffb800]" />
-            {matchPercentage}% khớp
-          </span>
-        )}
       </div>
 
       {/* The loai phim */}

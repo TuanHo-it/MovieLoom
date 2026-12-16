@@ -25,9 +25,12 @@ flowchart LR
     MS -- "findAllById (1 batch)" --> MDB[("movieloom_movie_db")]
     MS -- "POST /api/v1/recommend<br/>(chat_history + summary + user_history + fav_genres)" --> AI["ai-core-service :8000<br/>FastAPI"]
     AI --> CM["ContextManager<br/>(Sliding Window + Rolling Summary)"]
-    CM --> GEM["Gemini 2.5 Flash<br/>(1 call: Intent + Reply + Summary)"]
-    GEM --> ROC["Rocchio Profile Vector<br/>+ FAISS IndexFlatIP + MMR"]
-    ROC --> UI
+    CM --> GEM["Bước 1: Gemini Intent & Mode Router<br/>(chat | recommend | movie_qa | compare)"]
+    GEM -- "recommend" --> ROC["Hybrid Retrieval (FAISS + BM25 RRF)<br/>+ Rocchio + MMR"]
+    GEM -- "movie_qa / compare" --> EX["Exact Metadata Retrieval<br/>(Tra đúng phim từ lịch sử / tên phim)"]
+    ROC --> RAG["Bước 2: RAG Grounded Generation<br/>(&lt;retrieved_movies&gt; + Fallback cục bộ)"]
+    EX --> RAG
+    RAG --> UI
 ```
 
 ---
@@ -116,7 +119,38 @@ Cuối cùng, danh sách ứng viên đi qua **Maximal Marginal Relevance (MMR)*
 
 ---
 
-### 3.3. Nâng Cấp Giao Diện & Trải Nghiệm Người Dùng (Frontend)
+### 3.3. Kiến Trúc True RAG & Hybrid Retrieval (`rag_engine.py`)
+
+File: `ai-service/rag_engine.py` & `ai-service/main.py`
+
+Trước đây, Gemini sinh `chat_reply` **trước** khi biết FAISS tìm ra phim gì (chưa phải Grounded RAG). Sau khi nâng cấp lên **True RAG (Mức 2)**, hệ thống vận hành theo 3 bước:
+
+#### Bước 1: Định tuyến chế độ truy vấn (`QueryMode`)
+Gemini (và bộ phát hiện cục bộ `detect_fallback_query_mode`) phân loại câu hỏi vào 4 chế độ:
+- `chat`: chào hỏi / xã giao → trả lời trực tiếp, không cần truy xuất.
+- `recommend`: tìm kiếm / gợi ý danh sách phim mới → chạy **Hybrid Retrieval**.
+- `movie_qa`: hỏi chi tiết về 1 bộ phim (nội dung, diễn viên, đạo diễn, thời lượng, điểm đánh giá, kể cả tham chiếu *"phim đầu tiên"*, *"phim thứ 2"*) → chạy **Exact Metadata Retrieval**.
+- `compare`: so sánh 2 hay nhiều phim (vd: *"so sánh phim 1 & 2"*, *"phim nào ngắn hơn / điểm cao hơn?"*) → chạy **Exact Metadata Retrieval**.
+
+#### Bước 2: Truy xuất lai Hybrid Retrieval (FAISS Dense + Lexical BM25 RRF)
+Đối với chế độ `recommend`, kết quả tìm kiếm không còn phụ thuộc hoàn toàn vào vector ngữ nghĩa mà kết hợp hai nguồn:
+1. **Dense Retrieval (FAISS `IndexFlatIP`):** Tìm theo độ tương đồng ngữ nghĩa từ `paraphrase-multilingual-MiniLM-L12-v2` (đã hòa trộn Rocchio Profile Vector).
+2. **Lexical Retrieval (`LexicalBM25Index`):** Chỉ mục BM25 gọn nhẹ trong RAM (`k1 = 1.5`, `b = 0.75`) có trọng số theo từng trường metadata (`title: 3.0`, `original_title: 2.8`, `director: 2.5`, `top_cast: 2.2`, `genres: 2.0`, `keywords: 1.8`, `countries: 1.5`, `overview: 1.0`), tự đồng bộ lại mỗi khi có phim mới qua `/api/v1/movies/sync`.
+3. **Hợp nhất bằng Weighted Reciprocal Rank Fusion (RRF):**
+
+$$\text{RRF}(d) = \frac{0.72}{60 + \text{rank}_{dense}(d)} + \frac{0.28}{60 + \text{rank}_{lexical}(d)}$$
+
+Độ tương đồng lai được tính từ điểm cosine thực tế và điểm RRF chuẩn hóa ($0.70 \cdot S_{dense} + 0.30 \cdot S_{rrf}$), kết hợp lọc ngôn ngữ tự động (`original_language`: `ko`, `ja`, `vi`, `zh`, `en` với cơ chế nới lỏng bộ lọc khi không có phim khớp).
+
+#### Bước 3: Grounded Generation & Chống Ảo Giác (Strict Grounding)
+- Sau khi truy xuất xong tập phim thực tế, `build_grounded_context()` đóng gói thông tin thật vào thẻ `<retrieved_movies>` gồm: tên phim, ngày phát hành, trạng thái, ngôn ngữ gốc, điểm TMDB, thời lượng, thể loại, đạo diễn, diễn viên chính và tóm tắt nội dung.
+- `generate_grounded_reply()` yêu cầu Gemini trả lời **chỉ dựa trên `<retrieved_movies>`**, tuyệt đối không tự bịa chi tiết ngoài dữ liệu.
+- Nếu Gemini bị timeout hoặc hết hạn mức (`429`), `synthesize_local_grounded_reply()` tự tổng hợp câu trả lời tiếng Việt (hoặc bảng so sánh điểm/thời lượng cho `compare`, trả lời đúng trọng tâm diễn viên/đạo diễn/tóm tắt cho `movie_qa`) trực tiếp từ metadata thật.
+- API trả về thêm các trường minh bạch: `"grounded": true`, `"rag_mode": "recommend" | "movie_qa" | "compare"`, `"retrieval_method": "hybrid_rrf" | "exact_metadata"`.
+
+---
+
+### 3.4. Nâng Cấp Giao Diện & Trải Nghiệm Người Dùng (Frontend)
 
 File: `frontend-web/src/App.jsx`, `frontend-web/src/components/ChatBot.jsx`
 
@@ -128,8 +162,8 @@ File: `frontend-web/src/App.jsx`, `frontend-web/src/components/ChatBot.jsx`
   - Có nút **Cuộc trò chuyện mới** (`RotateCcw`) trên thanh tiêu đề để đặt lại ngữ cảnh bất cứ lúc nào.
 - **Quick Prompt Chips & Follow-up Chips:**
   - Khi mới mở chat: hiển thị 4 gợi ý 1 chạm (*Phim hành động gay cấn*, *Phim sắp ra rạp*, *Phim chữa lành nhẹ nhàng*, *Phim khoa học viễn tưởng hay*).
-  - Sau mỗi lượt AI đề xuất phim: hiển thị các chip hỏi nối tiếp (*Còn phim nào khác không?*, *Lọc sau năm 2020*, *Giống phim đầu tiên*, *Giống phim thứ 2*) giúp người dùng khai thác ngay tính năng hội thoại đa lượt.
-- **Nhãn cá nhân hóa:** Tự động đổi tiêu đề phụ và nhãn danh sách thành *"Đề xuất cá nhân hóa cho bạn:"* khi `data.personalized === true`.
+  - Sau mỗi lượt AI đề xuất phim: hiển thị các chip hỏi nối tiếp (*Còn phim nào khác không?*, *Lọc sau năm 2020*, *Phim đầu tiên nói về gì?*, *So sánh phim 1 & 2*, *Giống phim đầu tiên*) giúp người dùng khai thác ngay cả hội thoại đa lượt lẫn **True RAG**.
+- **Nhãn cá nhân hóa & RAG:** Tự động đổi tiêu đề theo chế độ (*Đề xuất cá nhân hóa cho bạn*, *Thông tin phim*, *Phim đang so sánh*) gọn gàng, sạch sẽ.
 
 ---
 
@@ -138,9 +172,10 @@ File: `frontend-web/src/App.jsx`, `frontend-web/src/components/ChatBot.jsx`
 | Service | File | Thay đổi chính |
 |---|---|---|
 | `ai-service` | `ai-service/context_manager.py` *(mới)* | Module `ContextManager`: validate, sliding window, rolling summary, theo dõi phim đã gợi ý, helper cho fallback |
-| `ai-service` | `ai-service/main.py` | Tích hợp `ContextManager`, prompt đa lượt 1-call Gemini, loại trừ phim trùng, trọng số Rocchio, cờ `personalized`, kẹp điểm `<= 1.0` |
-| `ai-service` | `ai-service/tests/test_context_manager.py` *(mới)* | 5 unit tests cho `ContextManager` |
-| `ai-service` | `ai-service/tests/test_ai_service.py` | Bổ sung tests đa lượt, tóm tắt cuốn chiếu, kẹp điểm và Rocchio personalization |
+| `ai-service` | `ai-service/rag_engine.py` *(mới)* | Module True RAG: `LexicalBM25Index`, Weighted RRF, `QueryMode` (`recommend`/`movie_qa`/`compare`), `<retrieved_movies>`, Grounded Generation & Local Fallback |
+| `ai-service` | `ai-service/main.py` | Tích hợp `ContextManager` & `rag_engine`, Hybrid Retrieval (FAISS + BM25 RRF), `movie_qa`/`compare`, lọc ngôn ngữ, trọng số Rocchio, cờ `personalized`/`grounded`/`rag_mode` |
+| `ai-service` | `ai-service/tests/test_context_manager.py`, `test_rag_engine.py` *(mới)* | Unit tests cho `ContextManager` (5 tests) và `rag_engine` (4 tests) |
+| `ai-service` | `ai-service/tests/test_ai_service.py` | Bổ sung tests đa lượt, tóm tắt cuốn chiếu, kẹp điểm, Rocchio personalization và True RAG end-to-end |
 | `interaction-service` | `.../controller/InternalUserProfileController.java` *(mới)* | Endpoint nội bộ `GET /internal/users/{userId}/profile` tổng hợp `like`/`watch`/`dislike` |
 | `interaction-service` | `.../InteractionServiceTests.java` | Bổ sung test tổng hợp hồ sơ Rocchio & bảo mật `InternalSecretFilter` |
 | `movie-service` | `.../dto/ChatHistoryItemDTO.java` *(mới)* | DTO cho từng tin nhắn lịch sử hội thoại |
@@ -156,11 +191,11 @@ File: `frontend-web/src/App.jsx`, `frontend-web/src/components/ChatBot.jsx`
 
 ## 5. Kết Quả Kiểm Thử Tự Động
 
-Toàn bộ **47/47 unit tests** trên 3 microservice đều vượt qua (`PASS`):
+Toàn bộ **52/52 unit tests** trên 3 microservice đều vượt qua (`PASS`):
 
 | Microservice | Lệnh kiểm thử | Kết quả |
 |---|---|---|
-| `ai-service` (Python) | `python -m unittest discover -s ai-service\tests -v` | **12/12 PASS** |
+| `ai-service` (Python) | `python -m unittest discover -s ai-service\tests -v` | **17/17 PASS** |
 | `movie-service` (Java 21) | `cd movie-service ; .\mvnw.cmd test` | **18/18 PASS** |
 | `interaction-service` (Java 21) | `cd interaction-service ; .\mvnw.cmd test` | **17/17 PASS** |
 
@@ -178,3 +213,4 @@ docker compose up -d --build interaction-service movie-service ai-core-service f
 1. **Kiểm tra gắn toàn cục:** Mở trang chủ, chuyển sang `/movies` và vào một trang chi tiết `/movie/:id` → nút Chatbot vẫn giữ nguyên ở góc dưới bên phải và giữ nguyên hội thoại; vào `/login` hoặc `/admin` → Chatbot tự ẩn.
 2. **Kiểm tra hội thoại đa lượt:** Bấm chip *"Phim hành động gay cấn"* → sau khi bot trả 3 phim, bấm tiếp chip *"Còn phim nào khác không?"* (3 phim mới không trùng 3 phim cũ) → bấm tiếp *"Lọc sau năm 2020"* (chỉ ra phim từ 2020 trở đi) → bấm *"Giống phim đầu tiên"*.
 3. **Kiểm tra cá nhân hóa Rocchio:** Đăng nhập tài khoản, thả tim hoặc chấm `8–10` điểm cho vài phim thể loại bạn thích (vd: Khoa học viễn tưởng) → mở Chatbot hỏi *"gợi ý phim hay cuối tuần"* → bot hiển thị **"Đề xuất cá nhân hóa cho bạn:"**, ưu tiên gu đã thích và loại bỏ phim đã xem/đánh giá thấp.
+4. **Kiểm tra True RAG (Hỏi đáp & So sánh từ dữ liệu thật):** Sau khi bot đề xuất phim, bấm chip *"Phim đầu tiên nói về gì?"* hoặc *"So sánh phim 1 & 2"* → bot trả lời kèm điểm TMDB, thời lượng, đạo diễn, diễn viên khớp 100% với DB; thử hỏi theo tên đạo diễn/quốc gia (vd: *"phim kinh dị Hàn Quốc Bong Joon-ho"*) để kiểm tra Hybrid Retrieval (FAISS + BM25 RRF).

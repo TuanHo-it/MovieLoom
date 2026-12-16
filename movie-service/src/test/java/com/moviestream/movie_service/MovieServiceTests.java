@@ -233,6 +233,7 @@ class MovieServiceTests {
     @DisplayName("[BUG-03] toAiSyncPayload bao gồm đầy đủ backdrop_path và runtime")
     void testToAiSyncPayloadIncludesBackdropAndRuntime() {
         Movie movie = createMovie(550L, "Fight Club", "Drama Thriller", 8.4, 92.5, "released");
+        movie.setOriginalTitle("Fight Club Original");
         movie.setBackdropPath("/fight_club_backdrop.jpg");
         movie.setPosterPath("/fight_club_poster.jpg");
         movie.setRuntime(139);
@@ -240,6 +241,7 @@ class MovieServiceTests {
         Map<String, Object> payload = recommendationController.toAiSyncPayload(movie);
         assertEquals(550L, payload.get("id"));
         assertEquals("Fight Club", payload.get("title"));
+        assertEquals("Fight Club Original", payload.get("original_title"));
         assertEquals("/fight_club_backdrop.jpg", payload.get("backdrop_path"));
         assertEquals(139, payload.get("runtime"));
 

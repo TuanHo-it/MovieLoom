@@ -107,6 +107,7 @@ class ManagedContext:
     existing_summary: str = ""
     needs_summary_update: bool = False
     previously_recommended_ids: List[int] = field(default_factory=list)
+    last_recommended_ids: List[int] = field(default_factory=list)
     last_recommended_titles: List[str] = field(default_factory=list)
     last_user_query: str = ""
     total_valid_messages: int = 0
@@ -150,6 +151,7 @@ class ContextManager:
         normalized: List[NormalizedChatMessage] = []
         seen_ids: set[int] = set()
         previously_recommended_ids: List[int] = []
+        last_recommended_ids: List[int] = []
         last_recommended_titles: List[str] = []
 
         for raw in items:
@@ -191,8 +193,11 @@ class ContextManager:
             )
             normalized.append(msg)
 
-            if role == "assistant" and clean_titles:
-                last_recommended_titles = clean_titles
+            if role == "assistant" and (clean_titles or clean_ids):
+                if clean_titles:
+                    last_recommended_titles = clean_titles
+                if clean_ids:
+                    last_recommended_ids = clean_ids
 
         # Tim cau hoi nguoi dung gan nhat co noi dung chu de (bo qua cau hoi ngan kieu "them di")
         last_user_query = ""
@@ -217,6 +222,7 @@ class ContextManager:
             existing_summary=clean_summary,
             needs_summary_update=bool(overflow_messages),
             previously_recommended_ids=previously_recommended_ids,
+            last_recommended_ids=last_recommended_ids,
             last_recommended_titles=last_recommended_titles,
             last_user_query=last_user_query,
             total_valid_messages=len(normalized),
@@ -344,9 +350,39 @@ class ContextManager:
         """Ánh xạ tham chiếu kiểu 'phim đầu tiên' / 'phim thứ 2' sang tên phim từ lượt gần nhất."""
         if not ctx.last_recommended_titles:
             return None
-        q = (query or "").strip().lower()
-        for pattern, index in _ORDINAL_PATTERNS:
-            if re.search(pattern, q):
-                if 0 <= index < len(ctx.last_recommended_titles):
-                    return ctx.last_recommended_titles[index]
+        indices = self.resolve_all_ordinal_indices(query)
+        for index in indices:
+            if 0 <= index < len(ctx.last_recommended_titles):
+                return ctx.last_recommended_titles[index]
         return None
+
+    def resolve_all_ordinal_indices(self, query: str) -> List[int]:
+        """Trích xuất tất cả chỉ số thứ tự phim (0-based) xuất hiện trong câu hỏi (vd: 'so sánh phim 1 và 2' -> [0, 1])."""
+        q = (query or "").strip().lower()
+        if not q:
+            return []
+
+        found: List[Tuple[int, int]] = []
+        for pattern, index in _ORDINAL_PATTERNS:
+            for m in re.finditer(pattern, q):
+                found.append((m.start(), index))
+
+        # Bat them mau so sanh ngan gon: "phim 1 va 2", "1 & 2", "so 1 va so 2"
+        pair_match = re.search(
+            r"(?:phim|bộ|số|so|#)?\s*([1-5])\s*(?:và|va|với|voi|&|vs\.?|hay|hoặc|hoac)\s*(?:phim|bộ|số|so|#)?\s*([1-5])\b",
+            q,
+        )
+        if pair_match:
+            found.append((pair_match.start(1), int(pair_match.group(1)) - 1))
+            found.append((pair_match.start(2), int(pair_match.group(2)) - 1))
+
+        # Mau don gian "phim 1", "phim 2" (khong trung nam 4 chu so)
+        for m in re.finditer(r"(?:phim|bộ)\s+([1-5])(?!\d)", q):
+            found.append((m.start(), int(m.group(1)) - 1))
+
+        found.sort(key=lambda x: x[0])
+        ordered_unique: List[int] = []
+        for _, idx in found:
+            if idx not in ordered_unique:
+                ordered_unique.append(idx)
+        return ordered_unique

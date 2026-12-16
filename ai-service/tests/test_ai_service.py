@@ -683,6 +683,144 @@ class TestAiServiceCore(unittest.TestCase):
                 st_patcher.stop()
                 env_patcher.stop()
 
+    def test_true_rag_movie_qa_compare_hybrid_rrf_and_language_filter(self):
+        """Kiem tra True RAG end-to-end: movie_qa, compare, hybrid_rrf va dong bo/loc original_language."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            dim = 8
+            raw_vectors = np.ones((3, dim), dtype=np.float32) / np.sqrt(dim)
+            raw_metadata = [
+                {
+                    "id": 701,
+                    "title": "Inception",
+                    "original_title": "Inception",
+                    "genres_text": "Action Science Fiction",
+                    "director": "Christopher Nolan",
+                    "top_cast": "Leonardo DiCaprio, Marion Cotillard",
+                    "overview": "Dream heist sci-fi thriller.",
+                    "release_date": "2010-07-16",
+                    "runtime": 148,
+                    "popularity": 90.0,
+                    "vote_average": 8.8,
+                    "bayesian_rating": 0.9,
+                    "status": "released",
+                    "original_language": "en",
+                },
+                {
+                    "id": 702,
+                    "title": "Parasite",
+                    "original_title": "기생충",
+                    "genres_text": "Thriller Drama",
+                    "director": "Bong Joon-ho",
+                    "top_cast": "Song Kang-ho, Cho Yeo-jeong",
+                    "overview": "Class satire thriller in Seoul.",
+                    "release_date": "2019-05-30",
+                    "runtime": 132,
+                    "popularity": 88.0,
+                    "vote_average": 8.5,
+                    "bayesian_rating": 0.87,
+                    "status": "released",
+                    "original_language": "ko",
+                },
+                {
+                    "id": 703,
+                    "title": "Spirited Away",
+                    "original_title": "千と千尋の神隠し",
+                    "genres_text": "Animation Fantasy",
+                    "director": "Hayao Miyazaki",
+                    "top_cast": "Rumi Hiiragi",
+                    "overview": "Magical spirit world adventure.",
+                    "release_date": "2001-07-20",
+                    "runtime": 125,
+                    "popularity": 85.0,
+                    "vote_average": 8.6,
+                    "bayesian_rating": 0.88,
+                    "status": "released",
+                    "original_language": "ja",
+                },
+            ]
+
+            ai_main, _, env_patcher, st_patcher = _load_isolated_ai_main(
+                tmpdir, raw_vectors, raw_metadata, internal_secret="rag-secret"
+            )
+            try:
+                # 1. Che do MOVIE_QA (truy xuat exact metadata tu lich su)
+                qa_res = ai_main.recommend_pipeline(
+                    ai_main.RecommendRequest(
+                        user_query="Phim thứ 2 ai đóng chính?",
+                        top_k=3,
+                        chat_history=[
+                            ai_main.ChatHistoryItem(
+                                role="assistant",
+                                text="Gợi ý cho bạn:",
+                                recommended_movie_ids=[701, 702],
+                                recommended_movie_titles=["Inception", "Parasite"],
+                            )
+                        ],
+                    )
+                )
+                self.assertEqual(qa_res["status"], "success")
+                self.assertEqual(qa_res["rag_mode"], "movie_qa")
+                self.assertEqual(qa_res["retrieval_method"], "exact_metadata")
+                self.assertTrue(qa_res["grounded"])
+                self.assertEqual([m["id"] for m in qa_res["recommended_movies"]], [702])
+                self.assertIn("Song Kang-ho", qa_res["ai_explanation"])
+
+                # 2. Che do COMPARE (so sanh 2 phim trong lich su)
+                cmp_res = ai_main.recommend_pipeline(
+                    ai_main.RecommendRequest(
+                        user_query="So sánh phim 1 & 2",
+                        top_k=3,
+                        chat_history=[
+                            ai_main.ChatHistoryItem(
+                                role="assistant",
+                                text="Gợi ý cho bạn:",
+                                recommended_movie_ids=[701, 702],
+                                recommended_movie_titles=["Inception", "Parasite"],
+                            )
+                        ],
+                    )
+                )
+                self.assertEqual(cmp_res["rag_mode"], "compare")
+                self.assertEqual(cmp_res["retrieval_method"], "exact_metadata")
+                self.assertTrue(cmp_res["grounded"])
+                self.assertEqual([m["id"] for m in cmp_res["recommended_movies"]], [701, 702])
+                self.assertIn("148 phút", cmp_res["ai_explanation"])
+                self.assertIn("132 phút", cmp_res["ai_explanation"])
+
+                # 3. Loc theo ngon ngu tu dong (phim Han Quoc -> original_language='ko') + Hybrid RRF
+                ko_res = ai_main.recommend_pipeline(
+                    ai_main.RecommendRequest(user_query="phim kinh dị Hàn Quốc Bong Joon-ho", top_k=3)
+                )
+                self.assertEqual(ko_res["retrieval_method"], "hybrid_rrf")
+                self.assertTrue(ko_res["grounded"])
+                self.assertEqual([m["id"] for m in ko_res["recommended_movies"]], [702])
+
+                # 4. Sync phim moi co original_language va original_title -> tu cap nhat lexical_index
+                with patch.object(ai_main, "notify_recommend_service_reload"):
+                    ai_main.sync_movies_batch(
+                        [
+                            ai_main.MovieSyncItem(
+                                id=704,
+                                title="Mai",
+                                original_title="Mai",
+                                genres_text="Romance Drama",
+                                director="Tran Thanh",
+                                overview="Vietnamese romantic drama in Saigon.",
+                                release_date="2024-02-10",
+                                status="released",
+                                original_language="vi",
+                            )
+                        ],
+                        x_internal_secret="rag-secret",
+                    )
+                vi_res = ai_main.recommend_pipeline(
+                    ai_main.RecommendRequest(user_query="phim Việt Nam Tran Thanh", top_k=3)
+                )
+                self.assertEqual([m["id"] for m in vi_res["recommended_movies"]], [704])
+            finally:
+                st_patcher.stop()
+                env_patcher.stop()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -491,6 +491,7 @@ public class RecommendationController {
         Map<String, Object> m = new HashMap<>();
         m.put("id", movie.getId());
         m.put("title", valueOrEmpty(movie.getTitle()));
+        m.put("original_title", valueOrEmpty(movie.getOriginalTitle()));
         m.put("overview", valueOrEmpty(movie.getOverview()));
         m.put("genres_text", valueOrEmpty(movie.getGenresText()));
         m.put("release_date", movie.getReleaseDate() != null ? movie.getReleaseDate().toString() : "");
