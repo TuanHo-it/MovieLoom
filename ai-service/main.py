@@ -27,7 +27,10 @@ try:
         QueryMode,
         detect_fallback_query_mode,
         detect_language_filter,
+        detect_quality_intent,
+        extract_requested_count,
         generate_grounded_reply,
+        is_generic_quality_query,
         reciprocal_rank_fusion,
         resolve_target_movie_indices,
     )
@@ -38,7 +41,10 @@ except (ImportError, ValueError):
         QueryMode,
         detect_fallback_query_mode,
         detect_language_filter,
+        detect_quality_intent,
+        extract_requested_count,
         generate_grounded_reply,
+        is_generic_quality_query,
         reciprocal_rank_fusion,
         resolve_target_movie_indices,
     )
@@ -261,9 +267,42 @@ GREETING_ONLY_PHRASES = {
     "hi", "hello", "hey", "alo",
     "xin chào", "xin chao", "chào", "chao",
     "chào bạn", "chao ban", "chào ad", "chao ad", "chào ai", "chao ai",
-    "cảm ơn", "cam on", "cám ơn", "thanks", "thank you",
-    "tạm biệt", "tam biet", "bye", "ok", "oke",
+    "cảm ơn", "cam on", "cám ơn", "cam on ban", "cảm ơn bạn", "cám ơn bạn",
+    "cảm ơn nhiều", "cam on nhieu", "cảm ơn nhé", "cam on nhe",
+    "ok cảm ơn", "ok cam on", "ok thanks", "thanks", "thanks a lot", "thank you", "thank you so much",
+    "tạm biệt", "tam biet", "tạm biệt nhé", "tam biet nhe", "bye", "goodbye", "ok", "oke",
 }
+
+
+_SIMILARITY_ANCHOR_RE = re.compile(
+    r"(?:giống(?:\s+như)?|giong(?:\s+nhu)?|tương\s+tự(?:\s+như)?|tuong\s+tu(?:\s+nhu)?|similar\s+to|like)\s+(?:phim\s+)?(.+)",
+    flags=re.IGNORECASE,
+)
+
+
+def _extract_similarity_anchor_title(raw_query: str) -> Optional[str]:
+    m = _SIMILARITY_ANCHOR_RE.search(raw_query or "")
+    if not m:
+        return None
+    tail = m.group(1).strip().strip("?.!,'\" ")
+    if not tail:
+        return None
+    tail_low = tail.lower()
+    if tail_low in title_to_idx:
+        return movies_metadata[title_to_idx[tail_low]]["title"]
+    best_title = None
+    best_len = 0
+    for t_low, idx in title_to_idx.items():
+        if len(t_low) >= 4 and len(t_low) > best_len and re.search(rf"(?<!\w){re.escape(t_low)}(?!\w)", tail_low):
+            best_len = len(t_low)
+            best_title = movies_metadata[idx]["title"]
+    if best_title:
+        return best_title
+    if movie_title_list and len(tail) >= 4:
+        fuzzy = process.extractOne(tail, movie_title_list, scorer=fuzz.token_sort_ratio)
+        if fuzzy and fuzzy[1] >= 85:
+            return fuzzy[0]
+    return None
 
 
 def build_fallback_intent(req: "RecommendRequest", managed_ctx: Optional[ManagedContext] = None) -> dict:
@@ -302,6 +341,8 @@ def build_fallback_intent(req: "RecommendRequest", managed_ctx: Optional[Managed
     is_filter_followup = context_manager.is_pure_filter_followup(raw_query)
     detected_mode = detect_fallback_query_mode(raw_query, managed_ctx, context_manager)
     detected_lang = detect_language_filter(raw_query)
+    requested_count = extract_requested_count(raw_query)
+    _, inferred_min_rating = detect_quality_intent(raw_query)
 
     extracted_title = None
     target_titles: List[str] = []
@@ -319,6 +360,11 @@ def build_fallback_intent(req: "RecommendRequest", managed_ctx: Optional[Managed
         elif (wants_more or is_filter_followup) and managed_ctx.last_user_query:
             search_base = f"{managed_ctx.last_user_query} {raw_query}".strip()
 
+    if is_sim and not extracted_title:
+        extracted_title = _extract_similarity_anchor_title(raw_query)
+        if extracted_title and extracted_title not in target_titles:
+            target_titles.append(extracted_title)
+
     mood_hint = f" {req.user_mood}" if req.user_mood and req.user_mood != "Bình thường" else ""
     reply = (
         "Mình đã tìm thêm các bộ phim mới phù hợp với yêu cầu trước đó của bạn."
@@ -329,6 +375,7 @@ def build_fallback_intent(req: "RecommendRequest", managed_ctx: Optional[Managed
         "is_recommendation_needed": True,
         "is_similarity_search": is_sim,
         "query_mode": detected_mode.value,
+        "requested_count": requested_count,
         "extracted_movie_title": extracted_title,
         "target_movie_titles": target_titles,
         "search_keywords": f"{search_base}{mood_hint}".strip(),
@@ -341,6 +388,7 @@ def build_fallback_intent(req: "RecommendRequest", managed_ctx: Optional[Managed
             "release_year_min": year_min,
             "release_year_max": year_max,
             "original_language": detected_lang,
+            "min_rating": inferred_min_rating,
         },
     }
 
@@ -364,6 +412,10 @@ class StructuredFilter(BaseModel):
         default=None,
         description="Mã ngôn ngữ ISO-639-1 nếu user chỉ rõ quốc gia/ngôn ngữ phim (vd: 'ko' Hàn Quốc, 'ja' Nhật Bản, 'vi' Việt Nam, 'zh' Trung Quốc, 'en' Mỹ/Anh). Để null nếu không chỉ rõ."
     )
+    min_rating: Optional[float] = Field(
+        default=None,
+        description="Điểm TMDB tối thiểu (thang 10) nếu user yêu cầu phim điểm cao/xuất sắc/hay nhất (vd: 'phim trên 8 điểm' -> 8.0, 'phim hay nhất / duy nhất' -> 7.5). Để null nếu không yêu cầu."
+    )
 
 class IntentDecomposition(BaseModel):
     is_recommendation_needed: bool
@@ -371,6 +423,10 @@ class IntentDecomposition(BaseModel):
     query_mode: QueryMode = Field(
         default=QueryMode.RECOMMEND,
         description="'chat' nếu chỉ chào hỏi; 'recommend' nếu tìm/gợi ý phim mới; 'movie_qa' nếu hỏi chi tiết/nội dung/diễn viên/đạo diễn/thời lượng của 1 phim cụ thể; 'compare' nếu so sánh 2 hay nhiều phim."
+    )
+    requested_count: Optional[int] = Field(
+        default=None,
+        description="Số lượng phim cụ thể user yêu cầu (1-10) nếu nói rõ (vd: '1 phim hay duy nhất' -> 1, 'gợi ý 2 phim' -> 2, 'top 5 phim' -> 5). Để null nếu không nêu rõ số lượng."
     )
     extracted_movie_title: Optional[str] = None
     target_movie_titles: Optional[List[str]] = Field(
@@ -769,11 +825,12 @@ Nhiệm vụ:
    - 'compare': so sánh 2 hay nhiều bộ phim (vd: "so sánh phim 1 và 2", "phim nào hay hơn / ngắn hơn?").
 3. is_similarity_search: True nếu user hỏi "phim giống như...", False trong các trường hợp khác.
 4. extracted_movie_title & target_movie_titles: Chuyển các bộ phim user nhắc tới (kể cả tham chiếu tới [Phim đã gợi ý] trong <conversation_context> như "phim đầu tiên", "phim thứ 2") thành TÊN TIẾNG ANH CHÍNH THỨC. Với 'compare', liệt kê tất cả phim cần so sánh vào target_movie_titles.
-5. search_keywords: 3-6 từ khóa tiếng Anh quan trọng nhất về thể loại/nội dung/đạo diễn/diễn viên để truy xuất lai FAISS + BM25. Với câu hỏi nối tiếp ngắn (vd: "còn phim nào khác không?", "lọc sau năm 2020 thôi"), BẮT BUỘC kế thừa chủ đề từ <conversation_context>.
-6. filter: Cập nhật status ('released'/'upcoming'/'all'), genres (tiếng Anh), release_year_min, release_year_max, original_language ('ko', 'ja', 'vi', 'zh', 'en' nếu user chỉ rõ quốc gia/ngôn ngữ).
-7. exclude_previously_recommended: True nếu user muốn xem thêm phim khác/mới chưa từng gợi ý trong <conversation_context>; ngược lại False.
-8. updated_summary: Nếu có <older_turns_to_summarize>, gộp <summary> cũ và <older_turns_to_summarize> thành 1 đoạn tóm tắt ngắn gọn (<= 3 câu tiếng Việt); nếu không có thì trả về null.
-9. chat_reply: Phản hồi tự nhiên ngắn gọn bằng tiếng Việt (chỉ dùng trực tiếp cho 'chat' hoặc làm dự phòng).
+5. search_keywords: 3-6 từ khóa tiếng Anh quan trọng nhất về thể loại/nội dung/đạo diễn/diễn viên để truy xuất lai FAISS + BM25. KHÔNG đưa các từ chung chung vô nghĩa như "movie", "film", "watch", "good", "best", "great", "one", "only", "top" vào search_keywords (nếu user chỉ xin chung chung "phim hay" mà không có chủ đề cụ thể, để chuỗi rỗng ""). Với câu hỏi nối tiếp ngắn (vd: "còn phim nào khác không?", "lọc sau năm 2020 thôi"), BẮT BUỘC kế thừa chủ đề từ <conversation_context>.
+6. requested_count: Nếu user nêu rõ số lượng phim muốn nhận (vd: "1 phim hay duy nhất" -> 1, "gợi ý 2 phim" -> 2, "top 5 phim" -> 5), điền đúng số nguyên (1-10); nếu không nêu rõ thì để null.
+7. filter: Cập nhật status ('released'/'upcoming'/'all'), genres (tiếng Anh), release_year_min, release_year_max (nếu user yêu cầu đúng 1 năm cụ thể như 'phim năm 2014' hay 'phim hành động 2010', đặt CẢ release_year_min = 2014 VÀ release_year_max = 2014; nếu 'từ 2010 đến 2015' đặt 2010 và 2015; nếu 'thập niên 90' đặt 1990 và 1999), original_language ('ko', 'ja', 'vi', 'zh', 'en', 'fr', 'th', 'hi', 'es', 'de', 'ru' nếu user chỉ rõ quốc gia/ngôn ngữ), min_rating (vd: 7.5 nếu user yêu cầu phim hay nhất/xuất sắc/duy nhất, hoặc số cụ thể nếu user nói "trên 8 điểm").
+8. exclude_previously_recommended: True nếu user muốn xem thêm phim khác/mới chưa từng gợi ý trong <conversation_context>; ngược lại False.
+9. updated_summary: Nếu có <older_turns_to_summarize>, gộp <summary> cũ và <older_turns_to_summarize> thành 1 đoạn tóm tắt ngắn gọn (<= 3 câu tiếng Việt); nếu không có thì trả về null.
+10. chat_reply: Phản hồi tự nhiên ngắn gọn bằng tiếng Việt (chỉ dùng trực tiếp cho 'chat' hoặc làm dự phòng).
 """
         if ai_client is not None:
             try:
@@ -911,6 +968,34 @@ Nhiệm vụ:
             # Tim ung vien bang Hybrid Retrieval (FAISS Dense + Lexical BM25 qua RRF)
             filter_spec = intent.get("filter") or {}
             target_status = filter_spec.get("status", "released")
+            raw_genres = [g for g in (filter_spec.get("genres") or []) if g]
+            min_year = req.release_year_min or filter_spec.get("release_year_min")
+            max_year = filter_spec.get("release_year_max")
+            if min_year is None and max_year is None:
+                det_min_y, det_max_y = context_manager.extract_year_constraints(req.user_query)
+                title_has_year = bool(
+                    target_title
+                    and (
+                        (det_min_y and str(det_min_y) in target_title)
+                        or (det_max_y and str(det_max_y) in target_title)
+                    )
+                )
+                if not title_has_year:
+                    min_year, max_year = det_min_y, det_max_y
+
+            explicit_lang = (req.original_language or "").strip().lower() or None
+            inferred_lang = (filter_spec.get("original_language") or "").strip().lower() or detect_language_filter(req.user_query)
+            today_str = datetime.now().strftime("%Y-%m-%d")
+
+            # Xac dinh so luong phim yeu cau cu the (vd: "1 phim hay duy nhat" -> 1)
+            raw_req_count = intent.get("requested_count")
+            if raw_req_count is None:
+                raw_req_count = extract_requested_count(req.user_query)
+            try:
+                effective_top_k = max(1, min(10, int(raw_req_count))) if raw_req_count is not None else req.top_k
+            except (TypeError, ValueError):
+                effective_top_k = req.top_k
+
             combined_person_probe = f"{req.user_query} {search_kw}".lower()
             person_matched_indices = {
                 i for i, m in enumerate(movies_metadata)
@@ -920,7 +1005,41 @@ Nhiệm vụ:
                     for actor in str(m.get("top_cast", "") or "").split(",")
                 )
             }
-            search_k = faiss_index.ntotal if (target_status == "upcoming" or person_matched_indices) else min(250, faiss_index.ntotal)
+
+            # Xac dinh yeu cau chat luong cao / cau hoi chung chung "phim hay"
+            _, inferred_min_rating = detect_quality_intent(req.user_query)
+            raw_min_rating = filter_spec.get("min_rating")
+            try:
+                filter_min_rating = float(raw_min_rating) if raw_min_rating is not None else None
+            except (TypeError, ValueError):
+                filter_min_rating = None
+            effective_min_rating: Optional[float] = None
+            if target_status != "upcoming":
+                candidates_mr = [r for r in (filter_min_rating, inferred_min_rating) if r is not None and r > 0]
+                if candidates_mr:
+                    effective_min_rating = min(9.5, max(candidates_mr))
+
+            generic_quality_mode = is_generic_quality_query(
+                query=req.user_query,
+                search_keywords=search_kw,
+                raw_genres=raw_genres,
+                extracted_title=target_title,
+                person_matched=bool(person_matched_indices),
+                effective_lang=explicit_lang or inferred_lang,
+                target_status=target_status,
+            )
+
+            has_hard_filter = any([
+                target_status == "upcoming",
+                bool(person_matched_indices),
+                generic_quality_mode,
+                effective_min_rating is not None,
+                explicit_lang is not None,
+                inferred_lang is not None,
+                min_year is not None,
+                max_year is not None,
+            ])
+            search_k = faiss_index.ntotal if has_hard_filter else min(250, faiss_index.ntotal)
             distances, indices = faiss_index.search(fused_vec, search_k)
             dense_sim_map = {
                 int(idx): max(0.0, min(float(distances[0][rank]), 1.0))
@@ -949,15 +1068,12 @@ Nhiệm vụ:
             if intent.get("exclude_previously_recommended", False) and managed_ctx.previously_recommended_ids:
                 excluded_ids.update(managed_ctx.previously_recommended_ids)
 
-            # Loc ket qua theo dieu kien va tinh diem xep hang
-            raw_genres = [g for g in (filter_spec.get("genres") or []) if g]
-            min_year = req.release_year_min or filter_spec.get("release_year_min")
-            max_year = filter_spec.get("release_year_max")
-            explicit_lang = (req.original_language or "").strip().lower() or None
-            inferred_lang = (filter_spec.get("original_language") or "").strip().lower() or None
-            today_str = datetime.now().strftime("%Y-%m-%d")
-
-            def collect_candidates(apply_genre_filter: bool, apply_inferred_lang: bool):
+            def collect_candidates(
+                apply_genre_filter: bool,
+                apply_inferred_lang: bool,
+                apply_min_rating: Optional[float] = None,
+                require_vote_floor: bool = False,
+            ):
                 pool = []
                 direct_item = None
                 effective_lang = explicit_lang or (inferred_lang if apply_inferred_lang else None)
@@ -993,6 +1109,14 @@ Nhiệm vụ:
                         if not matches_target_genres(str(m.get('genres_text', '') or ''), raw_genres):
                             continue
 
+                    # Loc theo diem chat luong toi thieu (neu user hoi "phim hay / xuat sac / diem cao")
+                    if apply_min_rating is not None and not is_direct_target:
+                        m_vote = float(m.get('vote_average', 0.0) or 0.0)
+                        if m_vote < apply_min_rating:
+                            continue
+                        if require_vote_floor and int(m.get('vote_count', 0) or 0) < 100:
+                            continue
+
                     # Tinh diem xep hang ket hop Hybrid Retrieval (Dense + RRF), danh gia va do pho bien
                     if idx in dense_sim_map:
                         dense_sim = dense_sim_map[idx]
@@ -1011,14 +1135,24 @@ Nhiệm vụ:
                         m_genres_str = str(m.get('genres_text', '') or '').lower()
                         has_fav_genre = any(normalize_genre_term(g) in m_genres_str or g.lower() in m_genres_str for g in fav_genres if g)
 
-                        final_score = min(
-                            1.0,
-                            0.50 * sim_score +
-                            0.25 * bayesian_rate +
-                            0.15 * pop_score +
-                            0.10 * (1.0 if has_fav_genre else 0.0) +
-                            (0.35 if idx in person_matched_indices else 0.0)
-                        )
+                        if generic_quality_mode:
+                            w_sim, w_bayes = (0.25, 0.45) if profile_vec is not None else (0.15, 0.55)
+                            final_score = min(
+                                1.0,
+                                w_sim * sim_score +
+                                w_bayes * bayesian_rate +
+                                0.20 * pop_score +
+                                0.10 * (1.0 if has_fav_genre else 0.0)
+                            )
+                        else:
+                            final_score = min(
+                                1.0,
+                                0.50 * sim_score +
+                                0.25 * bayesian_rate +
+                                0.15 * pop_score +
+                                0.10 * (1.0 if has_fav_genre else 0.0) +
+                                (0.35 if idx in person_matched_indices else 0.0)
+                            )
 
                     movie_item = build_movie_response_item(idx, m, m_release_date, m_status, final_score)
 
@@ -1030,7 +1164,22 @@ Nhiệm vụ:
 
                 return pool, direct_item
 
-            candidate_pool, direct_match_item = collect_candidates(apply_genre_filter=True, apply_inferred_lang=True)
+            need_vote_floor = bool(generic_quality_mode and effective_min_rating and effective_min_rating >= 7.0)
+            candidate_pool, direct_match_item = collect_candidates(
+                apply_genre_filter=True,
+                apply_inferred_lang=True,
+                apply_min_rating=effective_min_rating,
+                require_vote_floor=need_vote_floor,
+            )
+
+            # Noi long bo loc diem chat luong neu khong du so luong phim yeu cau
+            if len(candidate_pool) < effective_top_k and direct_match_item is None and effective_min_rating is not None:
+                candidate_pool, direct_match_item = collect_candidates(
+                    apply_genre_filter=True,
+                    apply_inferred_lang=True,
+                    apply_min_rating=None,
+                    require_vote_floor=False,
+                )
 
             # Noi long bo loc the loai / ngon ngu suy luan neu khong co phim khop
             if not candidate_pool and direct_match_item is None and raw_genres:
@@ -1043,18 +1192,20 @@ Nhiệm vụ:
                 m_direct = movies_metadata[matched_idx]
                 rd_direct = normalize_release_date(m_direct.get('release_date', ''))
                 st_direct = m_direct.get('status', 'released')
-                if passes_status_filter(st_direct, rd_direct, target_status, today_str):
+                yr_direct = extract_release_year(rd_direct, m_direct.get('release_year', 0))
+                year_ok = (not min_year or yr_direct >= min_year) and (not max_year or (yr_direct > 0 and yr_direct <= max_year))
+                if passes_status_filter(st_direct, rd_direct, target_status, today_str) and year_ok:
                     direct_match_item = build_movie_response_item(matched_idx, m_direct, rd_direct, st_direct, 1.0)
 
             candidate_pool.sort(key=lambda x: x["final_ranking_score"], reverse=True)
 
-            # Da dang hoa ket qua bang MMR va cat lay top_k
-            diverse_list = apply_mmr_diversification(candidate_pool, req.top_k)
+            # Da dang hoa ket qua bang MMR va cat lay effective_top_k
+            diverse_list = apply_mmr_diversification(candidate_pool, effective_top_k)
 
             if direct_match_item:
-                final_movies = [direct_match_item] + [m for m in diverse_list if m['id'] != direct_match_item['id']][:req.top_k - 1]
+                final_movies = [direct_match_item] + [m for m in diverse_list if m['id'] != direct_match_item['id']][:effective_top_k - 1]
             else:
-                final_movies = diverse_list[:req.top_k]
+                final_movies = diverse_list[:effective_top_k]
 
         is_personalized = bool(profile_vec is not None or bool(req.user_favorite_genres))
         grounded = False

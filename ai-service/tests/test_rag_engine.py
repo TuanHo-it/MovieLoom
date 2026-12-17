@@ -16,7 +16,10 @@ from rag_engine import (  # noqa: E402
     build_grounded_context,
     detect_fallback_query_mode,
     detect_language_filter,
+    detect_quality_intent,
+    extract_requested_count,
     generate_grounded_reply,
+    is_generic_quality_query,
     reciprocal_rank_fusion,
     resolve_target_movie_indices,
     synthesize_local_grounded_reply,
@@ -176,6 +179,38 @@ class TestRagEngine(unittest.TestCase):
         self.assertFalse(fb_used_llm)
         self.assertIn("Inception", fb_reply)
         self.assertIn("Parasite", fb_reply)
+
+    def test_stopwords_count_and_quality_intent(self):
+        # Stopwords tieng Anh phai chan nhieu ten phim kieu "The Watch" khi query la "one good movie to watch"
+        noisy_movies = list(self.movies) + [
+            {
+                "id": 999,
+                "title": "The Watch",
+                "original_title": "The Watch",
+                "genres_text": "Comedy",
+                "director": "Akiva Schaffer",
+                "top_cast": "Ben Stiller",
+                "overview": "A suburban neighborhood watch group.",
+            }
+        ]
+        bm25 = LexicalBM25Index(noisy_movies)
+        self.assertEqual(bm25.search("one good movie to watch"), [])
+        self.assertEqual(bm25.search("1 phim hay duy nhất"), [])
+
+        # Trich xuat so luong phim yeu cau
+        self.assertEqual(extract_requested_count("1 phim hay duy nhất"), 1)
+        self.assertEqual(extract_requested_count("Chỉ một bộ phim duy nhất thôi"), 1)
+        self.assertEqual(extract_requested_count("Gợi ý 2 phim khoa học viễn tưởng"), 2)
+        self.assertEqual(extract_requested_count("Top 5 phim kinh dị"), 5)
+        self.assertIsNone(extract_requested_count("Mình muốn xem một bộ phim thú vị tối nay"))
+        self.assertIsNone(extract_requested_count("So sánh phim 1 và phim 2"))
+
+        # Phat hien yeu cau phim chat luong cao & cau hoi chung chung
+        strong, min_r = detect_quality_intent("1 phim hay duy nhất")
+        self.assertTrue(strong)
+        self.assertGreaterEqual(min_r, 7.5)
+        self.assertTrue(is_generic_quality_query("1 phim hay duy nhất", "one good movie to watch", [], None, False, None, "released"))
+        self.assertFalse(is_generic_quality_query("Phim hành động hay", "action", ["Action"], None, False, None, "released"))
 
 
 if __name__ == "__main__":

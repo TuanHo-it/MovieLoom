@@ -35,13 +35,62 @@ class QueryMode(str, Enum):
 _TOKEN_RE = re.compile(r"[0-9a-zA-Z\u00C0-\u1EF9]+")
 
 _STOPWORDS = {
+    # English function & generic movie-query filler words (prevent BM25 title false positives like "The Watch")
     "the", "a", "an", "and", "or", "of", "to", "in", "on", "for", "with", "is", "are", "was", "were",
+    "be", "this", "that", "it", "me", "my", "you", "your", "any", "some", "all", "very", "really",
+    "movie", "movies", "film", "films", "cinema", "watch", "watching", "see", "view",
+    "good", "best", "great", "nice", "awesome", "amazing", "excellent", "wonderful", "perfect",
+    "top", "one", "only", "single", "just", "must", "highly", "high", "rated", "rating", "score",
+    "recommend", "recommended", "recommendation", "recommendations", "suggest", "suggestion",
+    "find", "search", "show", "give", "pick", "choose", "please", "popular", "famous", "acclaimed",
+    "masterpiece", "classic", "weekend", "tonight", "today", "now",
+    # Vietnamese function & generic query filler words
     "phim", "bộ", "bo", "của", "cua", "và", "va", "hay", "cho", "mình", "minh", "tôi", "toi",
     "bạn", "ban", "gợi", "goi", "ý", "y", "tìm", "tim", "xem", "có", "co", "không", "khong",
     "nào", "nao", "những", "nhung", "các", "cac", "về", "ve", "một", "mot", "được", "duoc",
-    "rất", "rat", "muốn", "muon", "thích", "thich", "hãy", "hay", "giúp", "giup", "này", "nay",
+    "rất", "rat", "muốn", "muon", "thích", "thich", "hãy", "giúp", "giup", "này", "nay",
     "đó", "do", "thì", "thi", "là", "la", "ở", "o", "từ", "tu", "đến", "den", "sau", "trước", "truoc",
+    "duy", "nhất", "nhat", "chỉ", "chi", "đáng", "dang", "xuất", "xuat", "sắc", "sac",
+    "tuyệt", "tuyet", "vời", "voi", "siêu", "sieu", "đỉnh", "dinh", "cuối", "cuoi", "tuần", "tuan",
+    "tối", "toi", "thú", "thu", "vị", "vi", "để", "de", "nhé", "nhe", "nha", "đi", "di", "với", "voi",
 }
+
+_STRONG_QUALITY_PHRASES = (
+    "hay nhất", "hay nhat", "xuất sắc", "xuat sac", "kiệt tác", "kiet tac",
+    "đỉnh cao", "dinh cao", "siêu phẩm", "sieu pham", "đánh giá cao", "danh gia cao",
+    "điểm cao", "diem cao", "đáng xem", "dang xem", "duy nhất", "duy nhat",
+    "must watch", "must-watch", "masterpiece", "top rated", "top-rated",
+    "highest rated", "high rated", "best movie", "best film", "acclaimed",
+)
+
+_SOFT_QUALITY_PHRASES = (
+    "phim hay", "bộ phim hay", "bo phim hay", "good movie", "great movie", "good film", "great film",
+)
+
+_COUNT_WORD_MAP = {
+    "một": 1, "mot": 1, "one": 1, "a": 1, "single": 1,
+    "hai": 2, "two": 2,
+    "ba": 3, "three": 3,
+    "bốn": 4, "bon": 4, "four": 4,
+    "năm": 5, "nam": 5, "five": 5,
+    "sáu": 6, "sau": 6, "six": 6,
+    "bảy": 7, "bay": 7, "seven": 7,
+    "tám": 8, "tam": 8, "eight": 8,
+    "chín": 9, "chin": 9, "nine": 9,
+    "mười": 10, "muoi": 10, "ten": 10,
+}
+
+_COUNT_PATTERN = re.compile(
+    r"(?<!thứ\s)(?<!thu\s)(?<!số\s)(?<!so\s)(?<!năm\s)(?<!nam\s)"
+    r"\b(?:top\s+)?(\d{1,2}|một|mot|hai|ba|bốn|bon|năm|nam|sáu|sau|bảy|bay|tám|tam|chín|chin|mười|muoi|one|two|three|four|five|six|seven|eight|nine|ten)\s+"
+    r"(?:bộ\s+|bo\s+|tác\s+phẩm\s+|tac\s+pham\s+)?(?:phim|movies?|films?)\b",
+    flags=re.IGNORECASE,
+)
+
+_SINGLE_ONLY_PATTERN = re.compile(
+    r"\b(?:duy\s+nhất|duy\s+nhat|chỉ\s+(?:1|một|mot)\s+(?:bộ\s+|bo\s+)?phim|chi\s+(?:1|mot)\s+(?:bo\s+)?phim|only\s+(?:1|one)\s+(?:movie|film)|single\s+(?:best\s+|good\s+|great\s+)?(?:movie|film))\b",
+    flags=re.IGNORECASE,
+)
 
 _COMPARE_KEYWORDS = (
     "so sánh", "so sanh", "compare", "khác nhau", "khac nhau", "khác gì", "khac gi",
@@ -65,26 +114,41 @@ _LANGUAGE_HINTS: Dict[str, str] = {
     "phim hàn": "ko",
     "phim han": "ko",
     "korean": "ko",
+    "korea": "ko",
     "nhật bản": "ja",
     "nhat ban": "ja",
     "phim nhật": "ja",
     "phim nhat": "ja",
     "japanese": "ja",
+    "japan": "ja",
     "trung quốc": "zh",
     "trung quoc": "zh",
+    "phim trung": "zh",
     "hoa ngữ": "zh",
     "chinese": "zh",
+    "china": "zh",
     "việt nam": "vi",
     "viet nam": "vi",
     "phim việt": "vi",
+    "phim viet": "vi",
     "vietnamese": "vi",
     "pháp": "fr",
+    "phap": "fr",
     "french": "fr",
+    "france": "fr",
     "thái lan": "th",
     "thai lan": "th",
+    "phim thái": "th",
     "ấn độ": "hi",
     "an do": "hi",
     "bollywood": "hi",
+    "tây ban nha": "es",
+    "tay ban nha": "es",
+    "spanish": "es",
+    "đức": "de",
+    "german": "de",
+    "nga": "ru",
+    "russian": "ru",
 }
 
 
@@ -118,6 +182,76 @@ def detect_language_filter(query: str) -> Optional[str]:
         if re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", q):
             return lang_code
     return None
+
+
+def extract_requested_count(query: str, max_k: int = 10) -> Optional[int]:
+    """Trich xuat so luong phim nguoi dung yeu cau ro rang (vd: '1 phim duy nhat', 'top 5 phim')."""
+    q = (query or "").strip()
+    if not q:
+        return None
+    q_low = q.lower()
+    # Khong trich xuat neu la cau so sanh / hoi dap tham chieu thu tu ("so sanh phim 1 va 2", "phim thu 2")
+    if any(k in q_low for k in _COMPARE_KEYWORDS):
+        return None
+
+    match = _COUNT_PATTERN.search(q)
+    if match:
+        raw_num = match.group(1).strip().lower()
+        val: Optional[int] = int(raw_num) if raw_num.isdigit() else _COUNT_WORD_MAP.get(raw_num)
+        if val is not None and 1 <= val <= max_k:
+            # Tranh bat nham "một bộ phim thú vị" (tu "một" binh thuong) khi khong mang y so luong cu the
+            is_casual_indefinite = raw_num in ("một", "mot", "a") and not _SINGLE_ONLY_PATTERN.search(q)
+            if not is_casual_indefinite:
+                return val
+
+    if _SINGLE_ONLY_PATTERN.search(q):
+        return 1
+    return None
+
+
+def detect_quality_intent(query: str) -> Tuple[bool, Optional[float]]:
+    """Phat hien yeu cau phim chat luong cao -> tra ve (is_strong_quality, min_vote_average)."""
+    q_low = (query or "").strip().lower()
+    if not q_low:
+        return False, None
+    if any(p in q_low for p in _STRONG_QUALITY_PHRASES):
+        return True, 7.5
+    if any(p in q_low for p in _SOFT_QUALITY_PHRASES):
+        return False, 6.8
+    return False, None
+
+
+def is_generic_quality_query(
+    query: str,
+    search_keywords: str,
+    raw_genres: Sequence[str],
+    extracted_title: Optional[str],
+    person_matched: bool,
+    effective_lang: Optional[str],
+    target_status: str,
+) -> bool:
+    """Tra ve True neu cau hoi chi xin 'phim hay' / loc quoc gia / loc nam thuan tuy (khong co chu de/the loai/nguoi/ten phim cu the)."""
+    if target_status == "upcoming" or raw_genres or extracted_title or person_matched:
+        return False
+
+    cleaned_q = (query or "").lower()
+    cleaned_kw = (search_keywords or "").lower()
+    # Loai bo cac cum chi quoc gia va tu khoa nam truoc khi kiem tra xem con chu de cu the nao khong
+    for phrase in _LANGUAGE_HINTS:
+        cleaned_q = re.sub(rf"(?<!\w){re.escape(phrase)}(?!\w)", " ", cleaned_q)
+        cleaned_kw = re.sub(rf"(?<!\w){re.escape(phrase)}(?!\w)", " ", cleaned_kw)
+    for year_word in ("năm", "nam", "ra mắt", "ra mat", "phát hành", "phat hanh", "thập niên", "thap nien", "những năm", "nhung nam", "after", "before", "since", "from", "year"):
+        cleaned_q = re.sub(rf"(?<!\w){re.escape(year_word)}(?!\w)", " ", cleaned_q)
+        cleaned_kw = re.sub(rf"(?<!\w){re.escape(year_word)}(?!\w)", " ", cleaned_kw)
+
+    q_tokens = tokenize(cleaned_q, include_ascii_fold=False)
+    kw_tokens = tokenize(cleaned_kw, include_ascii_fold=False)
+    # Loai bo cac chu so (nam, so luong) va token thap nien kieu "90s", "2000s"
+    meaningful = [
+        t for t in (q_tokens + kw_tokens)
+        if not t.isdigit() and not re.fullmatch(r"\d{2,4}s", t)
+    ]
+    return len(meaningful) == 0
 
 
 class LexicalBM25Index:

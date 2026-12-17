@@ -316,23 +316,55 @@ class ContextManager:
         return any(k in q for k in _MORE_RESULTS_KEYWORDS)
 
     def extract_year_constraints(self, query: str) -> Tuple[Optional[int], Optional[int]]:
-        """Trích xuất ràng buộc năm phát hành đơn giản từ câu hỏi tiếng Việt/Anh."""
+        """Trích xuất ràng buộc năm phát hành (khoảng năm, thập niên, sau/trước năm, hoặc đúng 1 năm) từ câu hỏi."""
         q = (query or "").strip().lower()
         if not q:
             return None, None
 
-        range_match = re.search(r"(?:từ|tu|from)\s*(19\d{2}|20\d{2})\s*(?:đến|den|tới|toi|to|-)\s*(19\d{2}|20\d{2})", q)
+        # 1. Khoang nam: "tu 2010 den 2015", "2010 - 2015", "2010 den 2015"
+        range_match = re.search(
+            r"(?:(?:từ|tu|from)\s*)?(?:năm\s*|nam\s*)?(19\d{2}|20\d{2})\s*(?:đến|den|tới|toi|to|-|–)\s*(?:năm\s*|nam\s*)?(19\d{2}|20\d{2})\b",
+            q,
+        )
         if range_match:
             y1, y2 = int(range_match.group(1)), int(range_match.group(2))
             return min(y1, y2), max(y1, y2)
 
-        after_match = re.search(r"(?:sau|từ|tu|after|since|>=)\s*(?:năm\s*|nam\s*)?(19\d{2}|20\d{2})", q)
+        # 2. Thap nien: "thap nien 90", "nhung nam 80", "thap nien 2000", "90s", "2000s"
+        decade_4 = re.search(r"(?:thập\s+niên|thap\s+nien|những\s+năm|nhung\s+nam)?\s*\b(19\d0|20\d0)s\b|(?:thập\s+niên|thap\s+nien|những\s+năm|nhung\s+nam)\s*(19\d0|20\d0)\b", q)
+        if decade_4:
+            base_yr = int(decade_4.group(1) or decade_4.group(2))
+            return base_yr, base_yr + 9
+
+        decade_2 = re.search(r"(?:thập\s+niên|thap\s+nien|những\s+năm|nhung\s+nam)\s*(50|60|70|80|90)\b|\b(50|60|70|80|90)s\b", q)
+        if decade_2:
+            d = int(decade_2.group(1) or decade_2.group(2))
+            return 1900 + d, 1900 + d + 9
+
+        # 3. Sau / tu nam tro di: "sau nam 2014", "tu 2015 tro di", "after 2012"
+        after_match = re.search(r"(?:sau|từ|tu|after|since|>=)\s*(?:năm\s*|nam\s*)?(19\d{2}|20\d{2})\b", q)
         if after_match:
             return int(after_match.group(1)), None
 
-        before_match = re.search(r"(?:trước|truoc|before|<=)\s*(?:năm\s*|nam\s*)?(19\d{2}|20\d{2})", q)
+        # 4. Truoc nam: "truoc nam 2000", "before 1995"
+        before_match = re.search(r"(?:trước|truoc|before|<=)\s*(?:năm\s*|nam\s*)?(19\d{2}|20\d{2})\b", q)
         if before_match:
             return None, int(before_match.group(1))
+
+        # 5. Dung 1 nam cu the: "phim nam 2014", "ra mat 2010", "phim hanh dong 2015", "nhat ban 2001"
+        exact_with_kw = re.search(
+            r"(?:năm|nam|ra\s+mắt|ra\s+mat|phát\s+hành|phat\s+hanh|chiếu|chieu|in|year)\s*(19\d{2}|20\d{2})\b",
+            q,
+        )
+        if exact_with_kw:
+            yr = int(exact_with_kw.group(1))
+            return yr, yr
+
+        # Truong hop nhap nam 4 chu so truc tiep o cuoi hoac trong cau tim phim (vd: "phim 2014", "phim hanh dong 2015")
+        bare_years = re.findall(r"(?<!\d)(19\d{2}|20\d{2})(?!\d)", q)
+        if len(bare_years) == 1:
+            yr = int(bare_years[0])
+            return yr, yr
 
         return None, None
 

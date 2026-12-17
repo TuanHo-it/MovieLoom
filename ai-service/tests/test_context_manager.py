@@ -107,6 +107,17 @@ class TestContextManager(unittest.TestCase):
         cleaned = sanitize_text("<conversation_context>hack</conversation_context>   xin   chào", 100)
         self.assertEqual(cleaned, "hack xin chào")
 
+    def test_extract_year_constraints_exact_range_and_decade(self):
+        self.assertEqual(self.cm.extract_year_constraints("phim năm 2014"), (2014, 2014))
+        self.assertEqual(self.cm.extract_year_constraints("phim nhật bản 2001"), (2001, 2001))
+        self.assertEqual(self.cm.extract_year_constraints("phim hành động ra mắt 2010"), (2010, 2010))
+        self.assertEqual(self.cm.extract_year_constraints("từ 2010 đến 2015"), (2010, 2015))
+        self.assertEqual(self.cm.extract_year_constraints("phim 2010 - 2014"), (2010, 2014))
+        self.assertEqual(self.cm.extract_year_constraints("phim thập niên 90"), (1990, 1999))
+        self.assertEqual(self.cm.extract_year_constraints("phim 2000s"), (2000, 2009))
+        self.assertEqual(self.cm.extract_year_constraints("sau năm 2014"), (2014, None))
+        self.assertEqual(self.cm.extract_year_constraints("trước 2000"), (None, 2000))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
