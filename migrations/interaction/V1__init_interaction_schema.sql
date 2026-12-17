@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS `movie_reviews` (
   `updated_at` datetime(6) NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_movie_review_user_movie` (`user_id`,`movie_id`),
-  KEY `idx_movie_review_listing` (`movie_id`,`updated_at`,`id`),
+  KEY `idx_movie_review_listing` (`movie_id`,`moderation_status`,`updated_at`,`id`),
   KEY `idx_movie_review_moderation` (`moderation_status`,`updated_at`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 

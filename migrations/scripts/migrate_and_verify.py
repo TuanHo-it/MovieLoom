@@ -162,6 +162,19 @@ def upgrade_review_moderation(conn: pymysql.Connection, db_name: str) -> None:
     additions = [f"ADD COLUMN `{name}` {definition}" for name, definition in definitions.items() if name not in columns]
     with conn.cursor() as cur:
         cur.execute("""
+            SELECT COLUMN_NAME FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'movie_reviews'
+              AND INDEX_NAME = 'idx_movie_review_listing'
+            ORDER BY SEQ_IN_INDEX ASC
+        """, (db_name,))
+        listing_cols = [row["COLUMN_NAME"] for row in cur.fetchall()]
+        expected_listing_cols = ["movie_id", "moderation_status", "updated_at", "id"]
+        if listing_cols != expected_listing_cols:
+            if listing_cols:
+                additions.append("DROP INDEX `idx_movie_review_listing`")
+            additions.append("ADD INDEX `idx_movie_review_listing` (`movie_id`, `moderation_status`, `updated_at`, `id`)")
+
+        cur.execute("""
             SELECT 1 FROM information_schema.STATISTICS
             WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'movie_reviews'
               AND INDEX_NAME = 'idx_movie_review_moderation'
