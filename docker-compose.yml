@@ -344,6 +344,7 @@ services:
       - AI_CF_REFRESH_URL=http://recommend-service:8001/api/v1/cf/refresh
       - IDENTITY_SERVICE_URL=http://backend-service:8081
       - TICKET_SERVICE_URL=http://ticket-service:8002
+      - AI_CORE_SERVICE_URL=http://ai-core-service:8000
       - AI_CF_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
       - INTERNAL_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
       - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}

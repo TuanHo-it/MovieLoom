@@ -10,12 +10,12 @@ const secondaryButton = 'rounded-lg border border-line-strong px-4 py-2.5 text-s
 const reviewActions = {
     create: {
         title: 'Gửi nhận xét?',
-        description: 'Nhận xét sẽ hiển thị trên trang phim sau khi được duyệt.',
+        description: 'Nhận xét sẽ được hệ thống kiểm duyệt tự động; nội dung hợp lệ sẽ hiển thị ngay trên trang phim.',
         label: 'Gửi nhận xét',
     },
     update: {
         title: 'Cập nhật nhận xét?',
-        description: 'Nhận xét sẽ quay lại hàng chờ và hiển thị sau khi nội dung mới được duyệt.',
+        description: 'Nội dung chỉnh sửa sẽ được kiểm duyệt lại trước khi hiển thị công khai.',
         label: 'Cập nhật nhận xét',
     },
     delete: {
@@ -78,9 +78,21 @@ export default function MovieReviewsSection({ movieId, userRating }) {
     const [editError, setEditError] = useState('');
     const [notice, setNotice] = useState('');
     const [pendingAction, setPendingAction] = useState(null);
+    const [isEditing, setIsEditing] = useState(false);
     const dialogRef = useRef(null);
+    const textareaRef = useRef(null);
     const submissionInFlight = useRef(false);
+    const awaitingSaveFeedback = useRef(false);
     const url = apiUrl(`/api/v1/ratings/movie/${movieId}/reviews`);
+
+    useEffect(() => {
+        setIsEditing(false);
+        setDraft(null);
+        setEditError('');
+        setNotice('');
+        setPendingAction(null);
+        awaitingSaveFeedback.current = false;
+    }, [movieId]);
 
     useEffect(() => {
         const updateSession = () => {
@@ -92,6 +104,8 @@ export default function MovieReviewsSection({ movieId, userRating }) {
             setEditError('');
             setNotice('');
             setPendingAction(null);
+            setIsEditing(false);
+            awaitingSaveFeedback.current = false;
         };
         window.addEventListener('auth-change', updateSession);
         return () => window.removeEventListener('auth-change', updateSession);
@@ -114,6 +128,17 @@ export default function MovieReviewsSection({ movieId, userRating }) {
                 if (controller.signal.aborted) return;
                 setResult(data);
                 setDraft((current) => current ?? data.myReview?.comment ?? '');
+                if (awaitingSaveFeedback.current) {
+                    awaitingSaveFeedback.current = false;
+                    const nextStatus = data.myReview?.moderationStatus;
+                    if (nextStatus === 'APPROVED') {
+                        setNotice('Nhận xét của bạn đã được duyệt và hiển thị công khai.');
+                    } else if (nextStatus === 'REJECTED') {
+                        setEditError('Nhận xét chưa được hiển thị công khai. Vui lòng xem lý do và chỉnh sửa lại.');
+                    } else {
+                        setNotice('Đã gửi nhận xét. Nội dung đang chờ quản trị viên kiểm duyệt.');
+                    }
+                }
             } catch {
                 if (!controller.signal.aborted) setLoadError('Chưa tải được nhận xét.');
             } finally {
@@ -130,6 +155,15 @@ export default function MovieReviewsSection({ movieId, userRating }) {
         if (pendingAction && !dialog.open) dialog.showModal();
         if (!pendingAction && dialog.open) dialog.close();
     }, [pendingAction]);
+
+    useEffect(() => {
+        if (isEditing && textareaRef.current) {
+            const el = textareaRef.current;
+            el.focus();
+            const len = el.value.length;
+            el.setSelectionRange(len, len);
+        }
+    }, [isEditing]);
 
     async function changeReview(method) {
         const currentToken = getValidToken();
@@ -152,10 +186,16 @@ export default function MovieReviewsSection({ movieId, userRating }) {
                 throw new Error(data?.message || 'Chưa lưu được thay đổi. Vui lòng thử lại.');
             }
             setDraft(null);
+            setIsEditing(false);
             setLoading(true);
             setPage(0);
+            if (method === 'DELETE') {
+                awaitingSaveFeedback.current = false;
+                setNotice('Đã xóa nhận xét.');
+            } else {
+                awaitingSaveFeedback.current = true;
+            }
             setRevision((value) => value + 1);
-            setNotice(method === 'DELETE' ? 'Đã xóa nhận xét.' : 'Đã gửi nhận xét để duyệt.');
         } catch (error) {
             setEditError(error.message);
         } finally {
@@ -168,7 +208,8 @@ export default function MovieReviewsSection({ movieId, userRating }) {
     const moderation = moderationLabels[myReview?.moderationStatus];
     const comment = draft ?? '';
     const characterCount = Array.from(comment).length;
-    const canSave = comment.trim() && comment.trim() !== (myReview?.comment ?? '');
+    const isLocked = Boolean(myReview) && !isEditing;
+    const canSave = !isLocked && comment.trim() && comment.trim() !== (myReview?.comment ?? '');
     const confirmation = pendingAction ? reviewActions[pendingAction] : null;
 
     return (
@@ -207,18 +248,38 @@ export default function MovieReviewsSection({ movieId, userRating }) {
                             )}
                         </p>
                     )}
-                    <textarea id="movie-review-comment" rows={4} value={comment}
+                    <textarea ref={textareaRef} id="movie-review-comment" rows={4} value={comment}
                         placeholder="Bạn ấn tượng điều gì ở bộ phim này?"
                         aria-describedby="movie-review-length"
-                        disabled={saving}
+                        disabled={saving || isLocked}
                         onChange={(event) => setDraft(Array.from(event.target.value).slice(0, REVIEW_LIMIT).join(''))}
-                        className="w-full resize-y rounded-lg border border-line-strong bg-surface-base px-3 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:border-brand-border focus:outline-none"
+                        className="w-full resize-y rounded-lg border border-line-strong bg-surface-base px-3 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:border-brand-border focus:outline-none disabled:cursor-default disabled:bg-surface-subtle/60 disabled:opacity-80"
                     />
                     <div className="flex flex-wrap items-center gap-3">
-                        <button type="submit" disabled={!canSave || saving || loading}
-                            className="rounded-lg bg-amber-400 px-4 py-2.5 text-sm font-bold text-black transition enabled:hover:bg-amber-300 disabled:opacity-40 cursor-pointer">
-                            {myReview ? 'Cập nhật nhận xét' : 'Gửi nhận xét'}
-                        </button>
+                        {isLocked ? (
+                            <button type="button" disabled={saving || loading}
+                                onClick={() => setIsEditing(true)}
+                                className="rounded-lg bg-amber-400 px-4 py-2.5 text-sm font-bold text-black transition enabled:hover:bg-amber-300 disabled:opacity-40 cursor-pointer">
+                                Chỉnh sửa
+                            </button>
+                        ) : (
+                            <>
+                                <button type="submit" disabled={!canSave || saving || loading}
+                                    className="rounded-lg bg-amber-400 px-4 py-2.5 text-sm font-bold text-black transition enabled:hover:bg-amber-300 disabled:opacity-40 cursor-pointer">
+                                    {myReview ? 'Cập nhật nhận xét' : 'Gửi nhận xét'}
+                                </button>
+                                {myReview && (
+                                    <button type="button" disabled={saving || loading}
+                                        onClick={() => {
+                                            setDraft(myReview.comment ?? '');
+                                            setIsEditing(false);
+                                        }}
+                                        className={secondaryButton}>
+                                        Hủy
+                                    </button>
+                                )}
+                            </>
+                        )}
                         {myReview && (
                             <button type="button" disabled={saving || loading} onClick={() => setPendingAction('delete')} className={secondaryButton}>
                                 Xóa nhận xét

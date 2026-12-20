@@ -140,16 +140,20 @@ export default function ReviewModerationTab({ showToast }) {
                       <button type="submit" className="admin-btn admin-btn-danger" disabled={saving}>Xác nhận từ chối</button>
                     </div>
                   </form>
-                ) : status !== 'REJECTED' && (
-                  <div className="flex flex-wrap gap-2">
-                    {status === 'PENDING' && (
+                ) : (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {(status === 'PENDING' || status === 'REJECTED') && (
                       <button className="admin-btn admin-btn-primary" disabled={saving || rejecting != null}
-                        onClick={() => decide(review, 'APPROVED')}>Duyệt</button>
+                        onClick={() => decide(review, 'APPROVED')}>
+                        {status === 'REJECTED' ? 'Duyệt lại' : 'Duyệt'}
+                      </button>
                     )}
-                    <button className="admin-btn admin-btn-ghost" disabled={saving || rejecting != null}
-                      onClick={() => { setReason(''); setRejecting(review.id); }}>
-                      {status === 'APPROVED' ? 'Ẩn nhận xét' : 'Từ chối'}
-                    </button>
+                    {status !== 'REJECTED' && (
+                      <button className="admin-btn admin-btn-ghost" disabled={saving || rejecting != null}
+                        onClick={() => { setReason(''); setRejecting(review.id); }}>
+                        {status === 'APPROVED' ? 'Ẩn nhận xét' : 'Từ chối'}
+                      </button>
+                    )}
                   </div>
                 )}
               </li>

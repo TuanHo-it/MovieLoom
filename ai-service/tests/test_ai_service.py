@@ -821,6 +821,112 @@ class TestAiServiceCore(unittest.TestCase):
                 st_patcher.stop()
                 env_patcher.stop()
 
+    def test_internal_review_moderation_endpoint(self):
+        """Kiem tra /internal/reviews/moderate: an khoi OpenAPI, bao ve secret, APPROVED/REJECTED va fallback PENDING."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            dim = 8
+            raw_vectors = np.ones((2, dim), dtype=np.float32) / np.sqrt(dim)
+            raw_metadata = [
+                {
+                    "id": 550,
+                    "title": "Casino Royale",
+                    "popularity": 80.0,
+                    "vote_average": 8.0,
+                    "genres_text": "Action Thriller",
+                    "release_date": "2006-11-14",
+                },
+                {
+                    "id": 551,
+                    "title": "Inception",
+                    "popularity": 90.0,
+                    "vote_average": 8.8,
+                    "genres_text": "Action Science Fiction",
+                    "release_date": "2010-07-16",
+                },
+            ]
+
+            ai_main, _, env_patcher, st_patcher = _load_isolated_ai_main(
+                tmpdir, raw_vectors, raw_metadata, internal_secret="mod-secret"
+            )
+            try:
+                registered_routes = {getattr(r, "path", None) for r in ai_main.app.routes}
+                self.assertIn("/internal/reviews/moderate", registered_routes)
+                openapi_paths = set(ai_main.app.openapi()["paths"].keys())
+                self.assertNotIn("/internal/reviews/moderate", openapi_paths)
+
+                # 1. Chan 403 neu sai hoac thieu X-Internal-Secret
+                with self.assertRaises(HTTPException) as ctx:
+                    ai_main.moderate_movie_review(
+                        ai_main.ReviewModerationRequest(movie_id=550, comment="Phim rất hay"),
+                        x_internal_secret="wrong-secret",
+                    )
+                self.assertEqual(ctx.exception.status_code, 403)
+
+                # 2. Khi ai_client = None (khong co GEMINI_API_KEY) -> fallback PENDING an toan
+                no_key_res = ai_main.moderate_movie_review(
+                    ai_main.ReviewModerationRequest(movie_id=550, comment="Phim hay quá"),
+                    x_internal_secret="mod-secret",
+                )
+                self.assertEqual(no_key_res.status, "PENDING")
+                self.assertIsNone(no_key_res.reason)
+                self.assertEqual(no_key_res.source, "fallback")
+
+                # 3. Mock Gemini tra APPROVED (co kem ngu canh ten phim Casino Royale)
+                fake_client = MagicMock()
+                captured_prompts = []
+
+                def fake_generate(model, contents, config):
+                    captured_prompts.append(contents)
+                    resp = MagicMock()
+                    if "cố tình xúc phạm nặng nề" in contents:
+                        resp.text = json.dumps({
+                            "status": "REJECTED",
+                            "reason": "Nhận xét chứa ngôn từ công kích cá nhân không phù hợp.",
+                        })
+                    else:
+                        resp.text = json.dumps({"status": "APPROVED", "reason": None})
+                    return resp
+
+                fake_client.models.generate_content.side_effect = fake_generate
+                ai_main.ai_client = fake_client
+
+                ok_res = ai_main.moderate_movie_review(
+                    ai_main.ReviewModerationRequest(
+                        movie_id=550,
+                        comment="Cảnh đấu trí trong sòng bạc casino rất kịch tính!",
+                    ),
+                    x_internal_secret="mod-secret",
+                )
+                self.assertEqual(ok_res.status, "APPROVED")
+                self.assertIsNone(ok_res.reason)
+                self.assertEqual(ok_res.source, "gemini")
+                self.assertIn("Casino Royale", captured_prompts[-1])
+
+                # 4. Mock Gemini tra REJECTED kem ly do
+                rej_res = ai_main.moderate_movie_review(
+                    ai_main.ReviewModerationRequest(
+                        movie_id=551,
+                        comment="Bình luận cố tình xúc phạm nặng nề người xem khác",
+                    ),
+                    x_internal_secret="mod-secret",
+                )
+                self.assertEqual(rej_res.status, "REJECTED")
+                self.assertEqual(rej_res.reason, "Nhận xét chứa ngôn từ công kích cá nhân không phù hợp.")
+                self.assertEqual(rej_res.source, "gemini")
+
+                # 5. Mock Gemini nem loi quota 429 -> fallback PENDING
+                fake_client.models.generate_content.side_effect = RuntimeError("429 Resource Exhausted")
+                err_res = ai_main.moderate_movie_review(
+                    ai_main.ReviewModerationRequest(movie_id=551, comment="Một bộ phim ấn tượng"),
+                    x_internal_secret="mod-secret",
+                )
+                self.assertEqual(err_res.status, "PENDING")
+                self.assertIsNone(err_res.reason)
+                self.assertEqual(err_res.source, "fallback")
+            finally:
+                st_patcher.stop()
+                env_patcher.stop()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

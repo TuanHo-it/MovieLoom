@@ -25,13 +25,15 @@ public class MovieReviewService {
     private final MovieRatingRepository ratings;
     private final MovieServiceClient movies;
     private final ReviewDirectoryClient directory;
+    private final ReviewModerationClient moderation;
 
     public MovieReviewService(MovieReviewRepository reviews, MovieRatingRepository ratings,
-            MovieServiceClient movies, ReviewDirectoryClient directory) {
+            MovieServiceClient movies, ReviewDirectoryClient directory, ReviewModerationClient moderation) {
         this.reviews = reviews;
         this.ratings = ratings;
         this.movies = movies;
         this.directory = directory;
+        this.moderation = moderation;
     }
 
     public ReviewPage getReviews(Long movieId, Long viewerId, int page, int size) {
@@ -61,7 +63,6 @@ public class MovieReviewService {
         return new ReviewPage(items, result.getTotalElements(), result.hasNext(), myReview);
     }
 
-    @Transactional
     public void saveReview(Long userId, Long movieId, String text) {
         String comment = text == null ? "" : text.strip();
         if (comment.isEmpty() || comment.codePointCount(0, comment.length()) > 1000) {
@@ -70,7 +71,18 @@ public class MovieReviewService {
         if (!movies.movieExists(movieId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy phim.");
         }
-        reviews.upsert(userId, movieId, comment);
+        var existing = reviews.findByUserIdAndMovieId(userId, movieId);
+        if (existing.isPresent() && comment.equals(existing.get().getComment())) {
+            return;
+        }
+        ReviewModerationClient.Decision decision = moderation.evaluate(movieId, comment);
+        if (decision == null || decision.status() == null) {
+            decision = ReviewModerationClient.Decision.pending();
+        }
+        String reason = decision.status() == ReviewStatus.REJECTED && decision.reason() != null && !decision.reason().isBlank()
+                ? decision.reason().strip()
+                : null;
+        reviews.upsert(userId, movieId, comment, decision.status().name(), reason);
     }
 
     @Transactional
