@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { gsap } from "gsap";
 import Navbar from "../components/Navbar";
+import Footer from "../components/Footer";
 import { MovieCardSkeleton, WidescreenCardSkeleton } from "../components/skeleton/MovieSkeletons";
 import { getPosterUrl, getBackdropOrYoutubeThumbnail, parseGenres } from "../utils/movieHelper";
 import { apiUrl } from "../config/api";
@@ -237,7 +238,7 @@ export default function MoviesPage() {
 
   return (
     <div
-      className="noise-bg min-h-screen text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#07090E] overflow-x-hidden"
+      className="noise-bg min-h-screen flex flex-col text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#07090E] overflow-x-hidden"
       style={pageBgStyle}
     >
       <Navbar />
@@ -406,7 +407,7 @@ export default function MoviesPage() {
       </section>
 
       {/* Danh sach phim */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-8">
+      <main className="w-full flex-1 max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-8">
         {loading ? (
           viewMode === "grid"
             ? <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">{Array.from({ length: pageSize }).map((_, i) => <MovieCardSkeleton key={i} />)}</div>
@@ -672,11 +673,7 @@ export default function MoviesPage() {
         </div>
       )}
 
-      <footer className="border-t border-line-subtle py-8 px-6 text-center">
-        <p className="text-xs tracking-wider text-ink-muted uppercase font-mono">
-          © 2026 MovieLoom — All Rights Reserved
-        </p>
-      </footer>
+      <Footer />
     </div>
   );
 }

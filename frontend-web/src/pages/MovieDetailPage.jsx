@@ -5,6 +5,7 @@ import {
     Clock, Film, Ticket, ExternalLink, PlayCircle
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
+import Footer from '../components/Footer';
 import MovieRow from '../components/MovieRow';
 import Top10Row from '../components/Top10Row';
 import ActorAvatarRow from '../components/ActorAvatarRow';
@@ -351,23 +352,30 @@ export default function MovieDetailPage() {
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-surface-base text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
+            <div className="min-h-screen flex flex-col bg-surface-base text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
                 <Navbar />
-                <MovieDetailSkeleton />
+                <div className="flex-1 w-full">
+                    <MovieDetailSkeleton />
+                </div>
+                <Footer />
             </div>
         );
     }
 
     if (!movie) {
         return (
-            <div className="min-h-screen bg-surface-base text-ink-primary flex flex-col items-center justify-center gap-4 font-mono">
-                <p className="text-ink-muted">Không tìm thấy thông tin tác phẩm này.</p>
-                <button
-                    onClick={() => navigate('/')}
-                    className="px-4 py-2 bg-[#ffb800] text-black font-bold text-xs rounded-xl cursor-pointer"
-                >
-                    Về Trang Chủ
-                </button>
+            <div className="min-h-screen flex flex-col bg-surface-base text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
+                <Navbar />
+                <div className="flex-1 flex flex-col items-center justify-center gap-4 px-4">
+                    <p className="text-ink-muted text-sm">Không tìm thấy thông tin tác phẩm này.</p>
+                    <button
+                        onClick={() => navigate('/')}
+                        className="px-4 py-2 bg-[#ffb800] text-black font-bold text-xs rounded-xl cursor-pointer"
+                    >
+                        Về Trang Chủ
+                    </button>
+                </div>
+                <Footer />
             </div>
         );
     }
@@ -377,11 +385,11 @@ export default function MovieDetailPage() {
     const bookingLinks = generateBookingLinks(movie.title);
 
     return (
-        <div className="min-h-screen bg-surface-base text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
+        <div className="min-h-screen flex flex-col bg-surface-base text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
             <Navbar />
 
             {/* Tieu de va diem danh gia */}
-            <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 pt-6">
+            <div className="w-full max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 pt-6">
                 <button
                     onClick={() => navigate(-1)}
                     className="flex items-center gap-2 text-xs font-mono text-ink-muted hover:text-brand-text transition mb-4 cursor-pointer"
@@ -765,7 +773,7 @@ export default function MovieDetailPage() {
             <MovieReviewsSection key={id} movieId={id} userRating={userRating} />
 
             {/* Cac hang phim de xuat */}
-            <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-10 border-t border-line-subtle space-y-12">
+            <div className="w-full max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-10 border-t border-line-subtle space-y-12">
                 {/* Phim tuong tu */}
                 <MovieRow
                     title="Phim Tương Tự"
@@ -786,9 +794,7 @@ export default function MovieDetailPage() {
                 />
             </div>
 
-            <footer className="border-t border-line-subtle bg-surface-base py-8 text-center text-xs font-mono text-ink-muted">
-                © 2026 MOVIELOOM — RECOMMENDATION ENGINE · MOVIE DETAILS ARCHIVE
-            </footer>
+            <Footer />
 
             {/* Modal dat ve */}
             {showBookingModal && movie && (

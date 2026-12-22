@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Star, Film } from 'lucide-react';
 import Navbar from '../components/Navbar';
+import Footer from '../components/Footer';
 import Skeleton from '../components/ui/Skeleton';
 import { MovieCardSkeleton } from '../components/skeleton/MovieSkeletons';
 import { getPosterUrl, parseGenres } from '../utils/movieHelper';
@@ -96,10 +97,10 @@ export default function ActorPage() {
   }, [actorName]);
 
   return (
-    <div className="min-h-screen bg-surface-base text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#07090E]">
+    <div className="min-h-screen flex flex-col bg-surface-base text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#07090E]">
       <Navbar />
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-8 lg:px-12 pt-6 pb-16">
+      <main className="w-full flex-1 max-w-6xl mx-auto px-4 sm:px-8 lg:px-12 pt-6 pb-16">
         <button
           onClick={() => navigate(-1)}
           className="flex items-center gap-2 text-xs text-ink-muted hover:text-brand-text transition mb-8 cursor-pointer font-mono"
@@ -211,7 +212,9 @@ export default function ActorPage() {
             </div>
           )}
         </div>
-      </div>
+      </main>
+
+      <Footer />
     </div>
   );
 }

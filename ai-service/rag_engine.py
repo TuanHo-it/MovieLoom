@@ -598,7 +598,7 @@ def generate_grounded_reply(
     mode: QueryMode,
     movies: Sequence[Dict[str, Any]],
     prompt_context: str = "",
-    timeout_ms: int = 8000,
+    timeout_ms: int = 12000,
     personalized: bool = False,
 ) -> Tuple[str, bool]:
     """Sinh cau tra loi bam sat du lieu phim thuc te (<retrieved_movies>).
@@ -651,7 +651,7 @@ Nhiệm vụ: {task_instruction}
             contents=rag_prompt,
             config=types.GenerateContentConfig(
                 temperature=0.2,
-                http_options=types.HttpOptions(api_version="v1beta", timeout=timeout_ms),
+                http_options=types.HttpOptions(api_version="v1beta", timeout=max(10000, int(timeout_ms))),
             ),
         )
         text = (res.text or "").strip() if res else ""

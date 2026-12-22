@@ -5,6 +5,7 @@ import {
     CheckCircle, XCircle, Loader2, AlertCircle, RefreshCw, CreditCard
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
+import Footer from '../components/Footer';
 import { getMyTickets, cancelTicket, createVNPayUrl, formatPrice } from '../services/bookingService';
 import { getPosterUrl } from '../utils/movieHelper';
 
@@ -90,10 +91,10 @@ export default function MyTicketsPage() {
     const currentTimeVN = vnNowIso.slice(11, 16);
 
     return (
-        <div className="min-h-screen bg-surface-base text-ink-primary font-sans transition-colors duration-200">
+        <div className="min-h-screen flex flex-col bg-surface-base text-ink-primary font-sans transition-colors duration-200">
             <Navbar />
 
-            <div className="max-w-5xl mx-auto px-4 sm:px-8 lg:px-12 pt-6 pb-16">
+            <main className="w-full flex-1 max-w-5xl mx-auto px-4 sm:px-8 lg:px-12 pt-6 pb-16">
                 <button
                     onClick={() => navigate(-1)}
                     className="flex items-center gap-2 text-xs font-mono text-ink-secondary hover:text-brand-text transition mb-5 cursor-pointer"
@@ -335,11 +336,9 @@ export default function MyTicketsPage() {
                         })}
                     </div>
                 )}
-            </div>
+            </main>
 
-            <footer className="border-t border-line-subtle bg-surface-base py-6 text-center text-xs font-mono text-ink-muted">
-                © 2026 MOVIESTREAM — TICKET MANAGEMENT SYSTEM
-            </footer>
+            <Footer />
         </div>
     );
 }

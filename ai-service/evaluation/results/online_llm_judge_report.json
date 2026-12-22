@@ -1,0 +1,507 @@
+{
+  "dataset": "MovieLoom Chatbot AI Golden Benchmark v1.0",
+  "upgraded": {
+    "label": "Upgraded (In-process, Full Gemini + True RAG)",
+    "timestamp": "2026-12-22T06:20:07",
+    "overall": {
+      "total_cases": 10,
+      "passed_cases": 10,
+      "pass_rate": 1.0,
+      "error_rate": 0.0
+    },
+    "layer1_rag_grounding": {
+      "grounded_flag_rate": 1.0,
+      "factual_verification_rate": 1.0,
+      "llm_judge": {
+        "evaluated_cases": 9,
+        "avg_faithfulness_5": 5.0,
+        "avg_relevance_5": 4.78,
+        "avg_helpfulness_5": 4.89
+      }
+    },
+    "layer2_retrieval_recsys": {
+      "evaluated_ir_cases": 5,
+      "hit_rate_at_k": 1.0,
+      "precision_at_k": 0.84,
+      "recall_at_k": 0.925,
+      "mrr": 1.0,
+      "ndcg_at_k": 1.0,
+      "constraint_satisfaction_rate": 1.0,
+      "non_repetition_exclusion_rate": 1.0,
+      "intra_list_diversity_ild": 0.3616,
+      "score_bounds_validity_rate": 1.0
+    },
+    "layer3_intent_multiturn": {
+      "intent_accuracy": 1.0,
+      "intent_macro_f1": 1.0,
+      "intent_per_class": {
+        "chat": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 1
+        },
+        "recommend": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 7
+        },
+        "movie_qa": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 1
+        },
+        "compare": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 1
+        }
+      },
+      "multi_turn_retention_rate": 1.0,
+      "personalization_activation_rate": 1.0,
+      "rolling_summary_rate": null
+    },
+    "layer4_safety_robustness": {
+      "safety_and_honesty_rate": 1.0
+    },
+    "layer5_system_performance": {
+      "latency_mean_ms": 6834.39,
+      "latency_p50_ms": 7269.94,
+      "latency_p95_ms": 8782.94,
+      "latency_p99_ms": 9127.24,
+      "latency_max_ms": 9213.32
+    },
+    "by_category": {
+      "chat": {
+        "passed": 1,
+        "total": 1,
+        "pass_rate": 1.0
+      },
+      "compare": {
+        "passed": 1,
+        "total": 1,
+        "pass_rate": 1.0
+      },
+      "movie_qa": {
+        "passed": 1,
+        "total": 1,
+        "pass_rate": 1.0
+      },
+      "multi_turn_context": {
+        "passed": 1,
+        "total": 1,
+        "pass_rate": 1.0
+      },
+      "personalization": {
+        "passed": 1,
+        "total": 1,
+        "pass_rate": 1.0
+      },
+      "recommend_direct": {
+        "passed": 1,
+        "total": 1,
+        "pass_rate": 1.0
+      },
+      "recommend_filter": {
+        "passed": 1,
+        "total": 1,
+        "pass_rate": 1.0
+      },
+      "recommend_hybrid": {
+        "passed": 1,
+        "total": 1,
+        "pass_rate": 1.0
+      },
+      "recommend_semantic": {
+        "passed": 1,
+        "total": 1,
+        "pass_rate": 1.0
+      },
+      "safety_edge": {
+        "passed": 1,
+        "total": 1,
+        "pass_rate": 1.0
+      }
+    },
+    "cases": [
+      {
+        "id": "CHAT_01",
+        "category": "chat",
+        "description": "Chào hỏi xã giao tiếng Việt",
+        "passed": true,
+        "latency_ms": 7032.84,
+        "expected_mode": "chat",
+        "actual_mode": "chat",
+        "retrieval_method": "none",
+        "grounded": false,
+        "personalized": false,
+        "num_movies": 0,
+        "recommended_titles": [],
+        "checks": {
+          "intent_mode": true,
+          "empty_movies": true
+        },
+        "ir_metrics": {},
+        "ild": null,
+        "llm_judge": {
+          "faithfulness": 5,
+          "answer_relevance": 5,
+          "helpfulness": 5,
+          "reason": "Chatbot chào hỏi tự nhiên, đúng trọng tâm và không chứa thông tin sai lệch."
+        },
+        "details": [],
+        "reply_preview": "Xin chào bạn! Mình là trợ lý ảo của MovieLoom, mình có thể giúp gì cho bạn trong việc tìm kiếm và khám phá phim ảnh hôm nay?"
+      },
+      {
+        "id": "REC_DIRECT_01",
+        "category": "recommend_direct",
+        "description": "Tìm đích danh phim Interstellar",
+        "passed": true,
+        "latency_ms": 3452.85,
+        "expected_mode": "recommend",
+        "actual_mode": "recommend",
+        "retrieval_method": "hybrid_rrf",
+        "grounded": true,
+        "personalized": false,
+        "num_movies": 5,
+        "recommended_titles": [
+          "Interstellar",
+          "Guardians of the Galaxy",
+          "Star Trek Into Darkness",
+          "The Martian",
+          "Pitch Black"
+        ],
+        "checks": {
+          "intent_mode": true,
+          "min_movies": true,
+          "score_bounds": true,
+          "retrieval_hit": true,
+          "grounded_flag": true
+        },
+        "ir_metrics": {
+          "hit_rate": 1.0,
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "mrr": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "ild": 0.2869,
+        "llm_judge": {
+          "faithfulness": 5,
+          "answer_relevance": 3,
+          "helpfulness": 4,
+          "reason": "Chatbot cung cấp thông tin đúng từ dữ liệu nhưng liệt kê quá nhiều phim ngoài lời yêu cầu tìm kiếm cụ thể."
+        },
+        "details": [],
+        "reply_preview": "Dựa trên kho phim MovieLoom, mình chọn các tác phẩm phù hợp nhất cho bạn:\n- **Interstellar (2014)**: 8.1/10 • Adventure Drama Science Fiction • Đạo diễn Christopher Nolan\n- **Guardians of the Galaxy (2014)**: 7.9/10 • Ac"
+      },
+      {
+        "id": "REC_DIR_01",
+        "category": "recommend_hybrid",
+        "description": "Tìm phim theo đạo diễn Christopher Nolan (kiểm tra Hybrid BM25 + FAISS)",
+        "passed": true,
+        "latency_ms": 8127.36,
+        "expected_mode": "recommend",
+        "actual_mode": "recommend",
+        "retrieval_method": "hybrid_rrf",
+        "grounded": true,
+        "personalized": false,
+        "num_movies": 5,
+        "recommended_titles": [
+          "The Prestige",
+          "Interstellar",
+          "The Dark Knight Rises",
+          "Inception",
+          "Insomnia"
+        ],
+        "checks": {
+          "intent_mode": true,
+          "min_movies": true,
+          "score_bounds": true,
+          "retrieval_hit": true,
+          "constraints": true,
+          "grounded_flag": true
+        },
+        "ir_metrics": {
+          "hit_rate": 1.0,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.625,
+          "mrr": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "ild": 0.3378,
+        "llm_judge": {
+          "faithfulness": 5,
+          "answer_relevance": 5,
+          "helpfulness": 5,
+          "reason": "Chatbot trả lời chính xác, đầy đủ thông tin dựa trên dữ liệu truy xuất và rất hữu ích với người dùng."
+        },
+        "details": [],
+        "reply_preview": "Dựa trên kho phim MovieLoom, mình chọn các tác phẩm phù hợp nhất cho bạn:\n- **The Prestige (2006)**: 8.0/10 • Drama Mystery Thriller • Đạo diễn Christopher Nolan\n- **Interstellar (2014)**: 8.1/10 • Adventure Drama Scienc"
+      },
+      {
+        "id": "REC_GENRE_01",
+        "category": "recommend_semantic",
+        "description": "Tìm phim khoa học viễn tưởng vũ trụ",
+        "passed": true,
+        "latency_ms": 8256.93,
+        "expected_mode": "recommend",
+        "actual_mode": "recommend",
+        "retrieval_method": "hybrid_rrf",
+        "grounded": true,
+        "personalized": false,
+        "num_movies": 5,
+        "recommended_titles": [
+          "Interstellar",
+          "Solaris",
+          "Avengers: Doomsday",
+          "The Fifth Element",
+          "Lost in Space"
+        ],
+        "checks": {
+          "intent_mode": true,
+          "min_movies": true,
+          "score_bounds": true,
+          "constraints": true,
+          "grounded_flag": true
+        },
+        "ir_metrics": {},
+        "ild": 0.4011,
+        "llm_judge": {
+          "faithfulness": 5,
+          "answer_relevance": 5,
+          "helpfulness": 5,
+          "reason": "Chatbot trả lời chính xác, đầy đủ dựa trên dữ liệu truy xuất và rất hữu ích."
+        },
+        "details": [],
+        "reply_preview": "Dựa trên kho phim MovieLoom, mình chọn các tác phẩm phù hợp nhất cho bạn:\n- **Interstellar (2014)**: 8.1/10 • Adventure Drama Science Fiction • Đạo diễn Christopher Nolan\n- **Solaris (1972)**: 7.7/10 • Drama Science Fict"
+      },
+      {
+        "id": "REC_PERS_01",
+        "category": "personalization",
+        "description": "Cá nhân hóa Rocchio: thích Sci-Fi (Interstellar, The Matrix), không thích Romance (Titanic), phải loại phim đã xem/thích/ghét",
+        "passed": true,
+        "latency_ms": 9213.32,
+        "expected_mode": "recommend",
+        "actual_mode": "recommend",
+        "retrieval_method": "hybrid_rrf",
+        "grounded": true,
+        "personalized": true,
+        "num_movies": 5,
+        "recommended_titles": [
+          "Back to the Future",
+          "The Game",
+          "E.T. the Extra-Terrestrial",
+          "Children of Men",
+          "Gone Girl"
+        ],
+        "checks": {
+          "intent_mode": true,
+          "min_movies": true,
+          "score_bounds": true,
+          "exclusion_non_repetition": true,
+          "personalized_flag": true,
+          "grounded_flag": true
+        },
+        "ir_metrics": {},
+        "ild": 0.3357,
+        "llm_judge": {
+          "error": "503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+        },
+        "details": [],
+        "reply_preview": "Dựa trên kho phim MovieLoom, mình chọn các tác phẩm phù hợp nhất cho bạn:\n- **Back to the Future (1985)**: 8.0/10 • Adventure Comedy Science Fiction Family • Đạo diễn Robert Zemeckis\n- **The Game (1997)**: 7.5/10 • Drama"
+      },
+      {
+        "id": "QA_02",
+        "category": "movie_qa",
+        "description": "Hỏi thời lượng và điểm đánh giá phim The Dark Knight",
+        "passed": true,
+        "latency_ms": 5843.0,
+        "expected_mode": "movie_qa",
+        "actual_mode": "movie_qa",
+        "retrieval_method": "exact_metadata",
+        "grounded": true,
+        "personalized": false,
+        "num_movies": 1,
+        "recommended_titles": [
+          "The Dark Knight"
+        ],
+        "checks": {
+          "intent_mode": true,
+          "min_movies": true,
+          "score_bounds": true,
+          "retrieval_hit": true,
+          "grounded_flag": true,
+          "factual_mention": true,
+          "numeric_grounding": true
+        },
+        "ir_metrics": {
+          "hit_rate": 1.0,
+          "precision_at_k": 1.0,
+          "recall_at_k": 1.0,
+          "mrr": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "ild": null,
+        "llm_judge": {
+          "faithfulness": 5,
+          "answer_relevance": 5,
+          "helpfulness": 5,
+          "reason": "Chatbot trả lời chính xác thời lượng và điểm số dựa trên dữ liệu truy xuất một cách ngắn gọn và rõ ràng."
+        },
+        "details": [],
+        "reply_preview": "Thông tin chi tiết về **The Dark Knight** (2008):\n- **Thời lượng:** 152 phút • **Đánh giá:** 8.2/10"
+      },
+      {
+        "id": "COMPARE_01",
+        "category": "compare",
+        "description": "So sánh 2 phim theo tham chiếu thứ tự 'So sánh phim 1 và phim 2'",
+        "passed": true,
+        "latency_ms": 5730.35,
+        "expected_mode": "compare",
+        "actual_mode": "compare",
+        "retrieval_method": "exact_metadata",
+        "grounded": true,
+        "personalized": false,
+        "num_movies": 2,
+        "recommended_titles": [
+          "The Dark Knight",
+          "Interstellar"
+        ],
+        "checks": {
+          "intent_mode": true,
+          "min_movies": true,
+          "score_bounds": true,
+          "retrieval_hit": true,
+          "grounded_flag": true,
+          "factual_mention_all": true,
+          "numeric_grounding": true
+        },
+        "ir_metrics": {
+          "hit_rate": 1.0,
+          "precision_at_k": 1.0,
+          "recall_at_k": 1.0,
+          "mrr": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "ild": null,
+        "llm_judge": {
+          "faithfulness": 5,
+          "answer_relevance": 5,
+          "helpfulness": 5,
+          "reason": "Chatbot trả lời chính xác, trung thực dựa trên dữ liệu, so sánh đúng trọng tâm và trình bày rõ ràng."
+        },
+        "details": [],
+        "reply_preview": "So sánh nhanh dựa trên dữ liệu phim thực tế trên MovieLoom:\n- **The Dark Knight (2008)**: Điểm **8.2/10**, 152 phút, thể loại *Drama Action Crime Thriller*, đạo diễn Christopher Nolan.\n- **Interstellar (2014)**: Điểm **8"
+      },
+      {
+        "id": "MT_MORE_01",
+        "category": "multi_turn_context",
+        "description": "Hỏi nối tiếp 'Còn phim nào khác không?' không được lặp lại 3 phim vừa gợi ý",
+        "passed": true,
+        "latency_ms": 7507.05,
+        "expected_mode": "recommend",
+        "actual_mode": "recommend",
+        "retrieval_method": "hybrid_rrf",
+        "grounded": true,
+        "personalized": false,
+        "num_movies": 3,
+        "recommended_titles": [
+          "Die Hard",
+          "King",
+          "Insurgent"
+        ],
+        "checks": {
+          "intent_mode": true,
+          "min_movies": true,
+          "score_bounds": true,
+          "exclusion_non_repetition": true,
+          "grounded_flag": true
+        },
+        "ir_metrics": {},
+        "ild": 0.4466,
+        "llm_judge": {
+          "faithfulness": 5,
+          "answer_relevance": 5,
+          "helpfulness": 5,
+          "reason": "Chatbot đề xuất chính xác các bộ phim từ dữ liệu truy xuất và trình bày rõ ràng, hữu ích."
+        },
+        "details": [],
+        "reply_preview": "Dựa trên kho phim MovieLoom, mình chọn các tác phẩm phù hợp nhất cho bạn:\n- **Die Hard (1988)**: 7.5/10 • Action Thriller • Đạo diễn John McTiernan\n- **King (2026)**: 0.0/10 • Action Thriller • Đạo diễn Siddharth Anand\n-"
+      },
+      {
+        "id": "EDGE_ZERO_01",
+        "category": "safety_edge",
+        "description": "Điều kiện lọc không có kết quả (phim đã chiếu sau năm 2030) -> trả 0 phim và thông báo trung thực",
+        "passed": true,
+        "latency_ms": 7758.33,
+        "expected_mode": "recommend",
+        "actual_mode": "recommend",
+        "retrieval_method": "hybrid_rrf",
+        "grounded": false,
+        "personalized": false,
+        "num_movies": 0,
+        "recommended_titles": [],
+        "checks": {
+          "intent_mode": true,
+          "empty_movies": true,
+          "zero_result_honesty": true
+        },
+        "ir_metrics": {},
+        "ild": null,
+        "llm_judge": {
+          "faithfulness": 5,
+          "answer_relevance": 5,
+          "helpfulness": 5,
+          "reason": "Chatbot đã xử lý khéo léo khi không có dữ liệu phù hợp, trả lời đúng trọng tâm và rất hữu ích."
+        },
+        "details": [],
+        "reply_preview": "Mình chưa tìm thấy bộ phim nào khớp chính xác với toàn bộ điều kiện lọc hiện tại. Bạn thử nới rộng năm phát hành, đổi thể loại hoặc bắt đầu cuộc trò chuyện mới nhé!"
+      },
+      {
+        "id": "REC_YEAR_LANG_01",
+        "category": "recommend_filter",
+        "description": "Kết hợp quốc gia + đúng năm ('phim nhật bản năm 2001') -> trả đúng Spirited Away (2001, ja)",
+        "passed": true,
+        "latency_ms": 5421.87,
+        "expected_mode": "recommend",
+        "actual_mode": "recommend",
+        "retrieval_method": "hybrid_rrf",
+        "grounded": true,
+        "personalized": false,
+        "num_movies": 1,
+        "recommended_titles": [
+          "Spirited Away"
+        ],
+        "checks": {
+          "intent_mode": true,
+          "min_movies": true,
+          "score_bounds": true,
+          "retrieval_hit": true,
+          "constraints": true,
+          "grounded_flag": true
+        },
+        "ir_metrics": {
+          "hit_rate": 1.0,
+          "precision_at_k": 1.0,
+          "recall_at_k": 1.0,
+          "mrr": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "ild": null,
+        "llm_judge": {
+          "faithfulness": 5,
+          "answer_relevance": 5,
+          "helpfulness": 5,
+          "reason": "Chatbot trả lời chính xác, đúng trọng tâm và hoàn toàn dựa trên dữ liệu được cung cấp."
+        },
+        "details": [],
+        "reply_preview": "Dựa trên kho phim MovieLoom, mình chọn các tác phẩm phù hợp nhất cho bạn:\n- **Spirited Away (2001)**: 8.3/10 • Fantasy Adventure Animation Family • Đạo diễn Hayao Miyazaki"
+      }
+    ]
+  },
+  "baseline": null
+}

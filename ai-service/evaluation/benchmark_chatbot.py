@@ -697,9 +697,12 @@ def execute_suite(
     label: str,
     vectors_by_id: Optional[Dict[int, np.ndarray]] = None,
     judge_client: Any = None,
+    delay_seconds: float = 0.0,
 ) -> Dict[str, Any]:
     results: List[Dict[str, Any]] = []
-    for case in cases:
+    for idx, case in enumerate(cases):
+        if idx > 0 and delay_seconds > 0:
+            time.sleep(delay_seconds)
         t0 = time.perf_counter()
         try:
             resp = runner(case["request"])
@@ -896,11 +899,20 @@ def main() -> None:
     parser.add_argument("--offline-model", action="store_true", help="Ép HuggingFace/Transformers nạp model embedding từ cache cục bộ (không gọi mạng).")
     parser.add_argument("--compare-baseline", action="store_true", help="Chạy thêm mô phỏng Baseline (trước nâng cấp) để so sánh A/B (chỉ dùng cho inprocess).")
     parser.add_argument("--llm-judge", action="store_true", help="Bật LLM-as-a-Judge (G-Eval 1-5) bằng Gemini API.")
+    parser.add_argument("--case-ids", default="", help="Danh sách ID kịch bản cần chạy, ngăn cách bằng dấu phẩy (để trống = chạy tất cả).")
+    parser.add_argument("--delay-seconds", type=float, default=0.0, help="Thời gian nghỉ (giây) giữa các case để tránh rate-limit Gemini Free Tier.")
+    parser.add_argument("--output-prefix", default="benchmark_report", help="Tiền tố tên file báo cáo đầu ra (mặc định: benchmark_report).")
     args = parser.parse_args()
 
     with open(args.dataset, "r", encoding="utf-8") as f:
         dataset = json.load(f)
     cases = dataset["cases"]
+    if args.case_ids.strip():
+        wanted = [cid.strip() for cid in args.case_ids.split(",") if cid.strip()]
+        wanted_set = set(wanted)
+        cases = [c for c in cases if c["id"] in wanted_set]
+        if not cases:
+            raise SystemExit(f"Không tìm thấy case nào khớp --case-ids={args.case_ids}")
     dataset_name = dataset.get("dataset_name", Path(args.dataset).name)
 
     vectors_by_id: Optional[Dict[int, np.ndarray]] = None
@@ -916,7 +928,14 @@ def main() -> None:
             if judge_client is None:
                 print("[Cảnh báo] --llm-judge được bật nhưng thiếu GEMINI_API_KEY, sẽ bỏ qua chấm LLM.")
         label = "Upgraded (In-process, Deterministic Offline)" if args.disable_gemini else "Upgraded (In-process, Full Gemini + True RAG)"
-        upgraded_report = execute_suite(cases, upgraded_runner, label=label, vectors_by_id=vectors_by_id, judge_client=judge_client)
+        upgraded_report = execute_suite(
+            cases,
+            upgraded_runner,
+            label=label,
+            vectors_by_id=vectors_by_id,
+            judge_client=judge_client,
+            delay_seconds=args.delay_seconds,
+        )
         if args.compare_baseline:
             base_label = "Baseline (Pre-upgrade Simulation)"
             baseline_report = execute_suite(cases, baseline_runner, label=base_label, vectors_by_id=vectors_by_id, judge_client=None)
@@ -929,12 +948,18 @@ def main() -> None:
                 judge_client = genai.Client(api_key=api_key)
             else:
                 print("[Cảnh báo] --llm-judge cần biến môi trường GEMINI_API_KEY.")
-        upgraded_report = execute_suite(cases, live_runner, label=f"Live HTTP ({args.base_url})", judge_client=judge_client)
+        upgraded_report = execute_suite(
+            cases,
+            live_runner,
+            label=f"Live HTTP ({args.base_url})",
+            judge_client=judge_client,
+            delay_seconds=args.delay_seconds,
+        )
 
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    json_path = out_dir / "benchmark_report.json"
-    md_path = out_dir / "benchmark_report.md"
+    json_path = out_dir / f"{args.output_prefix}.json"
+    md_path = out_dir / f"{args.output_prefix}.md"
 
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump({"dataset": dataset_name, "upgraded": upgraded_report, "baseline": baseline_report}, f, ensure_ascii=False, indent=2)

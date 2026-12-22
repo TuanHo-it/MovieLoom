@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Sun, Moon } from 'lucide-react';
 import { apiUrl } from '../config/api';
 import { useTheme } from '../context/ThemeContext';
+import Footer from '../components/Footer';
 import logoMark from '../assets/logo-mark.png';
 
 // Anh nen cho trang dang nhap
@@ -270,11 +271,7 @@ export default function AuthPage({ mode = 'login' }) {
         </div>
       </main>
 
-      <footer className="relative z-10 text-center pb-6 px-4">
-        <p className="text-xs text-ink-muted">
-          © 2026 MovieLoom · All Rights Reserved
-        </p>
-      </footer>
+      <Footer variant="minimal" />
     </div>
   );
 }

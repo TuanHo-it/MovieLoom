@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Navbar from '../components/Navbar';
+import Footer from '../components/Footer';
 import HeroBanner from '../components/HeroBanner';
 import MovieRow from '../components/MovieRow';
 import Top10Row from '../components/Top10Row';
 import { HeroBannerSkeleton, Top10RowSkeleton, MovieRowSkeleton } from '../components/skeleton/MovieSkeletons';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { AlertCircle, RotateCw } from 'lucide-react';
 import { apiUrl } from '../config/api';
 import HybridRecommendationRow from '../components/HybridRecommendationRow';
-import logoMark from '../assets/logo-mark.png';
 
 export default function HomePage() {
   const [heroFeaturedMovies, setHeroFeaturedMovies] = useState([]);
@@ -114,18 +114,21 @@ export default function HomePage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen relative bg-surface-base text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
+      <div className="min-h-screen relative flex flex-col bg-surface-base text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
         <Navbar />
-        <HeroBannerSkeleton />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 relative z-20 pb-16 space-y-12">
-          <Top10RowSkeleton />
-          <div className="h-px bg-gradient-to-r from-transparent via-line-subtle to-transparent" />
-          <MovieRowSkeleton titleWidth="w-56" subtitleWidth="w-80" />
-          <div className="h-px bg-gradient-to-r from-transparent via-line-subtle to-transparent" />
-          <MovieRowSkeleton titleWidth="w-48" subtitleWidth="w-72" />
-          <div className="h-px bg-gradient-to-r from-transparent via-line-subtle to-transparent" />
-          <MovieRowSkeleton titleWidth="w-64" subtitleWidth="w-80" />
+        <div className="flex-1 w-full">
+          <HeroBannerSkeleton />
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 relative z-20 pb-16 space-y-12">
+            <Top10RowSkeleton />
+            <div className="h-px bg-gradient-to-r from-transparent via-line-subtle to-transparent" />
+            <MovieRowSkeleton titleWidth="w-56" subtitleWidth="w-80" />
+            <div className="h-px bg-gradient-to-r from-transparent via-line-subtle to-transparent" />
+            <MovieRowSkeleton titleWidth="w-48" subtitleWidth="w-72" />
+            <div className="h-px bg-gradient-to-r from-transparent via-line-subtle to-transparent" />
+            <MovieRowSkeleton titleWidth="w-64" subtitleWidth="w-80" />
+          </div>
         </div>
+        <Footer />
       </div>
     );
   }
@@ -153,6 +156,7 @@ export default function HomePage() {
             </button>
           </div>
         </main>
+        <Footer />
       </div>
     );
   }
@@ -166,10 +170,10 @@ export default function HomePage() {
         : classicMovies;
 
   return (
-    <div className="min-h-screen relative bg-surface-base text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
+    <div className="min-h-screen relative flex flex-col bg-surface-base text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
       <Navbar />
 
-      <main>
+      <main className="flex-1 w-full">
         <h1 className="sr-only">MovieLoom — Khám phá phim hợp gu và đặt vé trực tuyến</h1>
 
         {heroMovies.length > 0 && (
@@ -234,41 +238,7 @@ export default function HomePage() {
         </div>
       </main>
 
-      <footer className="relative border-t border-line-subtle bg-surface-base py-10 px-6">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-ink-muted">
-          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 text-center sm:text-left">
-            <span className="inline-flex items-center gap-2 text-sm font-black tracking-tight text-ink-primary">
-              <img
-                src={logoMark}
-                alt="MovieLoom"
-                className="w-6 h-6 rounded-md object-cover ring-1 ring-black/10 dark:ring-white/10"
-              />
-              <span>Movie<span className="text-brand-text">Loom</span></span>
-            </span>
-            <span className="hidden sm:inline text-line-strong">•</span>
-            <span>Khám phá phim hợp gu &amp; đặt vé trực tuyến</span>
-          </div>
-
-          <nav className="flex flex-wrap items-center justify-center gap-5">
-            <Link to="/movies" className="hover:text-ink-primary transition-colors">
-              Kho phim
-            </Link>
-            <Link to="/movies?status=released" className="hover:text-ink-primary transition-colors">
-              Đang chiếu
-            </Link>
-            <Link to="/movies?status=upcoming" className="hover:text-ink-primary transition-colors">
-              Sắp chiếu
-            </Link>
-            <Link to="/movies?sortBy=voteAverage" className="hover:text-ink-primary transition-colors">
-              Đánh giá cao
-            </Link>
-          </nav>
-
-          <p className="font-mono text-xs text-ink-muted">
-            © 2026 MovieLoom
-          </p>
-        </div>
-      </footer>
+      <Footer />
     </div>
   );
 }

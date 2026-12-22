@@ -178,8 +178,8 @@ assert faiss_index.ntotal == movie_vectors.shape[0] == len(movies_metadata), \
     "LỖI NGHIÊM TRỌNG: Lệch Index giữa FAISS, movie_vectors.npy và movies_metadata.pkl!"
 
 artifacts_lock = threading.RLock()
-GEMINI_TIMEOUT_MS = int(os.getenv("GEMINI_TIMEOUT_MS", "10000"))
-RAG_GENERATION_TIMEOUT_MS = int(os.getenv("RAG_GENERATION_TIMEOUT_MS", "8000"))
+GEMINI_TIMEOUT_MS = max(10000, int(os.getenv("GEMINI_TIMEOUT_MS", "12000")))
+RAG_GENERATION_TIMEOUT_MS = max(10000, int(os.getenv("RAG_GENERATION_TIMEOUT_MS", "12000")))
 RAG_GROUNDED_RECOMMEND = os.getenv("RAG_GROUNDED_RECOMMEND", "true").strip().lower() in ("true", "1", "yes")
 ai_client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 context_manager = ContextManager(

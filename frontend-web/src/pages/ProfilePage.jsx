@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Bookmark, Check, Heart, LogOut, Play, User } from 'lucide-react';
 import Navbar from '../components/Navbar';
+import Footer from '../components/Footer';
 import { apiUrl } from '../config/api';
 import MovieRowCard from '../components/MovieRowCard';
 import { MovieRowSkeleton } from '../components/skeleton/MovieSkeletons';
@@ -109,9 +110,9 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="min-h-screen bg-surface-base text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
+    <div className="min-h-screen flex flex-col bg-surface-base text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
       <Navbar />
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-10">
+      <main className="w-full flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-10">
         <Link to="/" className="inline-flex items-center gap-2 text-xs font-mono text-ink-muted hover:text-brand-text transition">
           <ArrowLeft className="w-4 h-4" /> Về trang chủ
         </Link>
@@ -194,6 +195,7 @@ export default function ProfilePage() {
           </div>
         )}
       </main>
+      <Footer />
     </div>
   );
 }

@@ -15,6 +15,7 @@ import {
     RotateCcw,
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
+import Footer from '../components/Footer';
 import { verifyVNPayReturn, formatPrice, formatDateVN } from '../services/bookingService';
 
 export default function PaymentReturnPage() {
@@ -265,6 +266,8 @@ export default function PaymentReturnPage() {
                     </div>
                 )}
             </div>
+
+            <Footer />
         </div>
     );
 }
