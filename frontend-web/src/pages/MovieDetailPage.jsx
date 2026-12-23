@@ -530,7 +530,7 @@ export default function MovieDetailPage() {
             </div>
 
             {/* Khung trailer va poster */}
-            <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-6">
+            <div className="w-full max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-6">
                 <div className="w-full rounded-2xl overflow-hidden bg-surface-elevated border border-line-subtle shadow-2xl light:shadow-black/10 flex flex-col lg:flex-row items-stretch">
 
                     {/* Khung phat trailer */}
@@ -620,7 +620,7 @@ export default function MovieDetailPage() {
             </div>
 
             {/* Noi dung chi tiet va thong tin phim */}
-            <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <div className="w-full max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
                 <div className="lg:col-span-8 space-y-8">
                     <div className="flex flex-wrap items-center justify-between gap-4">
                         <div className="flex flex-wrap gap-2">
