@@ -28,6 +28,12 @@
             <artifactId>spring-cloud-starter-gateway</artifactId>
         </dependency>
 
+        <!-- Reactive Redis for Gateway RequestRateLimiter -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis-reactive</artifactId>
+        </dependency>
+
         <!-- Springdoc OpenAPI for Gateway WebFlux UI -->
         <dependency>
             <groupId>org.springdoc</groupId>

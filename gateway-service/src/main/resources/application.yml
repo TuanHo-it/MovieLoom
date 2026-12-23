@@ -4,6 +4,11 @@ server:
 spring:
   application:
     name: gateway-service
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2000ms
   config:
     import:
       - optional:file:.env[.properties]
@@ -116,12 +121,19 @@ spring:
           filters:
             - RewritePath=/api/v1/payments/?(?<segment>.*), /payments/$\{segment}
 
-        # Route dich vu AI core (port 8000)
+        # Route dich vu AI core (port 8000) — gioi han tan suat bao ve quota LLM
         - id: ai-service-recommend-chat
           uri: ${services.ai-core.url:http://localhost:8000}
           predicates:
             - Path=/api/v1/recommend
             - Method=POST
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 1
+                redis-rate-limiter.burstCapacity: 5
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@clientKeyResolver}"
 
         - id: ai-service-movies-sync
           uri: ${services.ai-core.url:http://localhost:8000}
@@ -166,7 +178,20 @@ spring:
           predicates:
             - Path=/api/v1/recommendation, /api/v1/recommendation/**, /api/v1/collaborative, /api/v1/collaborative/**
 
-        # Route dich vu tuong tac nguoi dung (port 8083)
+        # Route dich vu tuong tac nguoi dung (port 8083) — chong spam cham diem sao (toi da 5 lan lien tiep, hoi 1 luot moi 5 giay)
+        - id: interaction-service-ratings-write
+          uri: ${services.interaction.url:http://localhost:8083}
+          predicates:
+            - Path=/api/v1/ratings, /api/v1/ratings/**
+            - Method=POST,PUT,PATCH,DELETE
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 1
+                redis-rate-limiter.burstCapacity: 25
+                redis-rate-limiter.requestedTokens: 5
+                key-resolver: "#{@clientKeyResolver}"
+
         - id: interaction-service-ratings
           uri: ${services.interaction.url:http://localhost:8083}
           predicates:
@@ -177,11 +202,18 @@ spring:
           predicates:
             - Path=/api/v1/user/watchlist, /api/v1/user/watchlist/**, /api/v1/user/favorites, /api/v1/user/favorites/**, /api/v1/user/watch-history, /api/v1/user/watch-history/**, /api/v1/user-movies, /api/v1/user-movies/**
 
-        # Route dich vu dinh danh va nguoi dung (port 8081)
+        # Route dich vu dinh danh va nguoi dung (port 8081) — gioi han tan suat chong brute-force
         - id: identity-service-auth
           uri: ${services.identity.url:${services.backend.url:http://localhost:8081}}
           predicates:
             - Path=/api/v1/auth, /api/v1/auth/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 2
+                redis-rate-limiter.burstCapacity: 10
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@clientKeyResolver}"
 
         - id: interaction-service-admin-reviews
           uri: ${services.interaction.url:http://localhost:8083}

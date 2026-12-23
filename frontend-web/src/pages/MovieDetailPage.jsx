@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
     Star, Play, Plus, Check, Heart, ArrowLeft,
-    Clock, Film, Ticket, ExternalLink, PlayCircle
+    Clock, Film, Ticket, ExternalLink, PlayCircle,
+    AlertTriangle, X
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
@@ -37,6 +38,26 @@ export default function MovieDetailPage() {
     const [actionLoading, setActionLoading] = useState(false);
     const [watchProviders, setWatchProviders] = useState(null);
     const [showBookingModal, setShowBookingModal] = useState(false);
+    const [toastMessage, setToastMessage] = useState('');
+    const toastTimerRef = useRef(null);
+
+    const showToast = (message) => {
+        setToastMessage(message);
+        if (toastTimerRef.current) {
+            clearTimeout(toastTimerRef.current);
+        }
+        toastTimerRef.current = setTimeout(() => {
+            setToastMessage('');
+        }, 3500);
+    };
+
+    useEffect(() => {
+        return () => {
+            if (toastTimerRef.current) {
+                clearTimeout(toastTimerRef.current);
+            }
+        };
+    }, []);
 
     // Tu dong mo modal dat ve khi quay lai thu lai tu trang VNPay
     useEffect(() => {
@@ -200,6 +221,11 @@ export default function MovieDetailPage() {
                 return;
             }
 
+            if (response.status === 429) {
+                showToast('Bạn chấm điểm quá nhanh, vui lòng đợi vài giây rồi thử lại.');
+                return;
+            }
+
             const data = await response.json();
 
             if (!response.ok) {
@@ -211,6 +237,7 @@ export default function MovieDetailPage() {
             setRatingCount(data.ratingCount || 0);
         } catch (error) {
             console.error('Lỗi gửi rating:', error);
+            showToast('Không thể lưu đánh giá lúc này. Vui lòng thử lại.');
         } finally {
             setRatingLoading(false);
         }
@@ -242,6 +269,11 @@ export default function MovieDetailPage() {
                 return;
             }
 
+            if (response.status === 429) {
+                showToast('Bạn thao tác quá nhanh, vui lòng đợi vài giây rồi thử lại.');
+                return;
+            }
+
             if (!response.ok) {
                 throw new Error('Không thể hủy đánh giá');
             }
@@ -250,6 +282,7 @@ export default function MovieDetailPage() {
             await loadRating(id);
         } catch (error) {
             console.error('Lỗi hủy rating:', error);
+            showToast('Không thể hủy đánh giá lúc này. Vui lòng thử lại.');
         } finally {
             setRatingLoading(false);
         }
@@ -802,6 +835,27 @@ export default function MovieDetailPage() {
                     movie={movie}
                     onClose={() => setShowBookingModal(false)}
                 />
+            )}
+
+            {/* Toast canh bao noi goc phai duoi */}
+            {toastMessage && (
+                <div
+                    role="alert"
+                    className="fixed bottom-6 right-6 z-50 max-w-sm flex items-start gap-3 px-4 py-3 rounded-xl bg-surface-elevated border border-amber-500/40 text-ink-primary shadow-2xl backdrop-blur-md"
+                >
+                    <AlertTriangle size={18} className="text-amber-500 shrink-0 mt-0.5" />
+                    <p className="text-xs sm:text-sm font-medium leading-snug flex-1">
+                        {toastMessage}
+                    </p>
+                    <button
+                        type="button"
+                        aria-label="Đóng thông báo"
+                        onClick={() => setToastMessage('')}
+                        className="text-ink-muted hover:text-ink-primary transition-colors cursor-pointer shrink-0"
+                    >
+                        <X size={16} />
+                    </button>
+                </div>
             )}
         </div>
     );

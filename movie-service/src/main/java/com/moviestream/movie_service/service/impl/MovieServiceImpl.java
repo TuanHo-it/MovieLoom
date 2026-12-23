@@ -1,9 +1,11 @@
     package com.moviestream.movie_service.service.impl;
 
+    import com.moviestream.movie_service.config.RedisCacheConfig;
     import com.moviestream.movie_service.dto.MovieDTO;
     import com.moviestream.movie_service.entity.Movie;
     import com.moviestream.movie_service.repository.MovieRepository;
     import com.moviestream.movie_service.service.MovieService;
+    import org.springframework.cache.annotation.Cacheable;
     import org.springframework.data.domain.Page;
     import org.springframework.data.domain.PageRequest;
     import org.springframework.data.domain.Pageable;
@@ -25,6 +27,7 @@
         }
 
         @Override
+        @Cacheable(value = RedisCacheConfig.CACHE_DETAIL, key = "#id")
         public MovieDTO getMovieById(Long id) {
             Movie movie = movieRepository.findById(id)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Movie not found with id: " + id));
@@ -32,6 +35,7 @@
         }
 
         @Override
+        @Cacheable(value = RedisCacheConfig.CACHE_TOP10, key = "'all'")
         public List<MovieDTO> getTop10Movies() {
             return movieRepository.findTop10ByOrderByPopularityDesc()
                     .stream()
@@ -40,6 +44,7 @@
         }
 
         @Override
+        @Cacheable(value = RedisCacheConfig.CACHE_UPCOMING, key = "'all'")
         public List<MovieDTO> getUpcomingMovies() {
             org.springframework.data.jpa.domain.Specification<Movie> upcomingSpec =
                     com.moviestream.movie_service.repository.MovieSpecification.filterMovies(null, null, "upcoming");

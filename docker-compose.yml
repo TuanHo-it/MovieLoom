@@ -34,6 +34,25 @@ services:
       retries: 10
       start_period: 30s
 
+  # Bo nho dem va rate-limiting Redis 7
+  redis:
+    image: redis:7-alpine
+    container_name: movieloom-redis
+    restart: unless-stopped
+    mem_limit: 128m
+    logging: *default-logging
+    ports:
+      - "${REDIS_PORT_HOST:-6379}:6379"
+    command: ["redis-server", "--maxmemory", "96mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+    networks:
+      - movieloom-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
   # Khoi tao va migrate co so du lieu
   db-init:
     build:
@@ -302,9 +321,13 @@ services:
       - AI_CF_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
       - INTERACTION_SERVICE_URL=http://interaction-service:8083
       - INTERNAL_SECRET=${CF_INTERNAL_SECRET:-movieloom-secret-key-2026}
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - REDIS_PORT=${REDIS_PORT:-6379}
       - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
     depends_on:
       mysql:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       db-init:
         condition: service_completed_successfully
@@ -390,8 +413,12 @@ services:
       - AI_CORE_URL=http://ai-core-service:8000
       - AI_CF_URL=http://recommend-service:8001
       - RECOMMEND_SERVICE_URL=http://recommend-service:8001
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - REDIS_PORT=${REDIS_PORT:-6379}
       - SWAGGER_ENABLED=${SWAGGER_ENABLED:-false}
     depends_on:
+      redis:
+        condition: service_healthy
       backend-service:
         condition: service_healthy
       movie-service:

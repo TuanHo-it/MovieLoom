@@ -6,6 +6,9 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_PASS:?Thieu DB_PASS trong file .env}
 
+  redis:
+    ports: !reset []
+
   db-init:
     environment:
       - PROVISION_TEST_DBS=false

@@ -1,5 +1,6 @@
 package com.moviestream.movie_service.controller;
 
+import com.moviestream.movie_service.config.RedisCacheConfig;
 import com.moviestream.movie_service.dto.MovieDTO;
 import com.moviestream.movie_service.entity.Movie;
 import com.moviestream.movie_service.repository.MovieRepository;
@@ -8,6 +9,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -53,6 +56,10 @@ public class AdminMovieController {
     }
 
     @PostMapping
+    @Caching(evict = {
+            @CacheEvict(value = RedisCacheConfig.CACHE_TOP10, allEntries = true),
+            @CacheEvict(value = RedisCacheConfig.CACHE_UPCOMING, allEntries = true)
+    })
     public ResponseEntity<MovieDTO> createMovie(@RequestBody MovieDTO request) {
         Movie movie = new Movie();
         applyDtoToEntity(request, movie);
@@ -65,6 +72,11 @@ public class AdminMovieController {
     }
 
     @PutMapping("/{id}")
+    @Caching(evict = {
+            @CacheEvict(value = RedisCacheConfig.CACHE_TOP10, allEntries = true),
+            @CacheEvict(value = RedisCacheConfig.CACHE_UPCOMING, allEntries = true),
+            @CacheEvict(value = RedisCacheConfig.CACHE_DETAIL, key = "#id")
+    })
     public ResponseEntity<MovieDTO> updateMovie(@PathVariable Long id, @RequestBody MovieDTO request) {
         Movie movie = movieRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Movie not found: " + id));
@@ -107,6 +119,11 @@ public class AdminMovieController {
     }
 
     @DeleteMapping("/{id}")
+    @Caching(evict = {
+            @CacheEvict(value = RedisCacheConfig.CACHE_TOP10, allEntries = true),
+            @CacheEvict(value = RedisCacheConfig.CACHE_UPCOMING, allEntries = true),
+            @CacheEvict(value = RedisCacheConfig.CACHE_DETAIL, key = "#id")
+    })
     public ResponseEntity<?> deleteMovie(@PathVariable Long id) {
         if (!movieRepository.existsById(id)) {
             return ResponseEntity.notFound().build();
