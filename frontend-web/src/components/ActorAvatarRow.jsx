@@ -100,9 +100,9 @@ function ActorAvatarCard({ name, onClick }) {
       title={name}
       className="flex flex-col items-center gap-2 group cursor-pointer w-16 sm:w-[72px]"
     >
-      <div className="w-12 h-12 sm:w-[60px] sm:h-[60px] rounded-full overflow-hidden shrink-0 border border-white/10 group-hover:border-[#ffb800]/60 group-hover:shadow-lg group-hover:shadow-[#ffb800]/10 transition-all duration-200">
+      <div className="w-12 h-12 sm:w-[60px] sm:h-[60px] rounded-full overflow-hidden shrink-0 border border-line-strong group-hover:border-brand-border group-hover:shadow-lg group-hover:shadow-[#ffb800]/10 transition-all duration-200">
         {imgUrl === undefined ? (
-          <div className="w-full h-full bg-white/[0.06] animate-pulse" />
+          <div className="w-full h-full bg-surface-subtle animate-pulse" />
         ) : imgUrl ? (
           <img
             src={imgUrl}
@@ -120,7 +120,7 @@ function ActorAvatarCard({ name, onClick }) {
         )}
       </div>
 
-      <span className="text-[10px] sm:text-xs text-slate-400 group-hover:text-[#ffd34d] transition-colors text-center line-clamp-2 leading-tight font-medium w-full">
+      <span className="text-[10px] sm:text-xs text-ink-muted group-hover:text-brand-text transition-colors text-center line-clamp-2 leading-tight font-medium w-full">
         {name}
       </span>
     </button>

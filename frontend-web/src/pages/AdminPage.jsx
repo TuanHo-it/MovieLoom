@@ -9,6 +9,7 @@ import BookingsTab from '../components/admin/BookingsTab';
 import { apiUrl } from '../config/api';
 import { getPosterUrl } from '../utils/movieHelper';
 import './admin.css';
+import logoMark from '../assets/logo-mark.png';
 
 const TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -680,7 +681,14 @@ export default function AdminPage() {
       {/* Thanh dieu huong ben trai */}
       <aside className="admin-sidebar">
         <div className="admin-sidebar-logo">
-          <h1>MovieLoom</h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <img
+              src={logoMark}
+              alt="MovieLoom"
+              style={{ width: 28, height: 28, borderRadius: 7, objectFit: 'cover', flexShrink: 0 }}
+            />
+            <h1>MovieLoom</h1>
+          </div>
           <span>ADMIN</span>
         </div>
 

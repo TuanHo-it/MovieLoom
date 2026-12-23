@@ -32,29 +32,29 @@ export default function MovieModal({ movie, onClose }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 font-sans">
       {/* Nen mo dong modal */}
-      <div className="absolute inset-0 bg-[#050507]/90 backdrop-blur-md" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/75 dark:bg-[#050507]/90 backdrop-blur-md" onClick={onClose} />
 
-      <div className="relative z-10 w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-3xl bg-[#101014] border border-white/10 text-white shadow-2xl flex flex-col">
+      <div className="relative z-10 w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-3xl bg-surface-elevated border border-line-strong text-ink-primary shadow-2xl flex flex-col">
 
         {/* Thanh dieu huong tach biet khong de len iframe YouTube */}
-        <div className="shrink-0 flex items-center justify-between px-5 py-3.5 border-b border-white/10 bg-[#141418]">
+        <div className="shrink-0 flex items-center justify-between px-5 py-3.5 border-b border-line-subtle bg-surface-subtle">
           <div className="flex items-center gap-2 min-w-0">
             {isPlayingTrailer && (
               <button
                 onClick={() => setIsPlayingTrailer(false)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-gray-200 hover:text-[#ffb800] transition cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-elevated hover:bg-surface-subtle-hover border border-line-subtle text-xs font-bold text-ink-primary hover:text-brand-text transition cursor-pointer"
               >
                 <ArrowLeft size={14} /> Quay lại Poster
               </button>
             )}
-            <span className="text-xs font-mono text-[#ffb800] uppercase tracking-wider font-bold truncate">
+            <span className="text-xs font-mono text-brand-text uppercase tracking-wider font-bold truncate">
               {isPlayingTrailer ? 'Đang phát Trailer' : 'Chi tiết tác phẩm'}
             </span>
           </div>
 
           <button
             onClick={onClose}
-            className="p-1.5 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-gray-300 hover:text-white transition cursor-pointer"
+            className="p-1.5 rounded-full bg-surface-elevated hover:bg-surface-subtle-hover border border-line-subtle text-ink-secondary hover:text-ink-primary transition cursor-pointer"
             title="Đóng (Esc)"
           >
             <X size={18} />
@@ -75,13 +75,13 @@ export default function MovieModal({ movie, onClose }) {
         ) : (
           <div className="relative h-64 sm:h-80 w-full overflow-hidden bg-[#0b0b0e] shrink-0">
             <img src={posterSrc} alt={movie.title} className="w-full h-full object-cover object-center" />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#101014] via-[#101014]/50 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
 
             <div className="absolute bottom-0 left-0 right-0 p-6">
               <div className="flex items-center gap-2 mb-2">
                 <BadgeTag icon={Star} variant="amber">{rating} / 10</BadgeTag>
                 {movie.release_date && <BadgeTag icon={Calendar}>{movie.release_date.substring(0, 4)}</BadgeTag>}
-                {movie.runtime && <span className="text-xs font-mono text-gray-400 bg-black/60 px-2 py-0.5 rounded-md border border-white/10">{movie.runtime}</span>}
+                {movie.runtime && <span className="text-xs font-mono text-gray-200 bg-black/60 px-2 py-0.5 rounded-md border border-white/15">{movie.runtime}</span>}
               </div>
               <h2 className="text-2xl sm:text-3xl font-black text-white">{movie.title}</h2>
             </div>
@@ -95,7 +95,7 @@ export default function MovieModal({ movie, onClose }) {
             {!isPlayingTrailer && (
               <button
                 onClick={() => setIsPlayingTrailer(true)}
-                className="flex-1 py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 bg-[#ffb800] hover:bg-[#ffc72c] text-[#0a0a0c] transition shadow-lg cursor-pointer"
+                className="flex-1 py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 bg-[#ffb800] hover:bg-[#ffc72c] text-[#09090A] transition shadow-lg cursor-pointer"
               >
                 <Play size={16} className="fill-current" /> Xem Trailer
               </button>
@@ -104,8 +104,8 @@ export default function MovieModal({ movie, onClose }) {
             <button
               onClick={() => setSaved(!saved)}
               className={`py-3 px-5 rounded-xl font-semibold text-sm flex items-center gap-2 border transition cursor-pointer ${saved
-                  ? 'bg-[#ffb800]/15 border-[#ffb800]/60 text-[#ffd34d]'
-                  : 'bg-white/5 border-white/10 text-gray-200 hover:bg-white/10'
+                  ? 'bg-brand-soft border-brand-border text-brand-text-strong'
+                  : 'bg-surface-subtle border-line-subtle text-ink-primary hover:bg-surface-subtle-hover'
                 }`}
             >
               <Heart size={16} className={saved ? 'fill-[#ffb800] text-[#ffb800]' : ''} />
@@ -119,15 +119,15 @@ export default function MovieModal({ movie, onClose }) {
           </div>
 
           {/* Dao dien va dien vien */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white/5 p-4 rounded-2xl border border-white/5 text-xs">
-            <p><span className="text-[#ffb800] font-bold">Đạo diễn:</span> {movie.director || 'Đang cập nhật'}</p>
-            <p><span className="text-[#ffb800] font-bold">Diễn viên:</span> {movie.top_cast || 'Đang cập nhật'}</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-surface-subtle p-4 rounded-2xl border border-line-subtle text-xs text-ink-secondary">
+            <p><span className="text-brand-text font-bold">Đạo diễn:</span> {movie.director || 'Đang cập nhật'}</p>
+            <p><span className="text-brand-text font-bold">Diễn viên:</span> {movie.top_cast || 'Đang cập nhật'}</p>
           </div>
 
           {/* Tom tat noi dung */}
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-[#ffb800] mb-2 font-mono">Tóm tắt cốt truyện</h4>
-            <p className="text-sm text-gray-300 leading-relaxed">{movie.overview || 'Chưa có thông tin tóm tắt.'}</p>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-brand-text mb-2 font-mono">Tóm tắt cốt truyện</h4>
+            <p className="text-sm text-ink-secondary leading-relaxed">{movie.overview || 'Chưa có thông tin tóm tắt.'}</p>
           </div>
         </div>
 

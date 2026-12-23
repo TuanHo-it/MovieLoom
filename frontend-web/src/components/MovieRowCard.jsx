@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Play, Star, Calendar, Clock, Bookmark, Check, Sparkles } from 'lucide-react';
 import { getPosterUrl, parseGenres } from '../utils/movieHelper';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { apiUrl } from '../config/api';
 import { getValidToken, handleAuthError } from '../utils/authHelper';
 
@@ -121,33 +121,43 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
   const genres = parsedGenres.length > 0 ? parsedGenres.slice(0, 2).join(', ') : 'Điện ảnh';
 
   const movieId = movie.id || movie.movie_id;
+  const detailHref = movieId ? `/movie/${movieId}` : '/movies';
 
-  const handleClick = (e) => {
-    e.preventDefault();
+  const handleLinkClick = (e) => {
     if (onSelectMovie) {
+      e.preventDefault();
       onSelectMovie(movie);
-    } else if (movieId) {
-      navigate(`/movie/${movieId}`);
     }
   };
 
   return (
-    <div
-      onClick={handleClick}
+    <article
       className="
-        group relative cursor-pointer select-none overflow-hidden rounded-2xl
-        border border-white/10 bg-gradient-to-b from-[#17171c] to-[#0f0f13]
+        group relative select-none overflow-hidden rounded-2xl
+        border border-line-subtle bg-surface-elevated
+        dark:bg-gradient-to-b dark:from-[#17171c] dark:to-[#0f0f13]
+        shadow-sm light:shadow-black/5
         transition-all duration-300 ease-out
-        hover:-translate-y-1.5 hover:border-[#ffb800]/50
-        hover:shadow-[0_16px_36px_-10px_rgba(255,184,0,0.25),0_8px_20px_-6px_rgba(0,0,0,0.8)]
+        hover:-translate-y-1.5 hover:border-brand-border
+        focus-within:-translate-y-1.5 focus-within:border-brand-border
+        hover:shadow-[0_14px_30px_-10px_rgba(255,184,0,0.22),0_6px_16px_-6px_rgba(0,0,0,0.18)]
+        dark:hover:shadow-[0_16px_36px_-10px_rgba(255,184,0,0.25),0_8px_20px_-6px_rgba(0,0,0,0.8)]
         w-full h-full flex flex-col justify-between
       "
     >
+      {/* Lien ket chinh phu toan bo the phim (khong long button ben trong) */}
+      <Link
+        to={detailHref}
+        onClick={handleLinkClick}
+        aria-label={`Xem chi tiết phim ${movie.title || ''}`}
+        className="absolute inset-0 z-10 rounded-2xl"
+      />
+
       {/* Khung poster */}
       <div className="relative aspect-[2/3] w-full overflow-hidden bg-black/60">
         <img
           src={posterSrc}
-          alt={movie.title || 'Movie Poster'}
+          alt={movie.title || 'Áp phích phim'}
           loading="lazy"
           onError={(e) => {
             e.target.src = 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?q=80&w=342&auto=format&fit=crop';
@@ -159,59 +169,64 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
           "
         />
 
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0f0f13] via-transparent to-transparent opacity-80" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent dark:from-[#0f0f13] opacity-75" />
 
         {/* Nhan trang thai hoac diem danh gia goc tren trai */}
         {isUpcoming ? (
-          <div className="absolute left-2.5 top-2.5 z-10 flex items-center gap-1 rounded-md bg-gradient-to-r from-[#38bdf8] to-[#0284c7] px-2 py-0.5 shadow-md shadow-sky-500/20 border border-sky-300/30">
-            <Clock size={10} className="text-white stroke-[2.5]" />
-            <span className="font-sans text-[10px] font-black uppercase tracking-wider text-white">
+          <div className="pointer-events-none absolute left-2.5 top-2.5 z-10 flex items-center gap-1 rounded-md bg-black/80 px-2 py-0.5 shadow-md border border-[#ffb800]/40 backdrop-blur-sm">
+            <Clock size={11} className="text-[#ffb800] stroke-[2.5]" />
+            <span className="font-sans text-xs font-bold text-[#ffd34d]">
               Sắp chiếu
             </span>
           </div>
         ) : (
-          <div className="absolute left-2.5 top-2.5 z-10 flex flex-col gap-1 items-start">
+          <div className="pointer-events-none absolute left-2.5 top-2.5 z-10 flex flex-col gap-1 items-start">
             {rating && (
               <div className="flex items-center gap-1 rounded-md border border-[#ffb800]/30 bg-black/75 px-1.5 py-0.5 shadow-md backdrop-blur-sm">
-                <span className="font-mono text-[10.5px] font-bold text-[#ffd34d]">{rating}</span>
+                <Star size={11} className="fill-[#ffb800] text-[#ffb800]" />
+                <span className="font-mono text-xs font-bold text-[#ffd34d]">{rating}</span>
               </div>
             )}
           </div>
         )}
 
-        {/* Nut luu watchlist va danh dau da xem */}
-        <div className="absolute right-2.5 top-2.5 z-20 flex gap-1.5">
+        {/* Nut luu watchlist va danh dau da xem (nam ngang hang voi Link, z-20) */}
+        <div className="absolute right-2 top-2 z-20 flex gap-1.5">
           <button
             type="button"
             onClick={handleToggleWatchlist}
             disabled={loading}
+            aria-pressed={inWatchlist}
+            aria-label={inWatchlist ? 'Bỏ khỏi danh sách xem sau' : 'Thêm vào danh sách xem sau'}
             className={`
-              flex h-7 w-7 items-center justify-center rounded-full
-              border backdrop-blur-md transition-all duration-200 active:scale-90
+              flex h-9 w-9 items-center justify-center rounded-full
+              border backdrop-blur-md transition-all duration-200 active:scale-90 cursor-pointer
               ${inWatchlist
                 ? 'border-[#ffb800]/60 bg-[#ffb800] text-black'
-                : 'border-white/15 bg-black/50 text-white opacity-0 group-hover:opacity-100 hover:border-[#ffb800]/50 hover:bg-black/80'
+                : 'touch-visible border-white/15 bg-black/65 text-white opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:border-[#ffb800]/50 hover:bg-black/85'
               }
             `}
-            title={inWatchlist ? 'Bỏ khỏi watchlist' : 'Thêm vào watchlist'}
+            title={inWatchlist ? 'Bỏ khỏi danh sách xem sau' : 'Thêm vào danh sách xem sau'}
           >
-            <Bookmark size={12} className={inWatchlist ? 'fill-current' : ''} />
+            <Bookmark size={14} className={inWatchlist ? 'fill-current' : ''} />
           </button>
           <button
             type="button"
             onClick={handleToggleWatched}
             disabled={loading}
+            aria-pressed={inWatchHistory}
+            aria-label={inWatchHistory ? 'Bỏ khỏi lịch sử đã xem' : 'Đánh dấu đã xem'}
             className={`
-              flex h-7 w-7 items-center justify-center rounded-full
-              border backdrop-blur-md transition-all duration-200 active:scale-90
+              flex h-9 w-9 items-center justify-center rounded-full
+              border backdrop-blur-md transition-all duration-200 active:scale-90 cursor-pointer
               ${inWatchHistory
-                ? 'border-cyan-400/60 bg-cyan-400 text-black'
-                : 'border-white/15 bg-black/50 text-white opacity-0 group-hover:opacity-100 hover:border-cyan-400/50 hover:bg-black/80'
+                ? 'border-emerald-400/60 bg-emerald-400 text-black'
+                : 'touch-visible border-white/15 bg-black/65 text-white opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:border-emerald-400/50 hover:bg-black/85'
               }
             `}
             title={inWatchHistory ? 'Bỏ khỏi lịch sử' : 'Đánh dấu đã xem'}
           >
-            <Check size={12} className={inWatchHistory ? 'fill-current' : ''} />
+            <Check size={14} className={inWatchHistory ? 'fill-current' : ''} />
           </button>
         </div>
 
@@ -226,21 +241,21 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
       {/* Thong tin tom tat ben duoi */}
       <div className="p-3 flex flex-col justify-between flex-1">
         <div>
-          <h4 className="truncate text-xs sm:text-sm font-bold text-[#f4f4f6] group-hover:text-[#ffd34d] transition-colors duration-200">
+          <h3 className="truncate text-xs sm:text-sm font-bold text-ink-primary group-hover:text-brand-text transition-colors duration-200">
             {movie.title}
-          </h4>
+          </h3>
 
-          <div className="mt-1.5 flex items-center justify-between text-[10.5px] text-[#8f8f98] font-mono">
-            <span className="truncate max-w-[65%] text-gray-400 font-sans">{genres}</span>
+          <div className="mt-1.5 flex items-center justify-between text-xs text-ink-muted font-mono">
+            <span className="truncate max-w-[65%] text-ink-muted font-sans">{genres}</span>
             {releaseYear && (
-              <span className={`shrink-0 flex items-center gap-0.5 ${isUpcoming ? 'text-[#38bdf8] font-bold' : ''}`}>
-                <Calendar size={9} className={isUpcoming ? 'text-[#38bdf8]' : 'text-[#ffb800]/70'} />
+              <span className={`shrink-0 flex items-center gap-1 ${isUpcoming ? 'text-brand-text font-bold' : ''}`}>
+                <Calendar size={11} className="text-brand-text/80" />
                 {releaseYear}
               </span>
             )}
           </div>
         </div>
       </div>
-    </div>
+    </article>
   );
 }

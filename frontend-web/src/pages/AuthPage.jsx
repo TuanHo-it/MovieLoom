@@ -1,7 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, Sun, Moon } from 'lucide-react';
 import { apiUrl } from '../config/api';
+import { useTheme } from '../context/ThemeContext';
+import Footer from '../components/Footer';
+import logoMark from '../assets/logo-mark.png';
 
 // Anh nen cho trang dang nhap
 const BACKDROPS = [
@@ -12,6 +15,7 @@ const BACKDROPS = [
 ];
 
 export default function AuthPage({ mode = 'login' }) {
+  const { isDark, toggleTheme } = useTheme();
   const isRegisterMode = mode === 'register';
   const navigate = useNavigate();
 
@@ -88,50 +92,60 @@ export default function AuthPage({ mode = 'login' }) {
   };
 
   return (
-    <div className="min-h-screen bg-black text-white font-sans flex flex-col">
+    <div className="min-h-screen bg-surface-base text-ink-primary font-sans flex flex-col">
 
       {/* Anh nen toan man hinh */}
       <div className="fixed inset-0 z-0">
         <img
           src={BACKDROPS[1]}
           alt=""
-          className="w-full h-full object-cover opacity-40"
+          className="w-full h-full object-cover opacity-20 dark:opacity-40"
           onError={(e) => { e.target.style.display = 'none'; }}
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/70 to-black/40" />
-        <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-transparent to-black/60" />
+        <div className="absolute inset-0 bg-gradient-to-t from-surface-base via-surface-base/80 to-surface-base/55 dark:from-black dark:via-black/70 dark:to-black/40" />
+        <div className="absolute inset-0 bg-gradient-to-r from-surface-base/85 via-transparent to-surface-base/65 dark:from-black/80 dark:via-transparent dark:to-black/60" />
       </div>
 
       <header className="relative z-20 px-6 sm:px-12 py-5 flex items-center justify-between">
         <Link to="/" className="flex items-center gap-2.5 group">
-          <div className="w-8 h-8 rounded bg-[#ffb800] flex items-center justify-center shrink-0">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-              <path d="M2 3h2.5L6 6H2V3zM6.5 3h3L11 6H7.5L6.5 3zM11.5 3H14v3h-3.5l1-3zM2 7h12v6H2V7z" fill="#0a0a0a" />
-            </svg>
-          </div>
-          <span className="text-xl font-black tracking-wide text-white">
-            Movie<span className="text-[#ffb800]">Loom</span>
+          <img
+            src={logoMark}
+            alt="MovieLoom"
+            className="w-9 h-9 rounded-lg object-cover shrink-0 shadow-md ring-1 ring-black/10 dark:ring-white/10 group-hover:scale-105 transition-transform"
+          />
+          <span className="text-xl font-black tracking-wide text-ink-primary">
+            Movie<span className="text-brand-text">Loom</span>
           </span>
         </Link>
 
-        <Link
-          to="/"
-          className="text-sm text-slate-400 hover:text-white transition hidden sm:block"
-        >
-          ← Về trang chủ
-        </Link>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
+            className="p-2 rounded-lg bg-surface-elevated/80 border border-line-subtle text-ink-muted hover:text-ink-primary transition cursor-pointer"
+          >
+            {isDark ? <Sun size={16} className="text-[#ffb800]" /> : <Moon size={16} className="text-slate-700" />}
+          </button>
+          <Link
+            to="/"
+            className="text-sm text-ink-muted hover:text-ink-primary transition hidden sm:block"
+          >
+            ← Về trang chủ
+          </Link>
+        </div>
       </header>
 
       <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-10">
         <div className="w-full max-w-[400px]">
 
           {/* Khung form dang nhap va dang ky */}
-          <div className="bg-black/75 backdrop-blur-md rounded-2xl px-8 py-10 sm:px-10 shadow-2xl border border-white/[0.06]">
+          <div className="bg-surface-elevated/92 dark:bg-black/75 backdrop-blur-md rounded-2xl px-8 py-10 sm:px-10 shadow-2xl border border-line-subtle">
 
-            <h1 className="text-2xl sm:text-3xl font-bold text-white mb-1">
+            <h1 className="text-2xl sm:text-3xl font-bold text-ink-primary mb-1">
               {isRegisterMode ? 'Tạo tài khoản' : 'Đăng nhập'}
             </h1>
-            <p className="text-sm text-slate-400 mb-7">
+            <p className="text-sm text-ink-muted mb-7">
               {isRegisterMode
                 ? 'Tham gia để lưu watchlist và nhận gợi ý phim cá nhân.'
                 : 'Chào mừng trở lại. Tiếp tục hành trình điện ảnh của bạn.'}
@@ -141,7 +155,7 @@ export default function AuthPage({ mode = 'login' }) {
 
               {isRegisterMode && (
                 <div>
-                  <label htmlFor="fullName" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  <label htmlFor="fullName" className="block text-xs font-semibold text-ink-secondary mb-1.5">
                     Họ và tên
                   </label>
                   <input
@@ -151,13 +165,13 @@ export default function AuthPage({ mode = 'login' }) {
                     onChange={handleChange}
                     required
                     placeholder="Nguyễn Văn A"
-                    className="w-full bg-white/[0.07] border border-white/[0.12] rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#ffb800]/70 focus:bg-white/[0.10] transition"
+                    className="w-full bg-surface-overlay/70 border border-line-strong rounded-lg px-4 py-2.5 text-sm text-ink-primary placeholder-ink-muted focus:outline-none focus:border-brand-border focus:bg-surface-elevated transition"
                   />
                 </div>
               )}
 
               <div>
-                <label htmlFor="email" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label htmlFor="email" className="block text-xs font-semibold text-ink-secondary mb-1.5">
                   Email
                 </label>
                 <input
@@ -168,17 +182,17 @@ export default function AuthPage({ mode = 'login' }) {
                   onChange={handleChange}
                   required
                   placeholder="ban@email.com"
-                  className="w-full bg-white/[0.07] border border-white/[0.12] rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#ffb800]/70 focus:bg-white/[0.10] transition"
+                  className="w-full bg-surface-overlay/70 border border-line-strong rounded-lg px-4 py-2.5 text-sm text-ink-primary placeholder-ink-muted focus:outline-none focus:border-brand-border focus:bg-surface-elevated transition"
                 />
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label htmlFor="password" className="text-xs font-semibold text-slate-300">
+                  <label htmlFor="password" className="text-xs font-semibold text-ink-secondary">
                     Mật khẩu
                   </label>
                   {!isRegisterMode && (
-                    <a href="#" className="text-xs text-slate-400 hover:text-[#ffb800] transition">
+                    <a href="#" className="text-xs text-ink-muted hover:text-brand-text transition">
                       Quên mật khẩu?
                     </a>
                   )}
@@ -193,12 +207,12 @@ export default function AuthPage({ mode = 'login' }) {
                     required
                     minLength={6}
                     placeholder="Tối thiểu 6 ký tự"
-                    className="w-full bg-white/[0.07] border border-white/[0.12] rounded-lg px-4 pr-11 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#ffb800]/70 focus:bg-white/[0.10] transition"
+                    className="w-full bg-surface-overlay/70 border border-line-strong rounded-lg px-4 pr-11 py-2.5 text-sm text-ink-primary placeholder-ink-muted focus:outline-none focus:border-brand-border focus:bg-surface-elevated transition"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(p => !p)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition"
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink-primary transition"
                   >
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
@@ -207,7 +221,7 @@ export default function AuthPage({ mode = 'login' }) {
 
               {isRegisterMode && (
                 <div>
-                  <label htmlFor="confirmPassword" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  <label htmlFor="confirmPassword" className="block text-xs font-semibold text-ink-secondary mb-1.5">
                     Xác nhận mật khẩu
                   </label>
                   <input
@@ -219,15 +233,15 @@ export default function AuthPage({ mode = 'login' }) {
                     required
                     minLength={6}
                     placeholder="Nhập lại mật khẩu"
-                    className="w-full bg-white/[0.07] border border-white/[0.12] rounded-lg px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#ffb800]/70 focus:bg-white/[0.10] transition"
+                    className="w-full bg-surface-overlay/70 border border-line-strong rounded-lg px-4 py-2.5 text-sm text-ink-primary placeholder-ink-muted focus:outline-none focus:border-brand-border focus:bg-surface-elevated transition"
                   />
                 </div>
               )}
 
               {submitMessage && (
                 <p className={`text-xs px-3 py-2.5 rounded-lg border ${isError
-                    ? 'bg-red-500/10 border-red-500/30 text-red-400'
-                    : 'bg-[#ffb800]/10 border-[#ffb800]/30 text-[#ffd34d]'
+                    ? 'bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-400'
+                    : 'bg-brand-soft border-brand-border text-brand-text'
                   }`}>
                   {submitMessage}
                 </p>
@@ -244,11 +258,11 @@ export default function AuthPage({ mode = 'login' }) {
               </button>
             </form>
 
-            <p className="text-sm text-slate-500 mt-6 text-center">
+            <p className="text-sm text-ink-muted mt-6 text-center">
               {isRegisterMode ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}{' '}
               <Link
                 to={isRegisterMode ? '/login' : '/register'}
-                className="text-white font-semibold hover:text-[#ffb800] transition"
+                className="text-ink-primary font-semibold hover:text-brand-text transition"
               >
                 {isRegisterMode ? 'Đăng nhập' : 'Đăng ký miễn phí'}
               </Link>
@@ -257,11 +271,7 @@ export default function AuthPage({ mode = 'login' }) {
         </div>
       </main>
 
-      <footer className="relative z-10 text-center pb-6 px-4">
-        <p className="text-xs text-slate-700">
-          © 2026 MovieLoom · All Rights Reserved
-        </p>
-      </footer>
+      <Footer variant="minimal" />
     </div>
   );
 }
