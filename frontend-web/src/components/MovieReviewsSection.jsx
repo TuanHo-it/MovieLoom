@@ -213,7 +213,7 @@ export default function MovieReviewsSection({ movieId, userRating }) {
     const confirmation = pendingAction ? reviewActions[pendingAction] : null;
 
     return (
-        <section aria-labelledby="movie-reviews-title" className="mx-auto max-w-7xl px-4 pb-10 sm:px-8 lg:px-12">
+        <section aria-labelledby="movie-reviews-title" className="w-full mx-auto max-w-7xl px-4 pb-10 sm:px-8 lg:px-12">
             <div className="mb-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <h2 id="movie-reviews-title" className="text-2xl font-bold text-ink-primary">Nhận xét về phim</h2>
                 {result && <span className="text-sm text-ink-muted">{result.totalReviews.toLocaleString('vi-VN')} nhận xét</span>}
