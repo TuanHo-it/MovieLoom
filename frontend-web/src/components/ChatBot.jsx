@@ -235,11 +235,14 @@ export default function ChatBot({ onSelectMovie }) {
       ]);
     } catch (error) {
       console.error('Lỗi API:', error);
+      const isRateLimited = error?.response?.status === 429;
       setMessages((prev) => [
         ...prev,
         {
           sender: 'ai',
-          text: 'Hiện chưa kết nối được với trợ lý gợi ý. Bạn vui lòng thử lại sau ít phút nhé!',
+          text: isRateLimited
+            ? 'Bạn đang gửi tin nhắn quá nhanh. Vui lòng đợi vài giây rồi thử lại nhé!'
+            : 'Hiện chưa kết nối được với trợ lý gợi ý. Bạn vui lòng thử lại sau ít phút nhé!',
           movies: [],
           isError: true
         }

@@ -173,6 +173,20 @@ spring:
           predicates:
             - Path=/api/v1/movies, /api/v1/movies/**
 
+        # Route chatbot AI qua movie-service — gioi han tan suat bao ve quota LLM cho luong giao dien
+        - id: movie-service-recommendation-chat
+          uri: ${services.movie.url:http://localhost:8082}
+          predicates:
+            - Path=/api/v1/recommendation/chat
+            - Method=POST
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 1
+                redis-rate-limiter.burstCapacity: 5
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@clientKeyResolver}"
+
         - id: movie-service-recommendations
           uri: ${services.movie.url:http://localhost:8082}
           predicates:
