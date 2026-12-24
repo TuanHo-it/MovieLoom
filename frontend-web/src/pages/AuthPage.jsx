@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Sun, Moon } from 'lucide-react';
 import { apiUrl } from '../config/api';
@@ -29,6 +29,12 @@ export default function AuthPage({ mode = 'login' }) {
     password: '',
     confirmPassword: ''
   });
+
+  useEffect(() => {
+    setSubmitMessage('');
+    setIsError(false);
+    setIsSubmitting(false);
+  }, [mode]);
 
   const backdrop = useMemo(
     () => BACKDROPS[Math.floor(Math.random() * BACKDROPS.length)],
