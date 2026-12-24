@@ -137,34 +137,43 @@ jobs:
           host: ${{ secrets.AZURE_HOST }}
           username: ${{ secrets.AZURE_USER }}
           password: ${{ secrets.AZURE_PASSWORD }}
-          script_stop: true
           script: |
-            set -euo pipefail
-            trap 'rm -rf /tmp/movieloom-ci-sync /tmp/.ci-askpass.sh' EXIT
+            set -eu
+            cleanup() {
+              rm -rf /tmp/movieloom-ci-sync /tmp/.ci-askpass.sh
+            }
+            trap cleanup EXIT
 
             PROJECT_DIR="${{ secrets.AZURE_PROJECT_PATH }}"
-            if [ -z "$PROJECT_DIR" ]; then
+            if [ -z "$PROJECT_DIR" ] || [ ! -d "$PROJECT_DIR" ]; then
               FOUND_FILE="$(find "$HOME" /opt /srv /var/www -maxdepth 4 -name 'docker-compose.prod.yml' 2>/dev/null | head -n 1 || true)"
               if [ -z "$FOUND_FILE" ]; then
-                echo "ERROR: Khong tim thay thu muc MovieLoom tren Azure VM. Hay them secret AZURE_PROJECT_PATH."
+                echo "ERROR: Khong tim thay thu muc MovieLoom tren Azure VM."
                 exit 1
               fi
               PROJECT_DIR="$(dirname "$FOUND_FILE")"
             fi
 
-            echo "Deploying MovieLoom in: $PROJECT_DIR"
-            cp -f /tmp/movieloom-ci-sync/docker-compose.yml \
-                  /tmp/movieloom-ci-sync/docker-compose.prod.yml \
-                  /tmp/movieloom-ci-sync/Caddyfile \
-                  "$PROJECT_DIR/"
-
+            echo "[1/4] Syncing config files into $PROJECT_DIR ..."
+            cp -f /tmp/movieloom-ci-sync/docker-compose.yml /tmp/movieloom-ci-sync/docker-compose.prod.yml /tmp/movieloom-ci-sync/Caddyfile "$PROJECT_DIR/"
             cd "$PROJECT_DIR"
 
             export REGISTRY_PREFIX="ghcr.io/${{ steps.meta.outputs.lc }}/"
             export IMAGE_TAG="latest"
 
-            # Tu dong cap nhat REGISTRY_PREFIX trong file .env tren Azure VM
-            if [ -f .env ]; then
+            DOCKER="docker"
+            if ! docker info >/dev/null 2>&1; then
+              if sudo -n true 2>/dev/null; then
+                DOCKER="sudo -E docker"
+              else
+                printf '#!/bin/sh\nprintf "%%s" "%s" | base64 -d\nprintf "\\n"\n' '${{ steps.meta.outputs.pass_b64 }}' > /tmp/.ci-askpass.sh
+                chmod 700 /tmp/.ci-askpass.sh
+                export SUDO_ASKPASS=/tmp/.ci-askpass.sh
+                DOCKER="sudo -A -E docker"
+              fi
+            fi
+
+            if [ -f .env ] && [ -w .env ]; then
               if grep -q '^REGISTRY_PREFIX=' .env; then
                 sed -i "s|^REGISTRY_PREFIX=.*|REGISTRY_PREFIX=${REGISTRY_PREFIX}|" .env
               else
@@ -172,27 +181,15 @@ jobs:
               fi
             fi
 
-            DOCKER="docker"
-            if ! docker info >/dev/null 2>&1; then
-              if sudo -n true 2>/dev/null; then
-                DOCKER="sudo -E docker"
-              else
-                cat << 'EOF' > /tmp/.ci-askpass.sh
-            #!/bin/sh
-            printf '%s' '${{ steps.meta.outputs.pass_b64 }}' | base64 -d
-            printf '\n'
-            EOF
-                sed -i 's/^[[:space:]]*//' /tmp/.ci-askpass.sh
-                chmod 700 /tmp/.ci-askpass.sh
-                export SUDO_ASKPASS=/tmp/.ci-askpass.sh
-                DOCKER="sudo -A -E docker"
-              fi
-            fi
-
+            echo "[2/4] Logging into GitHub Container Registry ..."
             echo "${{ secrets.GITHUB_TOKEN }}" | $DOCKER login ghcr.io -u "${{ github.actor }}" --password-stdin
 
+            echo "[3/4] Pulling pre-built images from GHCR ..."
             $DOCKER compose -f docker-compose.yml -f docker-compose.prod.yml pull
+
+            echo "[4/4] Updating running containers ..."
             $DOCKER compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build --remove-orphans
 
             $DOCKER image prune -f
-            $DOCKER logout ghcr.io
+            $DOCKER logout ghcr.io || true
+            echo "Deploy MovieLoom thanh cong!"
