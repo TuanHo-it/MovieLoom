@@ -66,6 +66,9 @@ export default function AuthPage({ mode = 'login' }) {
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
+        if (response.status === 429) {
+          throw new Error(data.message || 'Thao tác quá nhanh. Vui lòng thử lại sau ít phút.');
+        }
         throw new Error(data.message || 'Không thể kết nối tới máy chủ.');
       }
 

@@ -109,6 +109,49 @@ class IdentityServiceTests {
     }
 
     @Test
+    @DisplayName("Đăng ký thất bại khi định dạng email không hợp lệ (chống Postman gửi email rác)")
+    void testRegisterInvalidEmailFormat() {
+        RegisterRequestDTO request = new RegisterRequestDTO();
+        request.setEmail("not-an-email");
+        request.setPassword("password123");
+        request.setFullName("Spam User");
+
+        MockHttpServletRequest servletReq = new MockHttpServletRequest("POST", "/api/v1/auth/register");
+        servletReq.setRemoteAddr("203.0.113.10");
+
+        ResponseEntity<?> response = authController.register(request, servletReq);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals(0, userRepository.count());
+    }
+
+    @Test
+    @DisplayName("Chặn spam đăng ký liên tục từ cùng 1 IP bằng HTTP 429 Too Many Requests")
+    void testRegisterRateLimitBlocksPostmanSpam() {
+        AuthController strictController = new AuthController(authService, 3, 10);
+        MockHttpServletRequest spamReq = new MockHttpServletRequest("POST", "/api/v1/auth/register");
+        spamReq.addHeader("X-Real-IP", "198.51.100.25");
+        spamReq.addHeader("X-Forwarded-For", "1.2.3.4"); // Gia mao X-Forwarded-For van bi bat dung X-Real-IP
+
+        for (int i = 1; i <= 3; i++) {
+            RegisterRequestDTO req = new RegisterRequestDTO();
+            req.setEmail("user" + i + "@example.com");
+            req.setPassword("password123");
+            req.setFullName("User " + i);
+            ResponseEntity<?> res = strictController.register(req, spamReq);
+            assertEquals(HttpStatus.CREATED, res.getStatusCode());
+        }
+
+        RegisterRequestDTO fourthReq = new RegisterRequestDTO();
+        fourthReq.setEmail("user4@example.com");
+        fourthReq.setPassword("password123");
+        fourthReq.setFullName("User 4");
+
+        ResponseEntity<?> blockedRes = strictController.register(fourthReq, spamReq);
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, blockedRes.getStatusCode());
+        assertEquals(3, userRepository.count());
+    }
+
+    @Test
     @DisplayName("Đăng nhập thành công trả về token và thông tin user")
     void testLoginSuccess() {
         User user = new User();

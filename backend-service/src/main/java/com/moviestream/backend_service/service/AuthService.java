@@ -11,10 +11,17 @@ import org.springframework.util.StringUtils;
 import org.springframework.beans.factory.annotation.Value;
 import java.util.Arrays;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
 public class AuthService {
+
+    private static final Pattern EMAIL_PATTERN = Pattern.compile(
+            "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
+    private static final int MAX_FULL_NAME_LENGTH = 100;
+    private static final int MAX_EMAIL_LENGTH = 150;
+    private static final int MAX_PASSWORD_LENGTH = 128;
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -38,7 +45,7 @@ public class AuthService {
     public AuthResponseDTO register(RegisterRequestDTO request) {
         String fullName = normalize(request.getFullName());
         String email = normalize(request.getEmail());
-        validateCommonFields(fullName, email, request.getPassword());
+        validateRegisterFields(fullName, email, request.getPassword());
 
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new IllegalStateException("Email đã được sử dụng");
@@ -54,12 +61,15 @@ public class AuthService {
 
     public AuthResponseDTO login(LoginRequestDTO request) {
         String email = normalize(request.getEmail());
-        validateCommonFields("Tên người dùng", email, request.getPassword());
+        String password = request.getPassword();
+        if (!StringUtils.hasText(email) || !StringUtils.hasText(password)) {
+            throw new IllegalArgumentException("Vui lòng nhập đầy đủ thông tin");
+        }
 
         User user = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new IllegalArgumentException("Email hoặc mật khẩu không chính xác"));
 
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+        if (!passwordEncoder.matches(password, user.getPassword())) {
             throw new IllegalArgumentException("Email hoặc mật khẩu không chính xác");
         }
 
@@ -80,12 +90,18 @@ public class AuthService {
                 user.getRole());
     }
 
-    private void validateCommonFields(String fullName, String email, String password) {
+    private void validateRegisterFields(String fullName, String email, String password) {
         if (!StringUtils.hasText(fullName) || !StringUtils.hasText(email) || !StringUtils.hasText(password)) {
             throw new IllegalArgumentException("Vui lòng nhập đầy đủ thông tin");
         }
-        if (password.length() < 6) {
-            throw new IllegalArgumentException("Mật khẩu phải có ít nhất 6 ký tự");
+        if (fullName.length() > MAX_FULL_NAME_LENGTH) {
+            throw new IllegalArgumentException("Họ tên không được vượt quá " + MAX_FULL_NAME_LENGTH + " ký tự");
+        }
+        if (email.length() > MAX_EMAIL_LENGTH || !EMAIL_PATTERN.matcher(email).matches()) {
+            throw new IllegalArgumentException("Định dạng email không hợp lệ");
+        }
+        if (password.length() < 6 || password.length() > MAX_PASSWORD_LENGTH) {
+            throw new IllegalArgumentException("Mật khẩu phải từ 6 đến " + MAX_PASSWORD_LENGTH + " ký tự");
         }
     }
 

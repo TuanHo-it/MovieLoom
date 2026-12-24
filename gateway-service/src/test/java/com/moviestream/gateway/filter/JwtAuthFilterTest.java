@@ -520,4 +520,41 @@ class JwtAuthFilterTest {
         }).block();
         assertThat(called.get()).isTrue();
     }
+
+    @Test
+    @DisplayName("Kịch bản 26: RateLimitConfig.ipKeyResolver luôn khóa theo IP thực (X-Real-IP) và bỏ qua X-User-Id xoay vòng")
+    void ipKeyResolver_ShouldIgnoreUserIdAndPrioritizeRealIp() {
+        com.moviestream.gateway.config.RateLimitConfig config = new com.moviestream.gateway.config.RateLimitConfig();
+        MockServerHttpRequest req = MockServerHttpRequest.post("/api/v1/auth/register")
+                .header("X-User-Id", "999")
+                .header("X-Real-IP", "203.0.113.50")
+                .header("X-Forwarded-For", "1.1.1.1")
+                .build();
+        ServerWebExchange exchange = MockServerWebExchange.from(req);
+
+        String ipKey = config.ipKeyResolver().resolve(exchange).block();
+        String clientKey = config.clientKeyResolver().resolve(exchange).block();
+
+        assertThat(ipKey).isEqualTo("ip:203.0.113.50");
+        assertThat(clientKey).isEqualTo("user:999");
+    }
+
+    @org.junit.jupiter.api.Nested
+    @org.springframework.boot.test.context.SpringBootTest(webEnvironment = org.springframework.boot.test.context.SpringBootTest.WebEnvironment.RANDOM_PORT)
+    class GatewaySpringContextTest {
+
+        @org.springframework.beans.factory.annotation.Autowired
+        private org.springframework.cloud.gateway.route.RouteLocator routeLocator;
+
+        @Test
+        @DisplayName("Kịch bản 27: Spring Context và toàn bộ Route (bao gồm Redis RequestRateLimiter + SpEL ipKeyResolver) khởi tạo không lỗi")
+        void gatewayContextAndRoutesLoadCleanly() {
+            java.util.List<String> routeIds = routeLocator.getRoutes()
+                    .map(org.springframework.cloud.gateway.route.Route::getId)
+                    .collectList()
+                    .block();
+            assertThat(routeIds).isNotNull();
+            assertThat(routeIds).contains("identity-service-auth-register", "identity-service-auth", "ai-service-recommend-chat");
+        }
+    }
 }
