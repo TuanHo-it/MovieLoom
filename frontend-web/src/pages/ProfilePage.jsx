@@ -4,6 +4,7 @@ import { ArrowLeft, Bookmark, Check, Heart, LogOut, Play, User } from 'lucide-re
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { apiUrl } from '../config/api';
+import { getValidToken, handleAuthError, logoutUser } from '../utils/authHelper';
 import MovieRowCard from '../components/MovieRowCard';
 import { MovieRowSkeleton } from '../components/skeleton/MovieSkeletons';
 
@@ -57,14 +58,19 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!localStorage.getItem('authToken')) {
-      navigate('/login', { replace: true });
-    }
+    const ensureAuth = () => {
+      if (!getValidToken()) {
+        navigate('/login', { replace: true });
+      }
+    };
+    ensureAuth();
+    window.addEventListener('auth-change', ensureAuth);
+    return () => window.removeEventListener('auth-change', ensureAuth);
   }, [navigate]);
 
   useEffect(() => {
     const fetchUserData = async () => {
-      const authToken = localStorage.getItem('authToken');
+      const authToken = getValidToken();
       if (!authToken) return;
 
       setLoading(true);
@@ -80,6 +86,11 @@ export default function ProfilePage() {
             headers: { 'Authorization': `Bearer ${authToken}` }
           })
         ]);
+
+        if (handleAuthError(watchlistRes) || handleAuthError(historyRes) || handleAuthError(favoritesRes)) {
+          navigate('/login', { replace: true });
+          return;
+        }
 
         if (watchlistRes.ok) {
           const data = await watchlistRes.json();
@@ -101,12 +112,11 @@ export default function ProfilePage() {
     };
 
     fetchUserData();
-  }, []);
+  }, [navigate]);
 
   const handleLogout = () => {
-    localStorage.removeItem('authToken');
-    localStorage.removeItem('authUser');
-    navigate('/login');
+    logoutUser();
+    navigate('/login', { replace: true });
   };
 
   return (

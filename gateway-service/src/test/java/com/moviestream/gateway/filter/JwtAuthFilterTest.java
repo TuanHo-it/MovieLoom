@@ -539,6 +539,49 @@ class JwtAuthFilterTest {
         assertThat(clientKey).isEqualTo("user:999");
     }
 
+    @Test
+    @DisplayName("Kịch bản 28: Sau khi gọi POST /api/v1/auth/logout, JWT cũ bị thu hồi và trả về 401 ngay lập tức")
+    void logoutRevokesJwt_SubsequentRequestsShouldReturn401() {
+        String token = createToken("user@example.com", "USER", 101, "Nguyen Van A", Duration.ofHours(1));
+
+        // 1. Truoc khi logout, token truy cap binh thuong
+        MockServerHttpRequest beforeLogout = MockServerHttpRequest.get("/api/v1/user/profile")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .build();
+        ServerWebExchange beforeExchange = MockServerWebExchange.from(beforeLogout);
+        AtomicBoolean beforeCalled = new AtomicBoolean(false);
+        filter.filter(beforeExchange, ex -> {
+            beforeCalled.set(true);
+            return Mono.empty();
+        }).block();
+        assertThat(beforeCalled.get()).isTrue();
+
+        // 2. Goi POST /api/v1/auth/logout voi token do
+        MockServerHttpRequest logoutReq = MockServerHttpRequest.post("/api/v1/auth/logout")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .build();
+        ServerWebExchange logoutExchange = MockServerWebExchange.from(logoutReq);
+        AtomicBoolean logoutForwarded = new AtomicBoolean(false);
+        filter.filter(logoutExchange, ex -> {
+            logoutForwarded.set(true);
+            return Mono.empty();
+        }).block();
+        assertThat(logoutForwarded.get()).isTrue();
+
+        // 3. Dung lai JWT cu sau khi logout -> bi chan 401 Unauthorized ngay tai Gateway
+        MockServerHttpRequest afterLogout = MockServerHttpRequest.get("/api/v1/user/profile")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .build();
+        ServerWebExchange afterExchange = MockServerWebExchange.from(afterLogout);
+        AtomicBoolean afterCalled = new AtomicBoolean(false);
+        filter.filter(afterExchange, ex -> {
+            afterCalled.set(true);
+            return Mono.empty();
+        }).block();
+        assertThat(afterCalled.get()).isFalse();
+        assertThat(afterExchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
     @org.junit.jupiter.api.Nested
     @org.springframework.boot.test.context.SpringBootTest(webEnvironment = org.springframework.boot.test.context.SpringBootTest.WebEnvironment.RANDOM_PORT)
     class GatewaySpringContextTest {

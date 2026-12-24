@@ -3,11 +3,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Film, Users, ArrowLeft, Search,
   Plus, Pencil, Trash2, X, Star, Ticket, ChevronLeft,
-  ChevronRight, Shield, Check, DollarSign, RefreshCw, MessageSquare
+  ChevronRight, Shield, Check, DollarSign, RefreshCw, MessageSquare, LogOut
 } from 'lucide-react';
 import BookingsTab from '../components/admin/BookingsTab';
 import ReviewModerationTab from '../components/admin/ReviewModerationTab';
 import { apiUrl } from '../config/api';
+import { getValidToken, logoutUser } from '../utils/authHelper';
 import { getPosterUrl } from '../utils/movieHelper';
 import './admin.css';
 import logoMark from '../assets/logo-mark.png';
@@ -35,7 +36,7 @@ const EMPTY_MOVIE = {
 };
 
 function authHeaders() {
-  const token = localStorage.getItem('authToken');
+  const token = getValidToken();
   return {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {})
@@ -665,16 +666,26 @@ export default function AdminPage() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [toast, setToast] = useState(null);
 
-  // Kiem tra quyen quan tri
+  // Kiem tra quyen quan tri va dong bo khi dang xuat
   useEffect(() => {
-    const token = localStorage.getItem('authToken');
-    const authUser = JSON.parse(localStorage.getItem('authUser') || '{}');
-    if (!token) { navigate('/login', { replace: true }); return; }
-    if (authUser.role !== 'ADMIN') { navigate('/profile', { replace: true }); }
+    const verifyAdmin = () => {
+      const token = getValidToken();
+      const authUser = JSON.parse(localStorage.getItem('authUser') || '{}');
+      if (!token) { navigate('/login', { replace: true }); return; }
+      if (authUser.role !== 'ADMIN') { navigate('/profile', { replace: true }); }
+    };
+    verifyAdmin();
+    window.addEventListener('auth-change', verifyAdmin);
+    return () => window.removeEventListener('auth-change', verifyAdmin);
   }, [navigate]);
 
   const authUser = JSON.parse(localStorage.getItem('authUser') || '{}');
-  if (authUser.role !== 'ADMIN') return null;
+  if (!getValidToken() || authUser.role !== 'ADMIN') return null;
+
+  const handleAdminLogout = () => {
+    logoutUser();
+    navigate('/login', { replace: true });
+  };
 
   const showToast = (message, type = 'success') => setToast({ message, type });
 
@@ -707,11 +718,26 @@ export default function AdminPage() {
           ))}
         </nav>
 
-        <div className="admin-sidebar-footer">
+        <div className="admin-sidebar-footer" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <Link to="/" className="admin-back-link">
             <ArrowLeft className="w-4 h-4" />
             <span>Về trang chủ</span>
           </Link>
+          <button
+            type="button"
+            onClick={handleAdminLogout}
+            className="admin-back-link"
+            style={{
+              width: '100%',
+              background: 'rgba(239, 68, 68, 0.08)',
+              border: '1px solid rgba(239, 68, 68, 0.25)',
+              color: '#f87171',
+              cursor: 'pointer'
+            }}
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Đăng xuất</span>
+          </button>
         </div>
       </aside>
 

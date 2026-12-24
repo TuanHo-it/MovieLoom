@@ -37,8 +37,10 @@ export default function HeroBanner({ movies = [], onSelectMovie }) {
       }
     };
     checkWatchlist();
+    window.addEventListener('auth-change', checkWatchlist);
     return () => {
       cancelled = true;
+      window.removeEventListener('auth-change', checkWatchlist);
     };
   }, [currentMovieId]);
 

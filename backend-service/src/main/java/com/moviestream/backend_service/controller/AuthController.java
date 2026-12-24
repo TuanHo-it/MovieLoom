@@ -84,6 +84,12 @@ public class AuthController {
         }
     }
 
+    @Operation(summary = "Đăng xuất hệ thống", description = "Kết thúc phiên làm việc hiện tại. Gateway sẽ thu hồi hiệu lực của JWT Bearer token.")
+    @PostMapping("/logout")
+    public ResponseEntity<Map<String, String>> logout() {
+        return ResponseEntity.ok(Map.of("message", "Đăng xuất thành công"));
+    }
+
     private boolean allowRequest(String key, int maxRequests) {
         if (maxRequests <= 0) {
             return true;

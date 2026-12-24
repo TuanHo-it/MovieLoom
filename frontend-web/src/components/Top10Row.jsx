@@ -15,7 +15,10 @@ function Top3Card({ movie, rank, onSelectMovie }) {
         let cancelled = false;
         const checkWatchlist = async () => {
             const authToken = getValidToken();
-            if (!authToken || !movieId) return;
+            if (!authToken || !movieId) {
+                if (!cancelled) setInWatchlist(false);
+                return;
+            }
             try {
                 const res = await fetch(apiUrl(`/api/v1/user/watchlist/check/${movieId}`), {
                     headers: { Authorization: `Bearer ${authToken}` }
@@ -30,8 +33,10 @@ function Top3Card({ movie, rank, onSelectMovie }) {
             }
         };
         checkWatchlist();
+        window.addEventListener('auth-change', checkWatchlist);
         return () => {
             cancelled = true;
+            window.removeEventListener('auth-change', checkWatchlist);
         };
     }, [movieId]);
 

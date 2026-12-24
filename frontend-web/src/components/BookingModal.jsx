@@ -9,6 +9,7 @@ import {
     getNext7Days, formatDateVN, formatPrice, SEAT_TYPE_CONFIG
 } from '../services/bookingService';
 import { getPosterUrl } from '../utils/movieHelper';
+import { getValidToken } from '../utils/authHelper';
 
 const STEPS = [
     { id: 1, label: 'Chọn rạp' },
@@ -125,7 +126,7 @@ export default function BookingModal({ movie, onClose }) {
         setBooking(true);
         setBookingError(null);
         try {
-            const token = localStorage.getItem('authToken');
+            const token = getValidToken();
             if (!token) throw new Error('Bạn cần đăng nhập để đặt vé');
 
             const payload = {

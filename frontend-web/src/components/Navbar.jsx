@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Search, X, User, ChevronDown, Menu, Ticket, Sun, Moon } from 'lucide-react';
-import { getValidToken, clearAuth } from '../utils/authHelper';
+import { getValidToken, logoutUser } from '../utils/authHelper';
 import { useTheme } from '../context/ThemeContext';
+import LiveSearchBox from './LiveSearchBox';
 import logoMark from '../assets/logo-mark.png';
 
 export default function Navbar() {
@@ -17,6 +18,8 @@ export default function Navbar() {
   const navigate   = useNavigate();
   const location   = useLocation();
   const searchRef  = useRef(null);
+  const mobileSearchRef = useRef(null);
+  const mobileSearchBtnRef = useRef(null);
   const userRef    = useRef(null);
 
   // Dong bo trang thai dang nhap khi doi trang hoac phat su kien auth-change
@@ -46,27 +49,45 @@ export default function Navbar() {
   // Dong menu tha xuong khi bam ra ngoai
   useEffect(() => {
     const handler = (e) => {
-      if (searchRef.current && !searchRef.current.contains(e.target)) setSearchOpen(false);
-      if (userRef.current   && !userRef.current.contains(e.target))   setUserMenuOpen(false);
+      const inDesktopSearch = searchRef.current && searchRef.current.contains(e.target);
+      const inMobileSearch = mobileSearchRef.current && mobileSearchRef.current.contains(e.target);
+      const inMobileToggle = mobileSearchBtnRef.current && mobileSearchBtnRef.current.contains(e.target);
+      if (!inDesktopSearch && !inMobileSearch && !inMobileToggle) {
+        setSearchOpen(false);
+      }
+      if (userRef.current && !userRef.current.contains(e.target)) {
+        setUserMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
-    if (searchQuery.trim()) {
-      navigate(`/movies?q=${encodeURIComponent(searchQuery.trim())}`);
-      setSearchQuery('');
+  // Dong bo tu khoa tren thanh Navbar theo tham so ?q= cua URL
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const q = params.get('q') || params.get('keyword') || '';
+    setSearchQuery(q);
+  }, [location.pathname, location.search]);
+
+  const handleNavbarSearch = (term) => {
+    if (term && term.trim()) {
+      navigate(`/movies?q=${encodeURIComponent(term.trim())}`);
       setSearchOpen(false);
     }
   };
 
   const handleLogout = () => {
-    clearAuth();
+    logoutUser();
     setUser(null);
     setUserMenuOpen(false);
-    navigate('/');
+    const protectedPrefixes = ['/profile', '/my-tickets', '/admin'];
+    const onProtectedPage = protectedPrefixes.some(
+      (p) => location.pathname === p || location.pathname.startsWith(`${p}/`)
+    );
+    if (onProtectedPage) {
+      navigate('/login', { replace: true });
+    }
   };
 
   const isLinkActive = (to) => {
@@ -133,19 +154,15 @@ export default function Navbar() {
 
         <div className="flex-1 lg:hidden" />
 
-        {/* O tim kiem tren desktop */}
-        <div className="hidden md:block flex-none w-56 lg:w-64" ref={searchRef}>
-          <form onSubmit={handleSearchSubmit} className="relative">
-            <input
-              type="text"
-              aria-label="Tìm kiếm phim"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm phim..."
-              className="w-full bg-surface-subtle text-sm text-ink-primary placeholder-ink-muted rounded-lg pl-9 pr-4 py-2 border border-line-subtle focus:outline-none focus:border-brand-border focus:bg-surface-elevated transition"
-            />
-            <Search className="absolute left-3 top-2.5 w-4 h-4 text-ink-muted" />
-          </form>
+        {/* O tim kiem truc tiep tren desktop */}
+        <div className="hidden md:block flex-none w-56 lg:w-72 focus-within:w-72 lg:focus-within:w-80 transition-all duration-200" ref={searchRef}>
+          <LiveSearchBox
+            value={searchQuery}
+            onChange={setSearchQuery}
+            onSubmitSearch={handleNavbarSearch}
+            placeholder="Tìm phim, diễn viên, thể loại..."
+            variant="navbar"
+          />
         </div>
 
         {/* Nut chuyen doi giao dien sang / toi */}
@@ -161,6 +178,7 @@ export default function Navbar() {
 
         {/* Nut bat tat tim kiem mobile */}
         <button
+          ref={mobileSearchBtnRef}
           type="button"
           aria-label={searchOpen ? 'Đóng tìm kiếm' : 'Mở tìm kiếm'}
           aria-expanded={searchOpen}
@@ -262,21 +280,18 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* Thanh tim kiem mobile */}
+      {/* Thanh tim kiem truc tiep tren mobile */}
       {searchOpen && (
-        <div className="md:hidden px-4 pb-3 border-t border-line-subtle">
-          <form onSubmit={handleSearchSubmit} className="relative mt-3">
-            <input
-              type="text"
-              aria-label="Tìm phim hoặc diễn viên"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              autoFocus
-              placeholder="Tìm phim, diễn viên..."
-              className="w-full bg-surface-subtle text-base text-ink-primary placeholder-ink-muted rounded-lg pl-9 pr-4 py-2.5 border border-line-subtle focus:outline-none focus:border-brand-border transition"
-            />
-            <Search className="absolute left-3 top-3 w-4 h-4 text-ink-muted" />
-          </form>
+        <div ref={mobileSearchRef} className="md:hidden px-4 pb-3 pt-3 border-t border-line-subtle">
+          <LiveSearchBox
+            value={searchQuery}
+            onChange={setSearchQuery}
+            onSubmitSearch={handleNavbarSearch}
+            onAfterNavigate={() => setSearchOpen(false)}
+            placeholder="Tìm phim, diễn viên, thể loại..."
+            variant="mobile"
+            autoFocus
+          />
         </div>
       )}
 

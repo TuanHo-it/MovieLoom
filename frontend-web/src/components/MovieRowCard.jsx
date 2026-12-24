@@ -12,9 +12,16 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
   const navigate = useNavigate();
 
   useEffect(() => {
+    let cancelled = false;
     const checkStatus = async () => {
       const authToken = getValidToken();
-      if (!authToken || !movie?.id) return;
+      if (!authToken || !movie?.id) {
+        if (!cancelled) {
+          setInWatchlist(false);
+          setInWatchHistory(false);
+        }
+        return;
+      }
       try {
         const [watchlistRes, historyRes] = await Promise.all([
           fetch(apiUrl(`/api/v1/user/watchlist/check/${movie.id}`), {
@@ -24,16 +31,27 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
             headers: { 'Authorization': `Bearer ${authToken}` }
           })
         ]);
-        if (handleAuthError(watchlistRes) || handleAuthError(historyRes)) {
+        if (handleAuthError(watchlistRes) || handleAuthError(historyRes) || cancelled) {
           return;
         }
-        if (watchlistRes.ok) setInWatchlist((await watchlistRes.json()).inWatchlist);
-        if (historyRes.ok) setInWatchHistory((await historyRes.json()).inWatchHistory);
+        if (watchlistRes.ok) {
+          const wl = await watchlistRes.json();
+          if (!cancelled) setInWatchlist(Boolean(wl.inWatchlist));
+        }
+        if (historyRes.ok) {
+          const wh = await historyRes.json();
+          if (!cancelled) setInWatchHistory(Boolean(wh.inWatchHistory));
+        }
       } catch (err) {
         console.error('Error checking status:', err);
       }
     };
     checkStatus();
+    window.addEventListener('auth-change', checkStatus);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('auth-change', checkStatus);
+    };
   }, [movie?.id]);
 
   if (!movie) return null;

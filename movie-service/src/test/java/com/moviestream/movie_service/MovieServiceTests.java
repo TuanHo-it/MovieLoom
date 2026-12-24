@@ -554,6 +554,67 @@ class MovieServiceTests {
         assertTrue(emptyHist.isEmpty());
     }
 
+    @Test
+    @DisplayName("Tìm kiếm thông minh & Gợi ý trực tiếp (/api/v1/movies/suggestions): khớp không dấu, thiếu dấu gạch, sai chính tả nhẹ, thể loại tiếng Việt và xếp hạng độ phù hợp")
+    @SuppressWarnings("unchecked")
+    void testSmartSearchAndLiveSuggestions() {
+        Movie spider1 = createMovie(10L, "Spider-Man: No Way Home", "Action Adventure Science Fiction", 8.3, 180.0, "released");
+        spider1.setDirector("Jon Watts");
+        spider1.setTopCast("Tom Holland, Zendaya, Benedict Cumberbatch");
+
+        Movie highPopMinorCast = createMovie(11L, "Random Mega Blockbuster", "Comedy", 7.0, 999.0, "released");
+        highPopMinorCast.setTopCast("Some Actor, Spider Cameo");
+
+        Movie interstellar = createMovie(12L, "Interstellar", "Adventure Drama Science Fiction", 8.7, 160.0, "released");
+        interstellar.setDirector("Christopher Nolan");
+        interstellar.setTopCast("Matthew McConaughey, Anne Hathaway");
+
+        Movie horrorFilm = createMovie(13L, "The Conjuring", "Horror Mystery Thriller", 7.5, 110.0, "released");
+        horrorFilm.setDirector("James Wan");
+
+        movieStore.put(10L, spider1);
+        movieStore.put(11L, highPopMinorCast);
+        movieStore.put(12L, interstellar);
+        movieStore.put(13L, horrorFilm);
+
+        // 1. Go dinh chu khong dau gach "spiderman" hoac nhay tu "spider home" van tim ra Spider-Man va xep tren phim chi khop cast phu
+        Map<String, Object> spiderSug = movieController.getSuggestions("spiderman", 6).getBody();
+        assertNotNull(spiderSug);
+        List<MovieDTO> spiderMovies = (List<MovieDTO>) spiderSug.get("movies");
+        assertFalse(spiderMovies.isEmpty());
+        assertEquals(10L, spiderMovies.get(0).getId());
+
+        Page<MovieDTO> multiTokenPage = movieController.getAllMovies("spider home", null, null, "relevance", "desc", 0, 10).getBody();
+        assertNotNull(multiTokenPage);
+        assertEquals(1, multiTokenPage.getTotalElements());
+        assertEquals(10L, multiTokenPage.getContent().get(0).getId());
+
+        // 2. Go sai chinh ta nhe "interstelar" van goi y ra Interstellar
+        Map<String, Object> typoSug = movieController.getSuggestions("interstelar", 6).getBody();
+        assertNotNull(typoSug);
+        List<MovieDTO> typoMovies = (List<MovieDTO>) typoSug.get("movies");
+        assertEquals(1, typoMovies.size());
+        assertEquals("Interstellar", typoMovies.get(0).getTitle());
+
+        // 3. Go the loai tieng Viet "phim kinh dị" tra ve phim Horror kem chip the loai
+        Map<String, Object> viGenreSug = movieController.getSuggestions("phim kinh dị", 6).getBody();
+        assertNotNull(viGenreSug);
+        List<MovieDTO> horrorMovies = (List<MovieDTO>) viGenreSug.get("movies");
+        assertEquals(1, horrorMovies.size());
+        assertEquals(13L, horrorMovies.get(0).getId());
+        List<Map<String, String>> genres = (List<Map<String, String>>) viGenreSug.get("genres");
+        assertFalse(genres.isEmpty());
+        assertEquals("Horror", genres.get(0).get("key"));
+
+        // 4. Go ten dao dien / dien vien "nolan" tra ve ca muc people (DIRECTOR) va danh sach phim cua Nolan
+        Map<String, Object> personSug = movieController.getSuggestions("nolan", 6).getBody();
+        assertNotNull(personSug);
+        List<Map<String, Object>> people = (List<Map<String, Object>>) personSug.get("people");
+        assertFalse(people.isEmpty());
+        assertEquals("Christopher Nolan", people.get(0).get("name"));
+        assertEquals("DIRECTOR", people.get(0).get("role"));
+    }
+
     // Ham ho tro va dynamic proxy cho kiem thu
 
     private Movie createMovie(Long id, String title, String genres, Double voteAvg, Double pop, String status) {
@@ -814,6 +875,7 @@ class MovieServiceTests {
             case "director" -> m.getDirector();
             case "topCast" -> m.getTopCast();
             case "genresText" -> m.getGenresText();
+            case "overview" -> m.getOverview();
             case "status" -> m.getStatus();
             case "releaseDate" -> m.getReleaseDate();
             case "popularity" -> m.getPopularity();

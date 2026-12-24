@@ -8,6 +8,7 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { getMyTickets, cancelTicket, createVNPayUrl, formatPrice } from '../services/bookingService';
 import { getPosterUrl } from '../utils/movieHelper';
+import { getValidToken } from '../utils/authHelper';
 
 export default function MyTicketsPage() {
     const navigate = useNavigate();
@@ -22,9 +23,9 @@ export default function MyTicketsPage() {
         setLoading(true);
         setError(null);
         try {
-            const authToken = localStorage.getItem('authToken');
+            const authToken = getValidToken();
             if (!authToken) {
-                navigate('/login');
+                navigate('/login', { replace: true });
                 return;
             }
             const data = await getMyTickets();
@@ -39,7 +40,14 @@ export default function MyTicketsPage() {
     useEffect(() => {
         window.scrollTo({ top: 0, behavior: 'smooth' });
         loadTickets();
-    }, []);
+        const ensureAuth = () => {
+            if (!getValidToken()) {
+                navigate('/login', { replace: true });
+            }
+        };
+        window.addEventListener('auth-change', ensureAuth);
+        return () => window.removeEventListener('auth-change', ensureAuth);
+    }, [navigate]);
 
     const handleCancel = async (ticketId) => {
         if (!window.confirm('Bạn có chắc muốn hủy đơn đặt vé này không?')) return;

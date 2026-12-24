@@ -9,6 +9,7 @@ import {
 import { gsap } from "gsap";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
+import LiveSearchBox from "../components/LiveSearchBox";
 import { MovieCardSkeleton, WidescreenCardSkeleton } from "../components/skeleton/MovieSkeletons";
 import { getPosterUrl, getBackdropOrYoutubeThumbnail, parseGenres } from "../utils/movieHelper";
 import { apiUrl } from "../config/api";
@@ -43,6 +44,7 @@ const TOP_GENRES = [
 ];
 
 const SORT_OPTIONS = [
+  { id: "relevance", label: "Độ Phù Hợp Nhất", searchOnly: true },
   { id: "popularity", label: "Độ Hot Nhất" },
   { id: "voteAverage", label: "Đánh Giá Cao Nhất" },
   { id: "releaseDate", label: "Mới Phát Hành" },
@@ -72,7 +74,7 @@ export default function MoviesPage() {
   const initialKeyword = searchParams.get("q") || searchParams.get("keyword") || "";
   const initialGenre = searchParams.get("genre") || "all";
   const initialStatus = searchParams.get("status") || "all";
-  const initialSortBy = searchParams.get("sortBy") || "popularity";
+  const initialSortBy = searchParams.get("sortBy") || (initialKeyword ? "relevance" : "popularity");
   const initialOrder = searchParams.get("order") || "desc";
   const initialPage = parseInt(searchParams.get("page") || "0", 10);
   const initialView = searchParams.get("view") || "grid";
@@ -125,7 +127,7 @@ export default function MoviesPage() {
     const qParam = searchParams.get("q") || searchParams.get("keyword") || "";
     const gParam = searchParams.get("genre") || "all";
     const sParam = searchParams.get("status") || "all";
-    const sortParam = searchParams.get("sortBy") || "popularity";
+    const sortParam = searchParams.get("sortBy") || (qParam ? "relevance" : "popularity");
     const orderParam = searchParams.get("order") || "desc";
     const pageParam = parseInt(searchParams.get("page") || "0", 10);
     const viewParam = searchParams.get("view") || "grid";
@@ -133,6 +135,30 @@ export default function MoviesPage() {
     setSelectedStatus(sParam); setSortBy(sortParam); setOrder(orderParam);
     setPage(isNaN(pageParam) ? 0 : pageParam); setViewMode(viewParam);
   }, [searchParams]);
+
+  // Tu dong loc danh sach phim muot ma sau 320ms khi nguoi dung go tren trang Thu vien
+  useEffect(() => {
+    const trimmedInput = searchInput.trim();
+    const trimmedKeyword = keyword.trim();
+    if (trimmedInput === trimmedKeyword) return;
+
+    const timer = setTimeout(() => {
+      const nextSort = trimmedInput
+        ? (sortBy === "popularity" && !searchParams.get("sortBy") ? "relevance" : sortBy)
+        : (sortBy === "relevance" ? "popularity" : sortBy);
+      setKeyword(trimmedInput);
+      setSortBy(nextSort);
+      setPage(0);
+      updateUrlParams({
+        q: trimmedInput,
+        keyword: "",
+        sortBy: nextSort === "popularity" && !trimmedInput ? "" : nextSort,
+        page: 0
+      });
+    }, 320);
+
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   // Dong menu sap xep khi bam ra ngoai
   useEffect(() => {
@@ -190,8 +216,23 @@ export default function MoviesPage() {
     return () => { live = false; };
   }, [keyword, selectedGenre, selectedStatus, sortBy, order, page, pageSize]);
 
-  const handleSearchSubmit = (e) => { e.preventDefault(); setKeyword(searchInput); setPage(0); updateUrlParams({ q: searchInput.trim(), page: 0 }); };
-  const handleClearSearch = () => { setSearchInput(""); setKeyword(""); setPage(0); updateUrlParams({ q: "", page: 0 }); };
+  const handleSearchValueSubmit = (cleanTerm) => {
+    const trimmed = (cleanTerm || "").trim();
+    const nextSort = trimmed ? "relevance" : (sortBy === "relevance" ? "popularity" : sortBy);
+    setSearchInput(trimmed);
+    setKeyword(trimmed);
+    setSortBy(nextSort);
+    setPage(0);
+    updateUrlParams({ q: trimmed, keyword: "", sortBy: trimmed ? "relevance" : "", page: 0 });
+  };
+  const handleClearSearch = () => {
+    const nextSort = sortBy === "relevance" ? "popularity" : sortBy;
+    setSearchInput("");
+    setKeyword("");
+    setSortBy(nextSort);
+    setPage(0);
+    updateUrlParams({ q: "", keyword: "", sortBy: nextSort === "popularity" ? "" : nextSort, page: 0 });
+  };
   const handleGenreSelect = (g) => { setSelectedGenre(g); setIsGenreDrawerOpen(false); setPage(0); updateUrlParams({ genre: g, page: 0 }); };
   const handleStatusSelect = (s) => { setSelectedStatus(s); setPage(0); updateUrlParams({ status: s, page: 0 }); };
   const handleSortSelect = (id) => { setSortBy(id); setIsSortDropdownOpen(false); setPage(0); updateUrlParams({ sortBy: id, page: 0 }); };
@@ -201,7 +242,8 @@ export default function MoviesPage() {
   const handleSelectMovie = (movie) => { const id = movie.id || movie.movie_id; if (id) navigate(`/movie/${id}`); };
 
   const allGenresList = genresList.length > 0 ? genresList : Object.keys(GENRE_METADATA).filter(k => k !== "all");
-  const activeSort = SORT_OPTIONS.find(s => s.id === sortBy) || SORT_OPTIONS[0];
+  const visibleSortOptions = SORT_OPTIONS.filter(opt => !opt.searchOnly || Boolean(keyword.trim()));
+  const activeSort = visibleSortOptions.find(s => s.id === sortBy) || SORT_OPTIONS[1];
 
   const pageNumbers = useMemo(() => {
     const pages = []; const maxVisible = 5;
@@ -214,7 +256,7 @@ export default function MoviesPage() {
 
   const hasActiveFilters = Boolean(
     keyword || selectedGenre !== "all" || selectedStatus !== "all" ||
-    sortBy !== "popularity" || order !== "desc" || page !== 0
+    (sortBy !== "popularity" && !(keyword && sortBy === "relevance")) || order !== "desc" || page !== 0
   );
 
   const pageBgStyle = isDark
@@ -246,15 +288,17 @@ export default function MoviesPage() {
       {/* Phan dau trang va tim kiem */}
       <section
         ref={headerRef}
-        className="relative border-b border-line-subtle pt-10 pb-8 px-4 sm:px-8 lg:px-12 overflow-hidden"
+        className="relative z-40 border-b border-line-subtle pt-10 pb-8 px-4 sm:px-8 lg:px-12"
         style={{ opacity: reducedMotion ? 1 : 0 }}
       >
-        <div ref={orbRef} className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[700px] h-[260px] rounded-full"
-          style={{ background: "radial-gradient(ellipse at center, hsla(43,100%,50%,0.13) 0%, transparent 70%)", filter: "blur(60px)", willChange: "transform" }}
-        />
-        <div className="pointer-events-none absolute top-0 right-[-10%] w-[400px] h-[200px] rounded-full"
-          style={{ background: "radial-gradient(ellipse at center, hsla(210,80%,55%,0.07) 0%, transparent 70%)", filter: "blur(48px)" }}
-        />
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div ref={orbRef} className="absolute -top-32 left-1/2 -translate-x-1/2 w-[700px] h-[260px] rounded-full"
+            style={{ background: "radial-gradient(ellipse at center, hsla(43,100%,50%,0.13) 0%, transparent 70%)", filter: "blur(60px)", willChange: "transform" }}
+          />
+          <div className="absolute top-0 right-[-10%] w-[400px] h-[200px] rounded-full"
+            style={{ background: "radial-gradient(ellipse at center, hsla(210,80%,55%,0.07) 0%, transparent 70%)", filter: "blur(48px)" }}
+          />
+        </div>
 
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-end justify-between gap-6 relative z-10">
           <div>
@@ -271,22 +315,16 @@ export default function MoviesPage() {
 
           </div>
 
-          {/* Thanh tim kiem */}
+          {/* Thanh tim kiem kem goi y truc tiep */}
           <div className="w-full md:w-80 lg:w-96 shrink-0">
-            <form onSubmit={handleSearchSubmit} className="relative">
-              <input
-                type="text" value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Tìm phim, đạo diễn, diễn viên..."
-                className="w-full text-sm text-ink-primary placeholder-ink-muted rounded-xl pl-10 pr-10 py-2.5 bg-surface-elevated/80 border border-line-subtle shadow-sm backdrop-blur-md focus:outline-none focus:border-brand-border focus:ring-2 focus:ring-[#ffb800]/15 transition"
-              />
-              <Search className="absolute left-3.5 top-3 w-4 h-4 text-ink-muted pointer-events-none" />
-              {searchInput && (
-                <button type="button" onClick={handleClearSearch} className="absolute right-3.5 top-3 text-ink-muted hover:text-ink-primary cursor-pointer transition-colors">
-                  <X size={14} />
-                </button>
-              )}
-            </form>
+            <LiveSearchBox
+              value={searchInput}
+              onChange={setSearchInput}
+              onSubmitSearch={handleSearchValueSubmit}
+              onClearSearch={handleClearSearch}
+              placeholder="Tìm phim, đạo diễn, diễn viên, thể loại..."
+              variant="catalog"
+            />
           </div>
         </div>
       </section>
@@ -344,7 +382,7 @@ export default function MoviesPage() {
               </button>
               {isSortDropdownOpen && (
                 <div className="absolute right-0 mt-1.5 w-48 rounded-xl p-1 z-50 bg-surface-elevated border border-line-strong shadow-2xl">
-                  {SORT_OPTIONS.map((opt) => (
+                  {visibleSortOptions.map((opt) => (
                     <button key={opt.id} type="button" onClick={() => handleSortSelect(opt.id)}
                       className={`w-full text-left px-3 py-2 rounded-lg text-xs cursor-pointer transition ${
                         sortBy === opt.id

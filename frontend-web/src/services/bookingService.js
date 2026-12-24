@@ -1,7 +1,7 @@
 // Goi API dat ve thong qua Spring Boot gateway
 
 import { apiUrl } from '../config/api';
-import { getValidToken } from '../utils/authHelper';
+import { getValidToken, handleAuthError } from '../utils/authHelper';
 
 const getAuthHeaders = () => {
     const token = getValidToken();
@@ -38,7 +38,7 @@ export const getSeats = async (showtimeId) => {
 
 // Dat ve (yeu cau dang nhap)
 export const bookTicket = async (payload) => {
-    const token = localStorage.getItem('authToken');
+    const token = getValidToken();
     if (!token) throw new Error('Bạn cần đăng nhập để đặt vé');
 
     const res = await fetch(apiUrl('/api/v1/booking/bookings'), {
@@ -50,6 +50,9 @@ export const bookTicket = async (payload) => {
         body: JSON.stringify(payload),
     });
 
+    if (handleAuthError(res)) {
+        throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại');
+    }
     if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || 'Đặt vé thất bại');
@@ -59,25 +62,31 @@ export const bookTicket = async (payload) => {
 
 // Lay lich su ve cua nguoi dung dang dang nhap
 export const getMyTickets = async () => {
-    const token = localStorage.getItem('authToken');
+    const token = getValidToken();
     if (!token) throw new Error('Bạn cần đăng nhập');
 
     const res = await fetch(apiUrl('/api/v1/booking/bookings/my'), {
         headers: { Authorization: `Bearer ${token}` },
     });
+    if (handleAuthError(res)) {
+        throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại');
+    }
     if (!res.ok) throw new Error('Không thể tải lịch sử vé');
     return res.json();
 };
 
 // Huy don dat ve
 export const cancelTicket = async (bookingId) => {
-    const token = localStorage.getItem('authToken');
+    const token = getValidToken();
     if (!token) throw new Error('Bạn cần đăng nhập');
 
     const res = await fetch(apiUrl(`/api/v1/booking/bookings/${bookingId}`), {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
     });
+    if (handleAuthError(res)) {
+        throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại');
+    }
     if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || 'Không thể hủy vé');
@@ -97,7 +106,7 @@ export const verifyVNPayReturn = async (searchParams) => {
 
 // Tao URL thanh toan VNPay cho don ve
 export const createVNPayUrl = async (bookingId) => {
-    const token = localStorage.getItem('authToken');
+    const token = getValidToken();
     if (!token) throw new Error('Bạn cần đăng nhập');
 
     const res = await fetch(apiUrl('/api/v1/booking/payments/create-url'), {
@@ -112,6 +121,9 @@ export const createVNPayUrl = async (bookingId) => {
         }),
     });
 
+    if (handleAuthError(res)) {
+        throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại');
+    }
     if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || 'Không thể tạo liên kết thanh toán VNPay');

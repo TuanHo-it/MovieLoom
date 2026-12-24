@@ -34,7 +34,7 @@ public class MovieController {
             @RequestParam(value = "keyword", required = false) String keyword,
             @RequestParam(value = "genre", required = false) String genre,
             @RequestParam(value = "status", required = false) String status,
-            @RequestParam(value = "sortBy", defaultValue = "popularity") String sortBy,
+            @RequestParam(value = "sortBy", required = false) String sortBy,
             @RequestParam(value = "order", defaultValue = "desc") String order,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "18") int size) {
@@ -85,6 +85,14 @@ public class MovieController {
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "10") int size) {
         return ResponseEntity.ok(movieService.searchMovies(keyword, page, size));
+    }
+
+    // Goi y tim kiem truc tiep (phim, dien vien / dao dien, the loai) khi nguoi dung dang go
+    @GetMapping("/suggestions")
+    public ResponseEntity<Map<String, Object>> getSuggestions(
+            @RequestParam(value = "q", defaultValue = "") String query,
+            @RequestParam(value = "limit", defaultValue = "8") int limit) {
+        return ResponseEntity.ok(movieService.getSearchSuggestions(query, limit));
     }
 
     // Tim danh sach phim theo ten dien vien

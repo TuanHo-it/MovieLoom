@@ -1,6 +1,7 @@
 package com.moviestream.movie_service.repository;
 
 import com.moviestream.movie_service.entity.Movie;
+import com.moviestream.movie_service.service.MovieSearchSupport;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.util.StringUtils;
@@ -8,6 +9,7 @@ import org.springframework.util.StringUtils;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 public class MovieSpecification {
 
@@ -15,14 +17,40 @@ public class MovieSpecification {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
-            // Tim kiem theo tu khoa tren tieu de, dao dien, dien vien
+            // Tim kiem da tu khoa tren tieu de, ten goc, dao dien, dien vien, the loai, nam phat hanh va mo ta
             if (StringUtils.hasText(keyword)) {
-                String pattern = "%" + keyword.trim().toLowerCase() + "%";
-                Predicate titlePred = cb.like(cb.lower(root.get("title")), pattern);
-                Predicate origTitlePred = cb.like(cb.lower(root.get("originalTitle")), pattern);
-                Predicate directorPred = cb.like(cb.lower(root.get("director")), pattern);
-                Predicate topCastPred = cb.like(cb.lower(root.get("topCast")), pattern);
-                predicates.add(cb.or(titlePred, origTitlePred, directorPred, topCastPred));
+                List<String> tokens = MovieSearchSupport.extractTokens(keyword);
+                String normPhrase = MovieSearchSupport.normalizeText(keyword);
+                Set<String> mappedGenres = MovieSearchSupport.detectMappedEnglishGenres(normPhrase);
+
+                List<Predicate> tokenPredicates = new ArrayList<>();
+                for (String token : tokens) {
+                    String pattern = "%" + token.toLowerCase() + "%";
+                    List<Predicate> fieldMatches = new ArrayList<>();
+                    fieldMatches.add(cb.like(cb.lower(root.get("title")), pattern));
+                    fieldMatches.add(cb.like(cb.lower(root.get("originalTitle")), pattern));
+                    fieldMatches.add(cb.like(cb.lower(root.get("director")), pattern));
+                    fieldMatches.add(cb.like(cb.lower(root.get("topCast")), pattern));
+                    fieldMatches.add(cb.like(cb.lower(root.get("genresText")), pattern));
+                    if (token.length() >= 3) {
+                        fieldMatches.add(cb.like(cb.lower(root.get("overview")), pattern));
+                    }
+                    if (token.matches("^(19\\d{2}|20\\d{2})$")) {
+                        int year = Integer.parseInt(token);
+                        fieldMatches.add(cb.and(
+                                cb.greaterThan(root.get("releaseDate"), LocalDate.of(year - 1, 12, 31)),
+                                cb.lessThanOrEqualTo(root.get("releaseDate"), LocalDate.of(year, 12, 31))
+                        ));
+                    }
+                    for (String enGenre : mappedGenres) {
+                        fieldMatches.add(cb.like(cb.lower(root.get("genresText")), "%" + enGenre.toLowerCase() + "%"));
+                    }
+                    tokenPredicates.add(cb.or(fieldMatches.toArray(new Predicate[0])));
+                }
+
+                if (!tokenPredicates.isEmpty()) {
+                    predicates.add(cb.and(tokenPredicates.toArray(new Predicate[0])));
+                }
             }
 
             // Loc theo the loai
@@ -55,4 +83,3 @@ public class MovieSpecification {
         };
     }
 }
-

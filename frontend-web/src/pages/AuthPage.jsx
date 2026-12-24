@@ -23,14 +23,23 @@ export default function AuthPage({ mode = 'login' }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitMessage, setSubmitMessage] = useState('');
   const [isError, setIsError] = useState(false);
-  const [formData, setFormData] = useState({
+  const EMPTY_FORM = {
     fullName: '',
     email: '',
     password: '',
     confirmPassword: ''
-  });
+  };
+
+  const [formData, setFormData] = useState(EMPTY_FORM);
 
   useEffect(() => {
+    setFormData({
+      fullName: '',
+      email: '',
+      password: '',
+      confirmPassword: ''
+    });
+    setShowPassword(false);
     setSubmitMessage('');
     setIsError(false);
     setIsSubmitting(false);
@@ -89,6 +98,7 @@ export default function AuthPage({ mode = 'login' }) {
           email: data.email,
           role: data.role
         }));
+        window.dispatchEvent(new Event('auth-change'));
         setSubmitMessage('Chào mừng trở lại!');
         setTimeout(() => navigate(data.role === 'ADMIN' ? '/admin' : '/'), 600);
       }
@@ -170,6 +180,7 @@ export default function AuthPage({ mode = 'login' }) {
                   <input
                     id="fullName"
                     name="fullName"
+                    autoComplete="name"
                     value={formData.fullName}
                     onChange={handleChange}
                     required
@@ -187,6 +198,7 @@ export default function AuthPage({ mode = 'login' }) {
                   id="email"
                   name="email"
                   type="email"
+                  autoComplete="email"
                   value={formData.email}
                   onChange={handleChange}
                   required
@@ -211,6 +223,7 @@ export default function AuthPage({ mode = 'login' }) {
                     id="password"
                     name="password"
                     type={showPassword ? 'text' : 'password'}
+                    autoComplete={isRegisterMode ? 'new-password' : 'current-password'}
                     value={formData.password}
                     onChange={handleChange}
                     required
@@ -237,6 +250,7 @@ export default function AuthPage({ mode = 'login' }) {
                     id="confirmPassword"
                     name="confirmPassword"
                     type="password"
+                    autoComplete="new-password"
                     value={formData.confirmPassword}
                     onChange={handleChange}
                     required

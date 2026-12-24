@@ -59,6 +59,20 @@ export default function MovieDetailPage() {
         };
     }, []);
 
+    // Reset trang thai ca nhan ngay khi nguoi dung dang xuat tren Navbar
+    useEffect(() => {
+        const handleAuthSync = () => {
+            if (!getValidToken()) {
+                setInWatchlist(false);
+                setInWatchHistory(false);
+                setIsFavorite(false);
+                setUserRating(0);
+            }
+        };
+        window.addEventListener('auth-change', handleAuthSync);
+        return () => window.removeEventListener('auth-change', handleAuthSync);
+    }, []);
+
     // Tu dong mo modal dat ve khi quay lai thu lai tu trang VNPay
     useEffect(() => {
         if (location.state?.openBooking && movie) {
