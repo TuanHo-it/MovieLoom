@@ -159,7 +159,6 @@ export default function ActorPage() {
             </div>
           ) : movies.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-line-strong p-16 text-center">
-              <p className="text-4xl mb-3">🎬</p>
               <p className="text-ink-muted text-sm">Chưa tìm thấy phim nào trong kho dữ liệu.</p>
             </div>
           ) : (

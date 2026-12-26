@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Play, Star, Calendar, Clock, Bookmark, Check, Sparkles } from 'lucide-react';
+import { Play, Star, Calendar, Clock, Bookmark, Check } from 'lucide-react';
 import { getPosterUrl, parseGenres } from '../utils/movieHelper';
 import { Link, useNavigate } from 'react-router-dom';
 import { apiUrl } from '../config/api';

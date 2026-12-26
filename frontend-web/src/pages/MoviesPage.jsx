@@ -458,7 +458,6 @@ export default function MoviesPage() {
           </div>
         ) : movies.length === 0 ? (
           <div className="min-h-96 rounded-2xl flex flex-col items-center justify-center text-center p-10 space-y-4 border border-dashed border-line-strong bg-surface-elevated/50">
-            <p className="text-5xl">🎬</p>
             <div>
               <h3 className="text-lg font-bold text-ink-primary">Không tìm thấy phim phù hợp</h3>
               <p className="text-sm text-ink-muted mt-1 max-w-md mx-auto">Hãy thử từ khóa khác hoặc xóa bộ lọc đang áp dụng.</p>
@@ -694,7 +693,6 @@ export default function MoviesPage() {
                 />
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-2">
-                  <span className="text-4xl">🎬</span>
                   <p className="text-xs">Chưa có trailer cho phim này.</p>
                 </div>
               )}

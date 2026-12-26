@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import axios from 'axios';
 import MovieCard from './MovieCard';
-import { Send, Bot, User, Sparkles, Film, MessageCircle, X, RotateCcw } from 'lucide-react';
+import { Send, MessageCircle, X, RotateCcw } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { apiUrl } from '../config/api';
 import { getValidToken, handleAuthError } from '../utils/authHelper';
@@ -280,20 +280,15 @@ export default function ChatBot({ onSelectMovie }) {
 
           {/* Tieu de widget */}
           <div className="bg-surface-elevated dark:bg-gradient-to-r dark:from-[#17171c] dark:via-[#121215] dark:to-[#0a0a0d] p-3.5 border-b border-line-subtle flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="p-1.5 bg-brand-soft border border-brand-border rounded-lg text-brand-text">
-                <Film className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="font-display font-bold text-sm text-ink-primary flex items-center gap-1.5">
-                  Trợ lý MovieLoom <Sparkles className="w-3.5 h-3.5 text-brand-text" />
-                </h3>
-                <p className="text-xs text-ink-muted">
-                  {isPersonalized || isAuthenticated
-                    ? 'Cá nhân hóa theo gu & tâm trạng của bạn'
-                    : 'Gợi ý phim theo gu & tâm trạng'}
-                </p>
-              </div>
+            <div>
+              <h3 className="font-display font-bold text-sm text-ink-primary">
+                Trợ lý MovieLoom
+              </h3>
+              <p className="text-xs text-ink-muted">
+                {isPersonalized || isAuthenticated
+                  ? 'Cá nhân hóa theo gu & tâm trạng của bạn'
+                  : 'Gợi ý phim theo gu & tâm trạng'}
+              </p>
             </div>
 
             <div className="flex items-center gap-2">
@@ -303,11 +298,11 @@ export default function ChatBot({ onSelectMovie }) {
                 onChange={(e) => setSelectedMood(e.target.value)}
                 className="bg-surface-overlay text-xs text-brand-text font-medium focus:outline-none cursor-pointer rounded-md px-2 py-1 border border-line-subtle"
               >
-                <option value="Bình thường">😐 Thường</option>
-                <option value="Hào hứng">🔥 Hào hứng</option>
-                <option value="Thư giãn">☕ Thư giãn</option>
-                <option value="Buồn">🌧️ Buồn</option>
-                <option value="Tò mò">🧐 Tò mò</option>
+                <option value="Bình thường">Thường</option>
+                <option value="Hào hứng">Hào hứng</option>
+                <option value="Thư giãn">Thư giãn</option>
+                <option value="Buồn">Buồn</option>
+                <option value="Tò mò">Tò mò</option>
               </select>
 
               {messages.length > 1 && (
@@ -342,14 +337,8 @@ export default function ChatBot({ onSelectMovie }) {
             {messages.map((msg, index) => (
               <div
                 key={index}
-                className={`flex gap-2 ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
+                className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
               >
-                {msg.sender === 'ai' && (
-                  <div className="w-6 h-6 rounded-full bg-brand-soft border border-brand-border flex items-center justify-center shrink-0">
-                    <Bot className="w-3.5 h-3.5 text-brand-text" />
-                  </div>
-                )}
-
                 <div
                   className={`max-w-[85%] rounded-xl p-3 leading-relaxed ${msg.sender === 'user'
                     ? 'bg-[#ffb800] text-[#09090a] font-semibold rounded-br-none'
@@ -396,17 +385,11 @@ export default function ChatBot({ onSelectMovie }) {
                     </div>
                   )}
                 </div>
-
-                {msg.sender === 'user' && (
-                  <div className="w-6 h-6 rounded-full bg-surface-subtle border border-line-subtle flex items-center justify-center shrink-0">
-                    <User className="w-3.5 h-3.5 text-ink-secondary" />
-                  </div>
-                )}
               </div>
             ))}
 
             {showQuickPrompts && (
-              <div className="pl-8 pt-1">
+              <div className="pt-1">
                 <p className="text-[11px] text-ink-muted mb-1.5">Gợi ý nhanh:</p>
                 <div className="flex flex-wrap gap-1.5">
                   {QUICK_PROMPT_CHIPS.map((promptText) => (
@@ -424,7 +407,7 @@ export default function ChatBot({ onSelectMovie }) {
             )}
 
             {showFollowUpChips && (
-              <div className="pl-8 pt-1">
+              <div className="pt-1">
                 <p className="text-[11px] text-ink-muted mb-1.5">Hỏi tiếp:</p>
                 <div className="flex flex-wrap gap-1.5">
                   {getFollowUpChips(latestMessage.movies, latestMessage.ragMode).map((followUpText) => (
@@ -442,8 +425,7 @@ export default function ChatBot({ onSelectMovie }) {
             )}
 
             {loading && (
-              <div className="flex gap-2 items-center text-ink-muted text-xs">
-                <Bot className="w-4 h-4 text-brand-text animate-pulse" />
+              <div className="flex items-center text-ink-muted text-xs">
                 <span className="bg-surface-elevated px-3 py-1.5 rounded-xl text-xs border border-line-subtle">
                   Đang tìm phim phù hợp cho bạn...
                 </span>

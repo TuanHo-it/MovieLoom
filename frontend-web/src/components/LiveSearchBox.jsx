@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Search, X, Star, Clock, Film, User, Tag,
-  ArrowRight, History, Sparkles, Loader2
+  ArrowRight, History, Loader2
 } from 'lucide-react';
 import { apiUrl } from '../config/api';
 import { getPosterUrl, parseGenres } from '../utils/movieHelper';
@@ -455,8 +455,8 @@ export default function LiveSearchBox({
               )}
 
               <div>
-                <span className="block px-1.5 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted flex items-center gap-1.5">
-                  <Sparkles size={12} className="text-brand-text" /> Khám phá nhanh
+                <span className="block px-1.5 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                  Khám phá nhanh
                 </span>
                 <div className="flex flex-wrap gap-1.5 px-1">
                   {QUICK_SUGGESTIONS.map((chip) => (
