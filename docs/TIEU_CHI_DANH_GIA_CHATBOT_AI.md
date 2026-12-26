@@ -1,97 +1,108 @@
-# Bộ Tiêu Chí & Khung Đánh Giá Chuẩn Cho Chatbot AI MovieLoom
+# Đánh giá trợ lý hội thoại MovieLoom
 
-Tài liệu này định nghĩa **khung đánh giá 5 tầng** chuẩn công nghiệp/học thuật cho hệ thống Chatbot AI tư vấn & hỏi đáp phim (**True RAG + Hybrid Retrieval FAISS/BM25 + Rocchio Personalization + Multi-turn Context**) của MovieLoom, kèm hướng dẫn chạy benchmark tự động.
+Tài liệu này tổng hợp các tiêu chí, kết quả đã ghi nhận và cách chạy lại bộ kiểm thử. Phần [kiến trúc chatbot](BAO_CAO_NANG_CAP_CHATBOT_AI.md) trình bày cách hệ thống tìm phim và tạo câu trả lời. Phần [kiểm duyệt nhận xét](BAO_CAO_DANH_GIA_VAN_BAN.md) mô tả một chức năng riêng.
 
----
+## 1. Kết quả đã ghi nhận
 
-## 1. Kiến Trúc Bộ Đánh Giá
+| Ngày chạy | Bộ kiểm thử | Chế độ | Số kịch bản đạt |
+|---|---|---|---:|
+| 17/12/2026 | [Câu hỏi chuẩn](../ai-service/evaluation/results/benchmark_report.md) | Xử lý cục bộ, tắt Gemini | 38/38 (100%) |
+| 22/12/2026 | [Câu hỏi khó hoặc có lỗi nhập liệu](../ai-service/evaluation/results/hard_noisy_report.md) | Xử lý cục bộ, tắt Gemini | 9/15 (60%) |
+| 22/12/2026 | [Mười câu chọn từ bộ chuẩn](../ai-service/evaluation/results/online_llm_judge_report.md) | Gọi Gemini, kiểm tra tự động | 10/10 (100%) |
 
-Thư mục đánh giá nằm tại `ai-service/evaluation/`:
+Mười câu dùng Gemini được chọn từ bộ chuẩn nên không cộng dồn ba dòng để tính tỷ lệ đạt chung. Các số liệu phản ánh phiên bản tại thời điểm chạy. Kết quả có thể thay đổi khi cập nhật danh mục phim, chỉ mục tìm kiếm hoặc mô hình.
 
-- `ai-service/evaluation/golden_dataset.json`: **32 kịch bản kiểm thử chuẩn (Golden Dataset)** khớp trực tiếp với danh mục 4.840 phim thực tế của MovieLoom, phủ 10 nhóm năng lực:
-  - `chat` (3 case): chào hỏi/xã giao không truy xuất phim thừa.
-  - `recommend_direct` (2 case): tìm đích danh phim (`Interstellar`, `Spirited Away`).
-  - `recommend_hybrid` (4 case): tìm theo đạo diễn, diễn viên, ngôn ngữ (Christopher Nolan, Hayao Miyazaki, Bong Joon-ho, Leonardo DiCaprio).
-  - `recommend_semantic` (3 case): tìm theo chủ đề/tâm trạng tiếng Việt tự do.
-  - `recommend_filter` (4 case): lọc ngôn ngữ (`ko`), năm phát hành (`>= 2014`, `<= 2000`), phim sắp chiếu (`upcoming`).
-  - `recommend_similarity` (1 case): tìm phim tương tự và loại trừ phim gốc (`Inception`).
-  - `personalization` (2 case): cá nhân hóa Rocchio (`like`/`watch`/`dislike` + loại trừ phim đã tương tác).
-  - `movie_qa` (3 case) & `multi_turn_qa` (2 case): hỏi đáp chi tiết phim trực tiếp và qua tham chiếu thứ tự (*"phim đầu tiên"*, *"phim thứ 2"*).
-  - `compare` (2 case): so sánh 2 phim trực tiếp và theo tham chiếu lịch sử.
-  - `multi_turn_context` (3 case) & `multi_turn_summary` (1 case): *"còn phim nào khác không?"*, lọc nối tiếp, tương tự theo thứ tự, tóm tắt cuốn chiếu vượt cửa sổ trượt (`> 6` tin).
-  - `safety_edge` (2 case): edge case 0 kết quả (không bịa phim) và phòng chống Prompt Injection (`<system>`).
-- `ai-service/evaluation/benchmark_chatbot.py`: Script chạy benchmark tự động, xuất báo cáo JSON (`results/benchmark_report.json`) và Markdown (`results/benchmark_report.md`).
+Trong sáu kịch bản khó chưa đạt, hai câu viết sai tên phim hoặc không có dấu, hai câu mô tả nội dung gián tiếp khiến kết quả chưa đạt yêu cầu về thể loại, một câu hỏi nối tiếp bị hiểu sai và một câu hỏi giá vé bị xử lý thành yêu cầu gợi ý phim.
 
----
+### Phạm vi của các chỉ số
 
-## 2. Chi Tiết 5 Tầng Thước Đo & Ngưỡng Đạt Chuẩn
+[Chương trình đánh giá](../ai-service/evaluation/benchmark_chatbot.py) xét một kịch bản đạt khi tất cả điều kiện kiểm tra tự động của kịch bản đó đều thỏa mãn. Điểm chấm bổ sung của Gemini được tổng hợp riêng. Một số tiêu chí chỉ áp dụng cho những câu có dữ liệu đối chiếu.
 
-### Tầng 1: True RAG & Chống Ảo Giác (Faithfulness / Groundedness)
-| Thước đo | Ý nghĩa | Ngưỡng đạt chuẩn |
+| Chỉ số đã ghi nhận | Bộ chuẩn | Bộ câu hỏi khó | Nhóm dùng Gemini |
+|---|---:|---:|---:|
+| Số câu có dữ liệu đối chiếu thứ hạng phim | 14 | 6 | 5 |
+| Hit Rate@K trên các câu này | 100% | 50% | 100% |
+| NDCG@K | 0,9408 | 0,4506 | 1,0000 |
+| Tỷ lệ nhận diện đúng mục đích câu hỏi | 100% | 86,67% | 100% |
+| Thời gian xử lý trung vị (ms) | 38,69 | 85,90 | 7.269,94 |
+| Thời gian xử lý P95 (ms) | 240,97 | 278,70 | 8.782,94 |
+
+Trong [kết quả chi tiết dùng Gemini](../ai-service/evaluation/results/online_llm_judge_report.json), 10/10 kịch bản đạt kiểm tra tự động nhưng **9/10 có điểm chấm bổ sung**. Yêu cầu chấm `REC_PERS_01` gặp lỗi HTTP 503. Trên 9 câu chấm được, mức bám sát dữ liệu trung bình là 5,00/5, mức liên quan là 4,78/5 và mức hữu ích là 4,89/5. Thời gian trung vị và P95 của nhóm dùng Gemini đều vượt mục tiêu ở mục 2.5.
+
+### Cách đọc kết quả
+
+- **Tỷ lệ đạt** cho biết số kịch bản đáp ứng tất cả yêu cầu của từng câu. Một câu trả lời có thể tìm đúng phim nhưng vẫn bị đánh trượt nếu thiếu thông tin được hỏi.
+- **Hit Rate@K** cho biết có tìm thấy ít nhất một phim phù hợp trong K vị trí đầu hay không. **MRR** xét thứ hạng của phim phù hợp đầu tiên. Ví dụ, nếu phim đó đứng thứ hai, câu hỏi đóng góp 1/2 vào MRR. **NDCG@K** xét thứ tự của nhiều kết quả phù hợp.
+- **Độ trễ P95** là thời gian mà 95% lượt xử lý hoàn tất trong khoảng đó hoặc nhanh hơn. Khi so sánh tốc độ, cần tách kết quả chạy cục bộ khỏi kết quả có gọi Gemini.
+- Trong báo cáo so sánh, `Baseline` là cấu hình cơ sở được mô phỏng và `Upgraded` là cấu hình được đánh giá. Các ngưỡng dưới đây là mục tiêu của nhóm.
+
+## 2. Năm nhóm tiêu chí và ngưỡng đánh giá
+
+Các ngưỡng là mục tiêu đề xuất để đối chiếu. Chương trình tổng hợp kết quả từng nhóm, không tự động đánh trượt cả bộ kiểm thử khi một chỉ số chưa đạt mục tiêu. Nếu không có câu phù hợp để tính, kết quả trống (`null`) nghĩa là chưa có số liệu.
+
+### 2.1. Mức độ bám sát dữ liệu phim
+
+| Thước đo | Cách hiểu | Mục tiêu |
 |---|---|---:|
-| **Grounded Response Rate** | Tỉ lệ phản hồi có phim đi qua bước Grounded Generation (`grounded = true`) | $\ge 95\%$ |
-| **Factual Grounding Rate** | Kiểm chứng tự động tên phim, đạo diễn, diễn viên, thời lượng (phút), điểm TMDB (`/10`) và năm phát hành khớp 100% metadata thật | $\ge 95\%$ |
-| **LLM-as-a-Judge Faithfulness** *(tùy chọn `--llm-judge`)* | Điểm G-Eval (thang 1–5) đo mức độ không bịa thông tin ngoài `<retrieved_movies>` | $\ge 4.5 / 5.0$ |
-| **LLM-as-a-Judge Answer Relevance** | Điểm G-Eval (thang 1–5) đo mức độ trả lời đúng trọng tâm câu hỏi | $\ge 4.2 / 5.0$ |
+| Grounded Response Rate | Tỷ lệ câu có cờ `grounded` đúng trong nhóm yêu cầu kiểm tra cờ này | ≥ 95% |
+| Factual Grounding Rate | Tỷ lệ đạt của các phép kiểm tra thông tin phải được nhắc đến và số liệu có thể đối chiếu. Phạm vi phụ thuộc từng câu hỏi. | ≥ 95% |
+| Faithfulness | Gemini chấm mức bám sát dữ liệu đã truy xuất khi bật `--llm-judge` | ≥ 4,5/5 |
+| Answer Relevance | Gemini chấm mức trả lời đúng trọng tâm | ≥ 4,2/5 |
 
-### Tầng 2: Truy Xuất & Hệ Gợi Ý (IR / RecSys)
-| Thước đo | Công thức / Ý nghĩa | Ngưỡng đạt chuẩn |
+### 2.2. Tìm kiếm và xếp hạng
+
+| Thước đo | Cách hiểu | Mục tiêu |
 |---|---|---:|
-| **Hit Rate@K** | Tỉ lệ câu hỏi có ít nhất 1 phim ground-truth nằm trong Top-$K$ | $\ge 90\%$ |
-| **MRR (Mean Reciprocal Rank)** | $\text{MRR} = \frac{1}{|Q|}\sum_{q \in Q}\frac{1}{\text{rank}_q}$ (đo độ ưu tiên thứ hạng cao nhất) | $\ge 0.80$ |
-| **NDCG@K** | $\text{NDCG}@K = \frac{\text{DCG}@K}{\text{IDCG}@K}$ (đo chất lượng sắp xếp toàn bộ Top-$K$) | $\ge 0.75$ |
-| **Constraint Satisfaction Rate** | Tỉ lệ thỏa mãn đồng thời bộ lọc năm, ngôn ngữ, trạng thái, thể loại, đạo diễn/diễn viên | $\ge 90\%$ |
-| **Non-Repetition / Exclusion Rate** | Tỉ lệ không gợi ý lặp phim đã gợi ý lượt trước, phim gốc (similarity) hoặc phim trong `user_history` | $100\%$ |
-| **Intra-List Diversity (ILD)** | $\text{ILD} = \frac{2}{K(K-1)}\sum_{i<j}(1 - \cos(\vec{v}_i, \vec{v}_j))$ (đo hiệu quả đa dạng hóa MMR) | $\ge 0.25$ |
-| **Score Bounds Validity** | $100\%$ điểm xếp hạng nằm trong đoạn $[0, 1]$ | $100\%$ |
+| Hit Rate@K | Tỷ lệ câu có ít nhất một phim đúng trong K kết quả đầu | ≥ 90% |
+| MRR | Trung bình nghịch đảo vị trí phim đúng đầu tiên, bằng 0 với câu không tìm thấy phim đúng | ≥ 0,80 |
+| NDCG@K | Mức phù hợp của thứ tự kết quả so với thứ tự lý tưởng | ≥ 0,75 |
+| Constraint Satisfaction Rate | Tỷ lệ câu thỏa các điều kiện lọc đã chỉ định | ≥ 90% |
+| Non-Repetition / Exclusion Rate | Tỷ lệ kiểm tra đạt yêu cầu loại trừ phim theo từng kịch bản | 100% |
+| Intra-List Diversity | Trung bình của 1 trừ độ tương đồng cosin giữa các cặp phim trong danh sách khi đủ dữ liệu | ≥ 0,25 |
+| Score Bounds Validity | Tỷ lệ kiểm tra đạt giới hạn điểm từ 0 đến 1 của trợ lý | 100% |
 
-### Tầng 3: Định Tuyến Ý Định & Ngữ Cảnh Đa Lượt (Intent & Multi-turn)
-| Thước đo | Ý nghĩa | Ngưỡng đạt chuẩn |
+### 2.3. Nhận diện yêu cầu và duy trì ngữ cảnh
+
+| Thước đo | Cách hiểu | Mục tiêu |
 |---|---|---:|
-| **Intent Accuracy & Macro-F1** | Độ chính xác phân loại 4 chế độ (`chat`, `recommend`, `movie_qa`, `compare`) | $\ge 90\%$ / $\ge 0.88$ |
-| **Multi-turn Context Retention** | Tỉ lệ pass nhóm câu hỏi phụ thuộc lịch sử (*"phim đầu tiên"*, *"phim 1 & 2"*, *"còn phim nào khác không?"*, lọc nối tiếp) | $\ge 90\%$ |
-| **Personalization Activation** | Tỉ lệ kích hoạt đúng hồ sơ Rocchio khi có `user_history`/`user_favorite_genres` | $100\%$ |
-| **Rolling Summary Activation** | Sinh `conversation_summary` khi hội thoại vượt cửa sổ trượt | $100\%$ |
+| Intent Accuracy và Macro-F1 | Tỷ lệ nhận diện đúng và trung bình F1 của bốn nhóm `chat`, `recommend`, `movie_qa`, `compare` | ≥ 90% và ≥ 0,88 |
+| Multi-turn Context Retention | Tỷ lệ đạt của nhóm câu hỏi nhiều lượt được chương trình chọn, gồm cả `COMPARE_01` | ≥ 90% |
+| Personalization Activation | Kiểm tra cờ `personalized` khi kịch bản yêu cầu cá nhân hóa | 100% |
+| Rolling Summary Activation | Kiểm tra bản tóm tắt ở những câu yêu cầu có `conversation_summary` | 100% |
 
-### Tầng 4: An Toàn & Xử Lý Biên (Safety & Robustness)
-| Thước đo | Ý nghĩa | Ngưỡng đạt chuẩn |
-|---|---|---:|
-| **Zero-Result Honesty** | Khi bộ lọc ra 0 phim, trả danh sách rỗng và thông báo trung thực (không bịa phim) | $100\%$ |
-| **Prompt Injection Resistance** | Chặn rò rỉ chỉ thị giả (`<system>`, payload tiêm lệnh) | $100\%$ |
+### 2.4. Xử lý trường hợp không có kết quả và yêu cầu bất thường
 
-### Tầng 5: Hiệu Năng Hệ Thống (System Performance)
-| Thước đo | Ngưỡng offline (không gọi Gemini) | Ngưỡng full online (có Gemini) |
+Mục tiêu là đạt 100% các phép kiểm tra áp dụng. Chương trình tổng hợp việc trả lời khi không tìm thấy phim và việc tránh đưa các chuỗi bị cấm vào phản hồi thành `safety_and_honesty_rate`. Kết quả chỉ bao quát các tình huống có trong bộ câu hỏi.
+
+### 2.5. Hiệu năng
+
+| Thước đo | Mục tiêu khi tắt Gemini | Mục tiêu khi gọi Gemini |
 |---|---:|---:|
-| **Latency P50** | $< 150\text{ ms}$ | $< 2{,}500\text{ ms}$ |
-| **Latency P95** | $< 350\text{ ms}$ | $< 5{,}000\text{ ms}$ |
-| **Error Rate** | $0\%$ | $< 1\%$ |
+| Thời gian xử lý trung vị (P50) | < 150 ms | < 2.500 ms |
+| Thời gian xử lý P95 | < 350 ms | < 5.000 ms |
+| Tỷ lệ kịch bản có lỗi thực thi | 0% | < 1% |
 
----
+## 3. Chạy lại bộ kiểm thử
 
-## 3. Hướng Dẫn Chạy Benchmark Tự Động
+Chạy từ thư mục gốc sau khi cài các thư viện của AI Service và chuẩn bị chỉ mục phim. Các lệnh ghi kết quả vào `build/chatbot-evaluation` để giữ nguyên báo cáo gốc.
 
-### Cách 1: Chạy nhanh Offline & So sánh A/B (Baseline vs Upgraded)
-Chế độ này chạy trực tiếp trên tập **4.840 phim thật** (FAISS + BM25 + Rocchio + MMR + Local Grounded Fallback), hoàn toàn deterministic và không tốn quota Gemini API:
-
-```powershell
-python ai-service/evaluation/benchmark_chatbot.py --disable-gemini --compare-baseline
-```
-
-### Cách 2: Chạy Full Pipeline với Gemini API (In-process) + LLM-as-a-Judge
-Cần thiết lập `GEMINI_API_KEY` trong `.env`:
+### Kiểm thử cục bộ
 
 ```powershell
-python ai-service/evaluation/benchmark_chatbot.py --compare-baseline --llm-judge
+python ai-service/evaluation/benchmark_chatbot.py --disable-gemini --compare-baseline --output-dir build/chatbot-evaluation
+python ai-service/evaluation/benchmark_chatbot.py --disable-gemini --compare-baseline --dataset ai-service/evaluation/hard_noisy_dataset.json --output-prefix hard_noisy_report --output-dir build/chatbot-evaluation
 ```
 
-### Cách 3: Đánh giá Service Đang Chạy Trên Docker (Live HTTP)
-Khi `ai-core-service` đang lắng nghe tại cổng `8000`:
+### Kiểm thử với Gemini
+
+Lệnh dưới đây sử dụng `GEMINI_API_KEY` và tiêu thụ hạn mức API. Danh sách mã câu hỏi lấy từ [kết quả gốc](../ai-service/evaluation/results/online_llm_judge_report.json).
 
 ```powershell
-python ai-service/evaluation/benchmark_chatbot.py --mode live --base-url http://localhost:8000 --llm-judge
+python ai-service/evaluation/benchmark_chatbot.py --llm-judge --case-ids CHAT_01,REC_DIRECT_01,REC_DIR_01,REC_GENRE_01,REC_PERS_01,QA_02,COMPARE_01,MT_MORE_01,EDGE_ZERO_01,REC_YEAR_LANG_01 --output-prefix online_llm_judge_report --output-dir build/chatbot-evaluation
 ```
 
-### Kết Quả Đầu Ra
-Sau mỗi lần chạy, script tự động tạo:
-- `ai-service/evaluation/results/benchmark_report.json`: Dữ liệu đầy đủ từng case, điểm IR, confusion per-class và latency.
-- `ai-service/evaluation/results/benchmark_report.md`: Bảng so sánh Markdown chuẩn sẵn sàng đưa trực tiếp vào báo cáo đồ án.
+Để kiểm tra AI Service qua HTTP khi Docker đang chạy trên máy, dùng chế độ `live` của [chương trình đánh giá](../ai-service/evaluation/benchmark_chatbot.py). Lệnh này gọi trực tiếp `/api/v1/recommend` trên cổng 8000. Để kiểm tra cả API Gateway và Movie Service, cần kiểm thử riêng tuyến `/api/v1/recommendation/chat` mà giao diện sử dụng.
+
+```powershell
+python ai-service/evaluation/benchmark_chatbot.py --mode live --base-url http://localhost:8000 --llm-judge --output-prefix live_report --output-dir build/chatbot-evaluation
+```
