@@ -39,6 +39,8 @@ def verify(directory, ids, allow_extra=False):
     extra = sorted(catalog.keys() - metadata.keys())
     print(f"Catalog: {sum(catalog.values())}, metadata: {len(movies)}, "
           f"vectors: {vectors.shape}, FAISS: ({index.ntotal}, {index.d})")
+    print(f"Shared movie IDs: {len(catalog.keys() & metadata.keys())}, "
+          f"index only: {len(missing)}, catalog only: {len(extra)}")
     errors = []
     for name, values in (("catalog", catalog), ("metadata", metadata)):
         invalid = sorted(k for k, n in values.items() if n != 1 or k <= 0)

@@ -1,221 +1,128 @@
-# 🎟️ BÁO CÁO KỸ THUẬT: TÍNH NĂNG ĐẶT VÉ XEM PHIM & TÍCH HỢP THANH TOÁN VNPAY SANDBOX
-**Đồ án Tốt nghiệp:** Hệ thống Gợi ý Cá nhân hóa cho Nền tảng Khám phá Phim (MovieLoom)  
-**Vai trò:** Chuyên gia Lập trình Fullstack  
-**Công nghệ:** React + Vite, Spring Boot (Java 21), Express.js (Node.js), MySQL 8.4, VNPay Sandbox API (v2.1.0)  
-**Thời gian cập nhật:** Tháng 09/2026  
+# Đặt vé giả lập và thanh toán qua VNPay Sandbox
 
----
+MovieLoom mô phỏng việc chọn suất, giữ ghế, lập đơn và ghi nhận kết quả thanh toán. Lịch chiếu do Ticket Service tạo. VNPay hoạt động trong môi trường thử nghiệm. Các vé hiển thị trong MovieLoom không có giá trị sử dụng tại rạp.
 
-## 1. TỔNG QUAN & BỐI CẢNH ĐỒ ÁN
+## 1. Thành phần và đường đi của yêu cầu
 
-### 1.1. Mục tiêu và Ý nghĩa của Tính năng
-Trong đồ án **MovieLoom** (Nền tảng khám phá phim và gợi ý phim cá nhân hóa), chức năng **Đặt Vé Xem Phim & Thanh Toán Trực Tuyến** mang hai ý nghĩa trọng tâm:
-1. **Hoàn thiện vòng lặp trải nghiệm người dùng (End-to-End User Journey):** Từ việc xem thông tin phim, trailer, đánh giá, nhận gợi ý cá nhân hóa từ AI đến việc trực tiếp chọn rạp, chọn suất chiếu, chọn ghế trên sơ đồ trực quan và thanh toán vé điện tử qua cổng thanh toán quốc gia **VNPay**.
-2. **Nguồn dữ liệu phản hồi ngầm định (Implicit Feedback) chất lượng cao nhất cho AI Recommendation:** Trong các hệ thống gợi ý hiện đại (như Netflix, Spotify hay IMDb), hành vi giao dịch thực tế (bỏ tiền thanh toán vé) thể hiện mức độ quan tâm vượt trội (**Highest Preference Weight**) so với việc chỉ click xem thông tin, thêm vào danh sách yêu thích hay xếp hạng sao. Dữ liệu này giúp mô hình **Collaborative Filtering** và **Content-Based** của đồ án đạt độ chính xác tối ưu.
+[BookingModal](../frontend-web/src/components/BookingModal.jsx) gọi API Gateway. [BookingProxyController](../backend-service/src/main/java/com/moviestream/backend_service/controller/BookingProxyController.java) thuộc Identity Service nhận các yêu cầu có tiền tố `/api/v1/booking` và chuyển tiếp theo bảng dưới đây.
 
-### 1.2. Tiến trình Nâng cấp Hệ thống
-- **Giai đoạn 1 (Nguyên mẫu ban đầu):** Lưu trữ vé tạm thời bằng bộ nhớ RAM (In-memory Cache/Map).
-  - *Nhược điểm:* Dữ liệu biến mất khi restart, không thể xử lý tranh chấp ghế, sơ đồ ghế không khớp thực tế.
-- **Giai đoạn 2 (Chuẩn hóa cơ sở dữ liệu quan hệ MySQL):** Di chuyển toàn bộ dữ liệu vé sang MySQL (`movieloom_db`) với 2 bảng `bookings` và `booking_seats`, áp dụng Database Transaction để chống double-booking.
-- **Giai đoạn 3 (Tích hợp Cổng thanh toán VNPay Sandbox):** Kết nối chuẩn giao thức thanh toán bảo mật **VNPay v2.1.0**, hỗ trợ thanh toán thẻ ATM nội địa (NCB), QR Pay, xác thực chữ ký điện tử HMAC-SHA512, tự động giữ và giải phóng ghế theo vòng đời thanh toán.
+| Phương thức và phần đường dẫn sau tiền tố | Dịch vụ xử lý | Mục đích |
+|---|---|---|
+| `GET /cinemas`, `GET /cinemas/{id}` | Ticket Service | Tra cứu danh sách rạp hoặc thông tin một rạp |
+| `GET /showtimes?cinemaId=…&movieId=…&date=…` | Ticket Service | Lấy suất còn mở theo rạp, phim và ngày |
+| `GET /showtimes/{id}/seats` | Ticket Service | Xem sơ đồ ghế của suất đã chọn |
+| `POST /bookings` | Ticket Service | Kiểm tra suất, giá và ghế rồi lập đơn |
+| `GET /bookings/my`, `DELETE /bookings/{id}` | Ticket Service | Xem vé của tài khoản hoặc hủy đơn đủ điều kiện |
+| `POST /payments/create-url` | Payment Service | Yêu cầu liên kết thanh toán cho đơn hiện có |
+| `GET /payments/vnpay-return` | Payment Service | Xử lý thông tin trả về qua trình duyệt |
 
----
+VNPay Sandbox còn có thể thông báo kết quả trực tiếp cho máy chủ qua `GET /api/v1/payments/vnpay-ipn`. [API Gateway](BAO_CAO_KIEN_TRUC_API_GATEWAY.md) chuyển tuyến này đến Payment Service. Đường dẫn dùng `payments` ngay sau `/api/v1`, không có đoạn `booking`.
 
-## 2. KIẾN TRÚC HỆ THỐNG FULLSTACK MICROSERVICES & BFF
+## 2. Tạo lịch và chọn ghế
 
-Hệ thống được thiết kế theo mô hình Microservices hiện đại, kết hợp mẫu kiến trúc **Backend For Frontend (BFF)** để tối ưu bảo mật và tách biệt nghiệp vụ:
+[showtimes.js](../ticket-service/data/showtimes.js) kiểm tra `GET /api/v1/movies/{movieId}/bookable` tại Movie Service trước khi sử dụng lịch, kể cả khi lịch đã được lưu tạm. Mọi phim công khai đủ điều kiện phát hành đều có thể được lập lịch giả lập. Số phim hiển thị trong hàng gợi ý không giới hạn số phim có thể đặt vé.
 
-```
-┌────────────────────────────────────────────────────────────────────────┐
-│                   React Frontend (Vite :5173)                          │
-│   ├── MovieDetailPage: Nút "🎟 Đặt vé ngay"                           │
-│   ├── BookingModal: Modal 4 bước (Rạp → Suất → Ghế → Thanh toán)      │
-│   ├── PaymentReturnPage: Xử lý Callback URL từ VNPay & Hiển thị hóa đơn│
-│   └── MyTicketsPage: Quản lý lịch sử vé cá nhân & Hủy vé               │
-└───────────────────────────────────┬────────────────────────────────────┘
-                                    │ HTTP REST (JWT Bearer Token)
-                                    ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│                   Spring Boot Backend (:8080)                          │
-│   ├── API Gateway / BFF (BookingProxyController)                       │
-│   ├── Xác thực & Phân quyền bảo mật (JwtAuthenticationFilter)          │
-│   ├── Quản lý User Session, Watchlist, Ratings & History               │
-│   └── TicketServiceClient: Proxy trung chuyển yêu cầu nội bộ          │
-└───────────────────────────────────┬────────────────────────────────────┘
-                                    │ HTTP REST nội bộ (Proxy)
-                                    ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│                   Ticket Service (Node.js Express :8002)               │
-│   ├── Quản lý 8 cụm rạp đối tác & Suất chiếu động 7 ngày               │
-│   ├── Layout engine: Ghế Standard, VIP, IMAX, 4DX, Sweetbox            │
-│   ├── Quản lý giao dịch MySQL Transaction (Lock ghế & Giải phóng ghế)   │
-│   └── VNPay Integration Module: Tạo URL & Xác thực Checksum SHA512     │
-└───────────────────┬────────────────────────────────┬───────────────────┘
-                    │ TCP :3306                      │ HTTPS Redirect
-                    ▼                                ▼
-┌────────────────────────────────────┐ ┌─────────────────────────────────┐
-│     MySQL 8.4 (movieloom_db)       │ │     Cổng VNPay Sandbox          │
-│  - bookings (Đơn vé & Thanh toán)  │ │  (https://sandbox.vnpayment.vn) │
-│  - booking_seats (Ghế & Status)    │ │  - Thẻ test NCB, OTP 123456     │
-└────────────────────────────────────┘ └─────────────────────────────────┘
-```
+- Nếu phim chưa được phép đặt, danh sách suất rỗng. Nếu không xác minh được với Movie Service, Ticket Service báo lỗi tạm thời HTTP 503. Thời gian chờ truy vấn là 3 giây.
+- Lịch bao gồm hôm nay và sáu ngày tiếp theo theo giờ Việt Nam (UTC+7). Trong ngày hiện tại, hệ thống chỉ giữ các suất có giờ bắt đầu muộn hơn thời điểm tra cứu.
+- Bộ nhớ tạm lưu tối đa 128 lịch theo cặp rạp và phim. Khi ngày đầu của lịch khác ngày hiện tại, hệ thống tạo lại lịch.
+- [API sơ đồ ghế](../ticket-service/routes/showtimes.js) mô phỏng khoảng 30% ghế bận, cố định theo suất. Dịch vụ hợp nhất các ghế này với ghế đã ghi trong cơ sở dữ liệu ở trạng thái `PENDING_PAYMENT` hoặc `CONFIRMED`. Nếu truy vấn ghế lỗi, sơ đồ có thể chỉ còn phần mô phỏng. Kết quả kiểm tra khi ghi đơn mới quyết định có giữ được ghế hay không.
 
----
+## 3. Lập đơn và kiểm tra giá
 
-## 3. THIẾT KẾ CƠ SỞ DỮ LIỆU (DATABASE SCHEMA)
+Thành viên đăng nhập trước khi lập đơn. [lookupShowtime và validateAndPriceSeats](../ticket-service/services/showtimeService.js) đối chiếu mã suất với lịch đang mở, kiểm tra từ 1 đến 8 ghế khác nhau, tính hợp lệ của hàng và cột, loại ghế, đơn giá và tổng tiền. Máy chủ tự tính lại số tiền bằng đồng Việt Nam.
 
-Dữ liệu được lưu trữ trực tiếp vào cơ sở dữ liệu chính của đồ án `movieloom_db` trên MySQL 8.4, liên kết logic chặt chẽ với các bảng `users` và `movies`.
+| Loại phòng hoặc vị trí | Đơn giá mỗi ghế |
+|---|---:|
+| IMAX | 150.000 |
+| 4DX | 130.000 |
+| VIP | 120.000 |
+| PREMIUM | 110.000 |
+| Phòng thường, hàng cuối | 150.000 |
+| Phòng thường, hàng áp cuối | 120.000 |
+| Các hàng còn lại của phòng thường | Giá cơ sở của suất |
 
-### 3.1. Bảng `bookings` (Quản lý Đơn vé & Giao dịch Thanh toán)
-```sql
-CREATE TABLE IF NOT EXISTS bookings (
-    id VARCHAR(50) PRIMARY KEY COMMENT 'Mã đặt vé duy nhất (ví dụ: BKMUE47C2D)',
-    user_id VARCHAR(191) NOT NULL COMMENT 'Email hoặc userId của người đặt',
-    movie_id VARCHAR(50) NOT NULL COMMENT 'ID phim từ bảng movies',
-    movie_title VARCHAR(255) NOT NULL,
-    movie_poster TEXT,
-    showtime_id VARCHAR(191) NOT NULL COMMENT 'ID suất chiếu duy nhất',
-    cinema_id VARCHAR(100) NOT NULL,
-    cinema_name VARCHAR(255) NOT NULL,
-    hall_name VARCHAR(100),
-    hall_type VARCHAR(50),
-    booking_date VARCHAR(20) NOT NULL COMMENT 'Ngày chiếu YYYY-MM-DD',
-    start_time VARCHAR(20) NOT NULL,
-    end_time VARCHAR(20),
-    seats JSON NOT NULL COMMENT 'Danh sách ghế đã đặt [{code, type, price}]',
-    total_amount DECIMAL(12, 2) NOT NULL,
-    payment_method VARCHAR(30) DEFAULT 'VNPAY' COMMENT 'VNPAY hoặc DIRECT',
-    payment_status VARCHAR(30) DEFAULT 'UNPAID' COMMENT 'UNPAID, PAID, FAILED',
-    payment_transaction_no VARCHAR(100) DEFAULT NULL COMMENT 'Mã giao dịch từ VNPay',
-    payment_bank_code VARCHAR(50) DEFAULT NULL COMMENT 'Mã ngân hàng (NCB, VCB...)',
-    payment_time DATETIME DEFAULT NULL COMMENT 'Thời điểm thanh toán hoàn tất',
-    status VARCHAR(20) NOT NULL DEFAULT 'CONFIRMED' COMMENT 'PENDING_PAYMENT, CONFIRMED, CANCELLED',
-    booked_at DATETIME NOT NULL,
-    cancelled_at DATETIME DEFAULT NULL,
-    qr_code VARCHAR(100) COMMENT 'Mã QR hiển thị trên vé điện tử',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    INDEX idx_user_id (user_id),
-    INDEX idx_showtime_id (showtime_id),
-    INDEX idx_status (status)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+[Ticket Service](../ticket-service/routes/bookings.js) lấy khóa MySQL theo mã suất bằng `GET_LOCK`. **5 giây là thời gian tối đa chờ lấy khóa.** Khoảng thời gian này không quy định đơn sẽ giữ ghế trong bao lâu. Nếu không lấy được khóa, dịch vụ trả HTTP 503.
+
+Sau khi lấy khóa, dịch vụ mở giao dịch, kiểm tra xung đột bằng `SELECT … FOR UPDATE` và trả HTTP 409 nếu ghế đang được giữ hoặc đã được xác nhận. Nếu hợp lệ, dịch vụ ghi `bookings` và `booking_seats` trong cùng giao dịch, sau đó giải phóng khóa.
+
+| Tình huống | Trạng thái đơn | Trạng thái thanh toán |
+|---|---|---|
+| Vừa tạo đơn VNPay | `PENDING_PAYMENT` | `UNPAID` |
+| Ticket Service xác nhận thanh toán thành công | `CONFIRMED` | `PAID` |
+| Hủy đơn đang chờ theo yêu cầu hợp lệ | `CANCELLED` | `FAILED` |
+| Quản trị viên tạo đơn bằng phương thức `DIRECT` | `CONFIRMED` | `PAID` |
+
+Sau khi lưu đơn VNPay, Ticket Service đề nghị Payment Service tạo liên kết qua `POST /internal/payments/create-url`. Nếu chưa nhận được liên kết, đơn vẫn tồn tại. Thành viên có thể yêu cầu thanh toán lại từ [trang vé của tôi](../frontend-web/src/pages/MyTicketsPage.jsx) mà không lập lại đơn. Khi hủy đơn hợp lệ, các ghế tương ứng cũng chuyển sang `CANCELLED`.
+
+## 4. Khởi tạo và xác minh giao dịch
+
+Sơ đồ mô tả luồng thành công khi IPN đến trước phản hồi trả về trình duyệt. Các bước xác minh được trình bày ngay sau sơ đồ.
+
+```mermaid
+sequenceDiagram
+    actor U as Thành viên
+    participant W as Frontend Web
+    participant B as Identity Service
+    participant T as Ticket Service
+    participant P as Payment Service
+    participant V as VNPay Sandbox
+    U->>W: Xác nhận ghế
+    W->>B: POST /api/v1/booking/bookings
+    B->>T: POST /bookings
+    T->>T: Kiểm tra ghế và ghi đơn chờ thanh toán
+    T->>P: POST /internal/payments/create-url
+    P->>T: Tra cứu đơn
+    T-->>P: Trạng thái và số tiền
+    P-->>T: Liên kết thanh toán
+    T-->>B: Đơn và liên kết
+    B-->>W: Kết quả lập đơn
+    W->>V: Mở trang thanh toán
+    V->>P: IPN qua API Gateway
+    P->>T: Xác nhận đã thanh toán
+    T-->>P: Đơn được xác nhận
+    P-->>V: RspCode 00
+    V-->>W: Chuyển về trang kết quả
+    W->>B: GET /api/v1/booking/payments/vnpay-return
+    B->>P: Kiểm tra kết quả trả về
+    P-->>B: Kết quả đã ghi nhận
+    B-->>W: Trạng thái thanh toán
+    W-->>U: Hiển thị kết quả
 ```
 
-### 3.2. Bảng `booking_seats` (Quản lý Ghế ngồi & Chống Đặt trùng)
-```sql
-CREATE TABLE IF NOT EXISTS booking_seats (
-    id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    booking_id VARCHAR(50) NOT NULL,
-    showtime_id VARCHAR(191) NOT NULL,
-    seat_code VARCHAR(10) NOT NULL COMMENT 'Mã ghế: A1, B2, J10...',
-    seat_type VARCHAR(30) DEFAULT 'STANDARD',
-    price DECIMAL(12, 2) NOT NULL,
-    status VARCHAR(20) NOT NULL DEFAULT 'CONFIRMED' COMMENT 'PENDING_PAYMENT, CONFIRMED, CANCELLED',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_showtime_status (showtime_id, status),
-    INDEX idx_booking_id (booking_id),
-    CONSTRAINT fk_booking_seats_booking FOREIGN KEY (booking_id) 
-        REFERENCES bookings(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-```
+[Payment Service](../payment-service/services/paymentService.js) đọc thông tin đơn từ Ticket Service, kiểm tra quyền thanh toán và trạng thái đơn. Mỗi lần khởi tạo mới có bản ghi `INITIATED` trong `payment_transactions`. Mã lần thanh toán được dùng làm `vnp_TxnRef` để đối chiếu phản hồi với đơn tương ứng.
 
----
+[Tiện ích VNPay](../payment-service/utils/vnpay.js) tạo yêu cầu phiên bản 2.1.0, nhân số tiền đồng Việt Nam với 100 theo quy ước của trường `vnp_Amount` và ký bằng HMAC-SHA512. Khi nhận kết quả, dịch vụ xác minh chữ ký và đối chiếu số tiền với đơn trước khi cập nhật.
 
-## 4. CHI TIẾT TÍCH HỢP CỔNG THANH TOÁN VNPAY SANDBOX
+- **Return** đi qua trình duyệt để thông báo kết quả cho thành viên. **IPN** là thông báo từ cổng thanh toán đến máy chủ. Cả hai luồng đều có thể xử lý giao dịch và có thể đến theo thứ tự khác nhau.
+- Thành công đòi hỏi cả `vnp_ResponseCode` và `vnp_TransactionStatus` bằng `00`. Payment Service ghi nhận giao dịch rồi gọi `POST /internal/bookings/{id}/confirm-payment` của Ticket Service.
+- Khi nhận thất bại rõ ràng, dịch vụ kiểm tra kết quả đã ghi trước khi xử lý đơn. Phản hồi thất bại đến muộn không được ghi đè giao dịch thành công. Khi thiếu trạng thái hoặc kết quả chưa rõ, cần chờ xác minh thêm.
 
-### 4.1. Thông số Cấu hình Kết nối
-Các tham số được cấu hình an toàn thông qua biến môi trường (`.env`):
-- `VNPAY_TMN_CODE=DT0K99TT` (Terminal ID định danh Merchant trên VNPay Sandbox)
-- `VPNAY_HASH_SECRET=HNKDGDUGXOOGOWMALTTLEIQPCHMADZLT` (Secret Key bí mật tạo mã băm SHA512)
-- `VNPAY_API_URL=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html` (URL cổng thanh toán)
-- `VNPAY_RETURN_URL=http://localhost:5173/payment-return` (URL callback trả về cho Frontend)
+### Đọc phản hồi IPN
 
-### 4.2. Thuật toán Ký Số Bảo Mật HMAC-SHA512
-Để đảm bảo toàn vẹn dữ liệu, các tham số gửi sang VNPay phải được chuẩn hóa theo quy tắc:
-1. Sắp xếp các khóa (keys) theo thứ tự bảng chữ cái (Alphabetical Sorting).
-2. Chuẩn hóa mã hóa URL (`encodeURIComponent` và thay khoảng trắng bằng dấu `+`).
-3. Tạo chuỗi ký `signData` bằng hàm nối query string không mã hóa thêm.
-4. Băm HMAC với thuật toán SHA512 bằng khóa `HASH_SECRET` và gán vào tham số `vnp_SecureHash`.
+HTTP 200 cho biết máy chủ đã trả lời IPN. Kết quả nghiệp vụ cần được đọc từ `RspCode`, nội dung phản hồi và trạng thái giao dịch.
 
-```javascript
-// Trích xuất từ ticket-service/utils/vnpay.js
-function buildPaymentUrl({ bookingId, totalAmount, movieTitle, returnUrl, ipAddr }) {
-    const createDate = formatVNPayDate(new Date());
-    let vnp_Params = {
-        vnp_Version: '2.1.0',
-        vnp_Command: 'pay',
-        vnp_TmnCode: TMN_CODE,
-        vnp_Locale: 'vn',
-        vnp_CurrCode: 'VND',
-        vnp_TxnRef: bookingId,
-        vnp_OrderInfo: `Thanh toan ve ${movieTitle} - Ma: ${bookingId}`,
-        vnp_OrderType: 'other',
-        vnp_Amount: Math.round(Number(totalAmount) * 100), // VNPay tính theo đơn vị Đồng * 100
-        vnp_ReturnUrl: returnUrl,
-        vnp_IpAddr: ipAddr || '127.0.0.1',
-        vnp_CreateDate: createDate,
-    };
+| RspCode | Ý nghĩa trong mã xử lý |
+|---|---|
+| `00` | Đã tiếp nhận và xử lý thông báo, kể cả trường hợp đang chờ xác minh |
+| `01` | Thiếu hoặc không tìm được tham chiếu phù hợp, hoặc giao dịch không thuộc đơn |
+| `02` | Đơn hoặc giao dịch đã được xử lý, đã hủy hoặc mã giao dịch đã được sử dụng |
+| `04` | Số tiền không khớp |
+| `97` | Chữ ký không hợp lệ |
+| `99` | Không thể xử lý do lỗi lưu trữ hoặc dịch vụ phụ thuộc |
 
-    vnp_Params = sortObject(vnp_Params);
-    const signData = qs.stringify(vnp_Params, { encode: false });
-    const hmac = crypto.createHmac('sha512', HASH_SECRET);
-    const signed = hmac.update(Buffer.from(signData, 'utf-8')).digest('hex');
-    vnp_Params['vnp_SecureHash'] = signed;
+## 5. Đối soát giữa Payment Service và Ticket Service
 
-    return `${VNP_URL}?${qs.stringify(vnp_Params, { encode: false })}`;
-}
-```
+Hai dịch vụ ghi vào hai cơ sở dữ liệu riêng. Trạng thái `SUCCESS` trong Payment Service có thể xuất hiện trước khi Ticket Service xác nhận vé. Mã giao dịch của cổng và trạng thái đã lưu giúp nhận diện thông báo lặp.
 
-### 4.3. Vòng đời Trạng thái Ghế và Đơn vé (Seat Lifecycle Management)
-1. **Khởi tạo đơn vé:** Khi người dùng nhấn nút "Thanh toán qua VNPay":
-   - Đơn vé được lưu vào bảng `bookings` với `status = 'PENDING_PAYMENT'`, `payment_status = 'UNPAID'`.
-   - Các ghế được ghi vào `booking_seats` với `status = 'PENDING_PAYMENT'`.
-   - Ghế ngay lập tức hiển thị `status: 'BOOKED'` trên sơ đồ phòng chiếu, ngăn chặn các người dùng khác đặt trùng.
-2. **Thanh toán thành công (`vnp_ResponseCode == '00'`):**
-   - Đơn vé chuyển sang `status = 'CONFIRMED'`, `payment_status = 'PAID'`.
-   - Ghế chuyển sang `status = 'CONFIRMED'`.
-   - Lưu trữ `payment_transaction_no` và `payment_bank_code`.
-3. **Thanh toán thất bại hoặc người dùng hủy giao dịch (`vnp_ResponseCode != '00'`):**
-   - Đơn vé chuyển sang `status = 'CANCELLED'`, `payment_status = 'FAILED'`.
-   - Ghế trong `booking_seats` chuyển sang `status = 'CANCELLED'` -> **Lập tức giải phóng ghế về trạng thái AVAILABLE** trên sơ đồ phòng chiếu.
+1. Nếu xác nhận vé tạm thời thất bại, Payment Service thử lại với các khoảng chờ 1, 2 và 4 giây.
+2. [Tác vụ định kỳ](../payment-service/server.js) chạy mỗi 60 giây. Mỗi lượt chọn tối đa 20 giao dịch `SUCCESS` hoặc `FAILED` có `ticket_synced = FALSE` và `sync_retry_count < 10`, ưu tiên giao dịch cũ.
+3. Nếu tiền đã được ghi nhận nhưng đơn đã hủy, dịch vụ đánh dấu cần xem xét hoàn tiền thủ công bằng `sync_retry_count = 999` cùng lý do. Dấu này loại giao dịch khỏi vòng thử lại thông thường. Hệ thống chưa tự hoàn tiền qua cổng.
 
----
+## 6. Đối chiếu khi kiểm thử
 
-## 5. ĐẶC TẢ API CHI TIẾT (API SPECIFICATION)
+[Bộ kiểm thử Ticket Service](../ticket-service/test/ticket-security.test.js) và [bộ kiểm thử Payment Service](../payment-service/test/payment-service.test.js) sử dụng cơ sở dữ liệu kiểm thử riêng. Khi kiểm tra luồng hoàn chỉnh, cần đối chiếu cả đơn, ghế và lần thanh toán theo cùng mã đơn.
 
-### 5.1. Nhóm API Quản lý Rạp, Suất chiếu & Ghế
-| Method | Endpoint | Quyền | Mô tả |
-|---|---|---|---|
-| `GET` | `/api/v1/booking/cinemas` | Public | Lấy danh sách 8 cụm rạp đối tác (CGV, Galaxy, Lotte, Beta) |
-| `GET` | `/api/v1/booking/showtimes` | Public | Lấy danh sách suất chiếu theo `cinemaId`, `movieId`, `date` |
-| `GET` | `/api/v1/booking/showtimes/:id/seats` | Public | Lấy sơ đồ ghế và kiểm tra trạng thái ghế khả dụng từ MySQL |
-
-### 5.2. Nhóm API Đặt vé & Thanh toán VNPay
-| Method | Endpoint | Quyền | Mô tả |
-|---|---|---|---|
-| `POST` | `/api/v1/booking/bookings` | JWT Auth | Đặt vé, lưu đơn vào MySQL, trả về `paymentUrl` của VNPay |
-| `POST` | `/api/v1/booking/payments/create-url` | JWT Auth | Tạo lại liên kết thanh toán VNPay Sandbox cho đơn vé |
-| `GET` | `/api/v1/booking/payments/vnpay-return` | Public | Tiếp nhận kết quả thanh toán từ VNPay, kiểm tra chữ ký & cập nhật DB |
-| `GET` | `/api/v1/booking/bookings/my` | JWT Auth | Lấy danh sách lịch sử vé của người dùng đang đăng nhập |
-| `DELETE` | `/api/v1/booking/bookings/:id` | JWT Auth | Hủy vé đã đặt (chỉ cho phép chủ sở hữu vé) |
-
----
-
-## 6. HƯỚNG DẪN TEST VNPAY SANDBOX DÀNH CHO HỘI ĐỒNG BẢO VỆ
-
-Khi chạy thử nghiệm hoặc trình chiếu trước Hội đồng Đồ án, sử dụng thông tin thẻ thử nghiệm chính thức do VNPay cấp:
-
-- **Ngân hàng:** Chọn **NCB** (Ngân hàng Quốc Dân)
-- **Số thẻ:** `9704198526191432198`
-- **Tên chủ thẻ:** `NGUYEN VAN A`
-- **Ngày phát hành:** `07/15`
-- **Mật khẩu OTP:** `123456`
-
----
-
-## 7. KẾT LUẬN
-
-Hệ sinh thái chức năng **Đặt vé xem phim & Thanh toán trực tuyến VNPay Sandbox** đã được tích hợp hoàn chỉnh và hoạt động ổn định trên toàn bộ hệ thống MovieLoom:
-- Giao diện người dùng hiện đại, trực quan, hỗ trợ đầy đủ các bước từ chọn ghế đến thanh toán và nhận vé điện tử.
-- Cơ chế bảo mật và giao dịch chuẩn công nghiệp (ACID Transactions, Row-Level Locking, HMAC-SHA512).
-- Khép kín hành trình trải nghiệm người dùng trên nền tảng và cung cấp dữ liệu tương tác cốt lõi cho hệ thống gợi ý phim cá nhân hóa.
+- Kiểm tra phim sắp chiếu, suất đã qua giờ, ghế trùng, quá 8 ghế và tổng tiền sai.
+- Thử hai yêu cầu cùng chọn một ghế trong cùng suất. Chỉ một đơn được giữ ghế.
+- Kiểm tra tạo lại liên kết cho đơn chưa thanh toán, thông báo lặp, Return và IPN đến khác thứ tự.
+- Kiểm tra lỗi tạm thời khi xác nhận vé và tình huống đơn bị hủy trước khi nhận thông báo thành công. Phân biệt giao dịch chờ đồng bộ với giao dịch cần xử lý thủ công.

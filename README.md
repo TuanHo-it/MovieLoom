@@ -130,6 +130,8 @@ Hệ thống tích hợp cổng tài liệu API tập trung (Centralized Portal)
 
 ## 5. Chạy Kiểm Thử Tự Động (Automated Tests)
 
+Xem [hướng dẫn đánh giá hệ gợi ý](evaluation/README.md) để chạy lại các phép đo ở Chương 6 và Phụ lục C từ thư mục gốc.
+
 ```powershell
 # 1. Ticket Service Tests (51 tests)
 cd ticket-service
