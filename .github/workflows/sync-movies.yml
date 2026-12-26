@@ -1,0 +1,91 @@
+name: Sync MovieLoom movies once
+run-name: Movie catalog 71f4a70 · ${{ inputs.mode }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Xem trước hoặc áp dụng thay đổi cho bảng movies"
+        type: choice
+        options: [preview, apply]
+        default: preview
+        required: true
+      preview_code:
+        description: "Để trống khi preview. Khi apply, nhập mã từ lần preview đã kiểm tra."
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: movieloom-azure-movie-catalog
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+
+      # Phim ở nhánh test. Chỉ đọc dữ liệu của hai commit, không chạy mã từ đó.
+      - uses: actions/checkout@v6
+        with:
+          ref: 71f4a70c5ad953e30090f3452a71097ec3529533
+          fetch-depth: 2
+          path: catalog
+          persist-credentials: false
+
+      - name: Prepare 38 additions and 21 updates
+        env:
+          MODE: ${{ inputs.mode }}
+          RECEIPT: ${{ inputs.preview_code }}
+        run: |
+          if [[ "$MODE" == apply && ! "$RECEIPT" =~ ^[a-f0-9]{64}$ ]]; then
+            echo "::error::Cần mã 64 ký tự của lần preview."
+            exit 1
+          fi
+          [[ "$MODE" == apply || ( "$MODE" == preview && -z "$RECEIPT" ) ]]
+          python3 scripts/prepare_movie_sync.py catalog > "$RUNNER_TEMP/movie-sync.sh"
+          bash -n "$RUNNER_TEMP/movie-sync.sh"
+
+      - name: Check or update the Azure movie catalog
+        env:
+          MODE: ${{ inputs.mode }}
+          RECEIPT: ${{ inputs.preview_code }}
+          AZURE_HOST: ${{ secrets.AZURE_HOST }}
+          AZURE_USER: ${{ secrets.AZURE_USER }}
+          AZURE_PASSWORD: ${{ secrets.AZURE_PASSWORD }}
+          AZURE_KNOWN_HOSTS: ${{ secrets.AZURE_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${AZURE_HOST:?}" "${AZURE_USER:?}" "${AZURE_PASSWORD:?}"
+          umask 077
+          export SSH_ASKPASS="$RUNNER_TEMP/movie-askpass" SSH_ASKPASS_REQUIRE=force
+          cat > "$SSH_ASKPASS" <<'ASKPASS'
+          #!/bin/sh
+          printf '%s\n' "$AZURE_PASSWORD"
+          ASKPASS
+          chmod 700 "$SSH_ASKPASS"
+          known="$RUNNER_TEMP/movie-known-hosts"
+          check=accept-new
+          if [[ -n "$AZURE_KNOWN_HOSTS" ]]; then
+            printf '%s\n' "$AZURE_KNOWN_HOSTS" > "$known"
+            check=yes
+          fi
+          ssh -T -o ConnectTimeout=20 -o NumberOfPasswordPrompts=1 \
+            -o UserKnownHostsFile="$known" -o StrictHostKeyChecking="$check" \
+            -l "$AZURE_USER" -- "$AZURE_HOST" "bash -se -- $MODE $RECEIPT" \
+            < "$RUNNER_TEMP/movie-sync.sh" | tee "$RUNNER_TEMP/movie-result"
+          {
+            echo "### MovieLoom · $MODE · 71f4a70"
+            echo '```'
+            grep -E '^(ADD|UPDATE|OK|PREVIEW_CODE|BACKUP|APPLIED|NO_CHANGES)' "$RUNNER_TEMP/movie-result"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
