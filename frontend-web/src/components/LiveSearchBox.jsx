@@ -40,41 +40,6 @@ const QUICK_SUGGESTIONS = [
   { label: 'Kinh dị', type: 'genre', value: 'Horror' }
 ];
 
-function stripAccents(str = '') {
-  return str
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase();
-}
-
-function HighlightMatch({ text = '', query = '' }) {
-  const cleanQuery = query.trim();
-  if (!text || !cleanQuery) return <>{text}</>;
-
-  const normText = stripAccents(text);
-  const normQuery = stripAccents(cleanQuery);
-  if (!normQuery || normText.length !== text.length) {
-    return <>{text}</>;
-  }
-
-  const idx = normText.indexOf(normQuery);
-  if (idx === -1) return <>{text}</>;
-
-  const before = text.slice(0, idx);
-  const match = text.slice(idx, idx + normQuery.length);
-  const after = text.slice(idx + normQuery.length);
-
-  return (
-    <>
-      {before}
-      <mark className="bg-[#ffb800]/25 text-brand-text font-bold rounded px-0.5">{match}</mark>
-      {after}
-    </>
-  );
-}
-
 function loadRecentSearches() {
   try {
     const raw = localStorage.getItem(RECENT_SEARCHES_KEY);
@@ -581,7 +546,7 @@ export default function LiveSearchBox({
                             </div>
                             <div className="min-w-0">
                               <p className="text-xs font-semibold text-ink-primary truncate">
-                                <HighlightMatch text={person.name} query={trimmedQuery} />
+                                {person.name}
                               </p>
                               <p className="text-[10px] text-ink-muted">
                                 {isActor ? 'Diễn viên' : 'Đạo diễn'}
@@ -645,11 +610,11 @@ export default function LiveSearchBox({
                           />
                           <div className="min-w-0 flex-1">
                             <p className="text-xs font-bold text-ink-primary truncate">
-                              <HighlightMatch text={movie.title} query={trimmedQuery} />
+                              {movie.title}
                             </p>
                             {showOrigTitle && (
                               <p className="text-[11px] text-ink-muted truncate">
-                                <HighlightMatch text={movie.originalTitle} query={trimmedQuery} />
+                                {movie.originalTitle}
                               </p>
                             )}
                             <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[10px] text-ink-muted">

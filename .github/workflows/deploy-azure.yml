@@ -162,14 +162,17 @@ jobs:
             export IMAGE_TAG="latest"
 
             DOCKER="docker"
+            COMPOSE_ENV="env REGISTRY_PREFIX=${REGISTRY_PREFIX} IMAGE_TAG=${IMAGE_TAG}"
             if ! docker info >/dev/null 2>&1; then
               if sudo -n true 2>/dev/null; then
-                DOCKER="sudo -E docker"
+                DOCKER="sudo docker"
+                COMPOSE_ENV="sudo env REGISTRY_PREFIX=${REGISTRY_PREFIX} IMAGE_TAG=${IMAGE_TAG}"
               else
                 printf '#!/bin/sh\nprintf "%%s" "%s" | base64 -d\nprintf "\\n"\n' '${{ steps.meta.outputs.pass_b64 }}' > /tmp/.ci-askpass.sh
                 chmod 700 /tmp/.ci-askpass.sh
                 export SUDO_ASKPASS=/tmp/.ci-askpass.sh
-                DOCKER="sudo -A -E docker"
+                DOCKER="sudo -A docker"
+                COMPOSE_ENV="sudo -A env REGISTRY_PREFIX=${REGISTRY_PREFIX} IMAGE_TAG=${IMAGE_TAG}"
               fi
             fi
 
@@ -185,10 +188,10 @@ jobs:
             echo "${{ secrets.GITHUB_TOKEN }}" | $DOCKER login ghcr.io -u "${{ github.actor }}" --password-stdin
 
             echo "[3/4] Pulling pre-built images from GHCR ..."
-            $DOCKER compose -f docker-compose.yml -f docker-compose.prod.yml pull
+            $COMPOSE_ENV docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
 
             echo "[4/4] Updating running containers ..."
-            $DOCKER compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build --remove-orphans
+            $COMPOSE_ENV docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build --remove-orphans
 
             $DOCKER image prune -f
             $DOCKER logout ghcr.io || true

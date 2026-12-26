@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
  */
 public final class MovieSearchSupport {
 
-    private static final Pattern DIACRITICS_PATTERN = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
+    private static final Pattern DIACRITICS_PATTERN = Pattern.compile("\\p{M}+");
     private static final Pattern NON_ALNUM_PATTERN = Pattern.compile("[^a-z0-9\\s]+");
     private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s+");
     private static final Pattern YEAR_PATTERN = Pattern.compile("^(19\\d{2}|20\\d{2})$");
@@ -249,21 +249,25 @@ public final class MovieSearchSupport {
             score += 130.0;
         }
 
-        // 5. Kiem tra rang buoc da tu khoa (tat ca token hoac cum the loai anh xa phai khop)
-        boolean allTokensSatisfied = verifyTokensSatisfied(
+        // 5. Kiem tra rang buoc da tu khoa (ho tro khop chinh xac va fuzzy / prefix-fuzzy tren tung tu khoa)
+        List<String> titleWords = extractWords(titleNorm, origNorm);
+        double fuzzyBonus = verifyAndScoreTokens(
                 tokens, mappedGenres, titleNorm, titleCompact, origNorm, origCompact,
-                directorNorm, castNorm, genresNorm, overviewNorm, yearStr
+                titleWords, directorNorm, castNorm, genresNorm, overviewNorm, yearStr
         );
 
-        if (!allTokensSatisfied) {
-            // 6. Thu fuzzy matching tren tieu de cho truong hop go sai chinh ta nhe (vd: "interstelar", "avengrs")
-            if (queryCompact.length() >= 4 && isFuzzyTitleMatch(queryPhrase, queryCompact, titleNorm, titleCompact, origNorm, origCompact)) {
-                score = Math.max(score, 175.0);
+        if (fuzzyBonus < 0.0) {
+            // 6. Thu fuzzy tren toan chuoi ghep (vd: go dinh chu va sai 1-2 ky tu "spidermn", "interstelar")
+            if (queryCompact.length() >= 4 && isWholeTitleFuzzyMatch(queryCompact, titleCompact, origCompact)) {
+                score = Math.max(score, 195.0);
             } else {
                 return 0.0;
             }
-        } else if (score == 0.0) {
-            score = 150.0;
+        } else {
+            score += fuzzyBonus;
+            if (score == 0.0) {
+                score = 150.0;
+            }
         }
 
         // Cong diem chat luong va do pho bien lam tie-breaker
@@ -393,13 +397,33 @@ public final class MovieSearchSupport {
         return matched.size() > maxGenres ? matched.subList(0, maxGenres) : matched;
     }
 
-    private static boolean verifyTokensSatisfied(
+    private static List<String> extractWords(String titleNorm, String origNorm) {
+        List<String> words = new ArrayList<>();
+        if (!titleNorm.isEmpty()) {
+            for (String w : titleNorm.split(" ")) {
+                if (!w.isEmpty()) words.add(w);
+            }
+        }
+        if (!origNorm.isEmpty()) {
+            for (String w : origNorm.split(" ")) {
+                if (!w.isEmpty()) words.add(w);
+            }
+        }
+        return words;
+    }
+
+    /**
+     * Kiem tra tat ca token trong cau truy van. Tra ve >= 0 (diem cong fuzzy neu co) khi thoa man,
+     * hoac -1.0 neu co bat ky token nao khong khop ca chinh xac lan fuzzy.
+     */
+    private static double verifyAndScoreTokens(
             List<String> tokens,
             Set<String> mappedGenres,
             String titleNorm,
             String titleCompact,
             String origNorm,
             String origCompact,
+            List<String> titleWords,
             String directorNorm,
             String castNorm,
             String genresNorm,
@@ -408,7 +432,7 @@ public final class MovieSearchSupport {
 
         String queryCompact = compactText(String.join(" ", tokens));
         if (!queryCompact.isEmpty() && (titleCompact.contains(queryCompact) || origCompact.contains(queryCompact))) {
-            return true;
+            return 0.0;
         }
 
         // Cac tu nam trong cum the loai tieng Viet da anh xa thanh cong duoc xem la thoa man neu phim thuoc the loai do
@@ -421,30 +445,67 @@ public final class MovieSearchSupport {
             }
         }
 
+        double fuzzyBonus = 0.0;
         for (String token : tokens) {
             if (genreSatisfiedTokens.contains(token)) {
                 continue;
             }
-            boolean hit = titleNorm.contains(token)
+            boolean exactHit = titleNorm.contains(token)
                     || origNorm.contains(token)
                     || directorNorm.contains(token)
                     || castNorm.contains(token)
                     || genresNorm.contains(token)
                     || (token.length() >= 3 && overviewNorm.contains(token))
                     || (!yearStr.isEmpty() && yearStr.equals(token));
-            if (!hit) {
-                return false;
+            if (exactHit) {
+                continue;
+            }
+
+            // Neu khong khop chinh xac, thu so khop sai chinh ta (fuzzy word & prefix-fuzzy khi dang go do, vd: "momono", "momonoke")
+            double tokenFuzzy = scoreFuzzyTokenOnTitleWords(token, titleWords);
+            if (tokenFuzzy > 0.0) {
+                fuzzyBonus += tokenFuzzy;
+            } else {
+                return -1.0;
             }
         }
-        return true;
+        return fuzzyBonus;
     }
 
-    private static boolean isFuzzyTitleMatch(
-            String queryPhrase,
+    private static double scoreFuzzyTokenOnTitleWords(String token, List<String> titleWords) {
+        int len = token.length();
+        if (len < 4 || titleWords.isEmpty()) {
+            return 0.0;
+        }
+        int maxDist = len >= 7 ? 2 : 1;
+        double best = 0.0;
+
+        for (String word : titleWords) {
+            if (word.length() < 4) {
+                continue;
+            }
+            // 1. Khop fuzzy tren toan bo tu trong tieu de (vd: "momonoke" -> "mononoke", "interstelar" -> "interstellar")
+            if (Math.abs(word.length() - len) <= maxDist && !(len >= 5 && word.length() < 5)) {
+                int dist = boundedLevenshtein(token, word, maxDist);
+                if (dist <= maxDist) {
+                    best = Math.max(best, dist == 1 ? 260.0 : 195.0);
+                }
+            }
+            // 2. Khop prefix-fuzzy khi nguoi dung dang go dang do tu dai (vd: "momono" -> tien to "monono" cua "mononoke")
+            if (len >= 5 && word.length() > len) {
+                String prefix = word.substring(0, len);
+                int prefDist = boundedLevenshtein(token, prefix, 1);
+                if (prefDist <= 1) {
+                    best = Math.max(best, 220.0);
+                }
+            }
+        }
+        return best;
+    }
+
+    private static boolean isWholeTitleFuzzyMatch(
             String queryCompact,
-            String titleNorm,
             String titleCompact,
-            String origNorm,
             String origCompact) {
         int maxDist = queryCompact.length() >= 7 ? 2 : 1;
 
@@ -456,16 +517,6 @@ public final class MovieSearchSupport {
         if (!origCompact.isEmpty() && Math.abs(origCompact.length() - queryCompact.length()) <= maxDist) {
             if (boundedLevenshtein(queryCompact, origCompact, maxDist) <= maxDist) {
                 return true;
-            }
-        }
-
-        if (!queryPhrase.contains(" ")) {
-            for (String word : (titleNorm + " " + origNorm).split(" ")) {
-                if (word.length() >= 4 && Math.abs(word.length() - queryCompact.length()) <= maxDist) {
-                    if (boundedLevenshtein(queryCompact, word, maxDist) <= maxDist) {
-                        return true;
-                    }
-                }
             }
         }
         return false;

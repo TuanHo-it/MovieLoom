@@ -613,6 +613,54 @@ class MovieServiceTests {
         assertFalse(people.isEmpty());
         assertEquals("Christopher Nolan", people.get(0).get("name"));
         assertEquals("DIRECTOR", people.get(0).get("role"));
+
+        // 5. Kiem tra khong phan biet chu thuong / chu HOA (ca tieng Anh IN HOA va tieng Viet co dau IN HOA)
+        Movie upperEn = createMovie(14L, "AVATAR: THE WAY OF WATER", "Action Science Fiction", 7.7, 140.0, "released");
+        upperEn.setDirector("JAMES CAMERON");
+        upperEn.setTopCast("SAM WORTHINGTON, ZOE SALDANA");
+
+        Movie upperVi = createMovie(15L, "ĐẤT RỪNG PHƯƠNG NAM", "Adventure Drama", 7.9, 130.0, "released");
+        upperVi.setDirector("Nguyễn Quang Dũng");
+        upperVi.setTopCast("Hồng Ánh, Tuấn Trần");
+
+        movieStore.put(14L, upperEn);
+        movieStore.put(15L, upperVi);
+
+        // Nhap chu thuong tim ra phim ten IN HOA
+        List<MovieDTO> lowerAvatar = (List<MovieDTO>) movieController.getSuggestions("avatar", 6).getBody().get("movies");
+        assertFalse(lowerAvatar.isEmpty());
+        assertEquals(14L, lowerAvatar.get(0).getId());
+
+        // Nhap chu thuong (co dau hoac khong dau) tim ra phim tieng Viet IN HOA "ĐẤT RỪNG PHƯƠNG NAM"
+        List<MovieDTO> lowerViAccented = (List<MovieDTO>) movieController.getSuggestions("đất rừng", 6).getBody().get("movies");
+        assertFalse(lowerViAccented.isEmpty());
+        assertEquals(15L, lowerViAccented.get(0).getId());
+
+        List<MovieDTO> lowerViUnaccented = (List<MovieDTO>) movieController.getSuggestions("dat rung", 6).getBody().get("movies");
+        assertFalse(lowerViUnaccented.isEmpty());
+        assertEquals(15L, lowerViUnaccented.get(0).getId());
+
+        // Nhap chu thuong tim ra dien vien / dao dien ten IN HOA
+        List<Map<String, Object>> lowerDirector = (List<Map<String, Object>>) movieController.getSuggestions("james cameron", 6).getBody().get("people");
+        assertFalse(lowerDirector.isEmpty());
+        assertEquals("JAMES CAMERON", lowerDirector.get(0).get("name"));
+
+        // Nhap chu IN HOA tim ra phim ten chu thuong / Title Case ("Interstellar")
+        List<MovieDTO> upperQuery = (List<MovieDTO>) movieController.getSuggestions("INTERSTELLAR", 6).getBody().get("movies");
+        assertFalse(upperQuery.isEmpty());
+        assertEquals(12L, upperQuery.get(0).getId());
+
+        // 6. Kiem tra go sai chinh ta "momonoke", dang go do "momono" va da tu "momonoke princess" van goi y ra "Princess Mononoke"
+        Movie mononoke = createMovie(128L, "Princess Mononoke", "Adventure Fantasy Animation", 8.2, 60.7, "upcoming");
+        mononoke.setOriginalTitle("もののけ姫");
+        mononoke.setDirector("Hayao Miyazaki");
+        movieStore.put(128L, mononoke);
+
+        for (String typoQuery : List.of("momonoke", "momono", "momonoke princess", "hoat hinh momonoke")) {
+            List<MovieDTO> monoHits = (List<MovieDTO>) movieController.getSuggestions(typoQuery, 6).getBody().get("movies");
+            assertFalse(monoHits.isEmpty(), "Phải gợi ý ra Princess Mononoke cho từ khóa: " + typoQuery);
+            assertEquals(128L, monoHits.get(0).getId(), "Princess Mononoke phải đứng đầu cho từ khóa: " + typoQuery);
+        }
     }
 
     // Ham ho tro va dynamic proxy cho kiem thu
