@@ -1,9 +1,11 @@
 package com.moviestream.movie_service.dto;
 
-import com.moviestream.movie_service.entity.Movie;
 import java.io.Serializable;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+
+import com.moviestream.movie_service.entity.Movie;
+import com.moviestream.movie_service.service.ReleaseCalendar;
 
 public class MovieDTO implements Serializable {
 
@@ -31,9 +33,9 @@ public class MovieDTO implements Serializable {
     }
 
     public MovieDTO(Long id, String title, String originalTitle, String overview, LocalDate releaseDate,
-                    Integer runtime, Double voteAverage, Integer voteCount, Double popularity,
-                    String posterPath, String backdropPath, String trailerYoutubeKey, String director,
-                    String topCast, String genresText, String status, LocalDateTime createdAt) {
+            Integer runtime, Double voteAverage, Integer voteCount, Double popularity,
+            String posterPath, String backdropPath, String trailerYoutubeKey, String director,
+            String topCast, String genresText, String status, LocalDateTime createdAt) {
         this.id = id;
         this.title = title;
         this.originalTitle = originalTitle;
@@ -73,7 +75,7 @@ public class MovieDTO implements Serializable {
                 entity.getDirector(),
                 entity.getTopCast(),
                 entity.getGenresText(),
-                entity.getStatus(),
+                entity.getStatus() == null ? "released" : entity.getStatus(),
                 entity.getCreatedAt()
         );
     }
@@ -199,7 +201,8 @@ public class MovieDTO implements Serializable {
     }
 
     public String getStatus() {
-        return status;
+
+        return status == null ? null : ReleaseCalendar.status(releaseDate, status);
     }
 
     public void setStatus(String status) {

@@ -1,6 +1,5 @@
 package com.moviestream.movie_service.controller;
 
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -109,36 +108,45 @@ public class RecommendationController {
             @RequestParam(value = "alpha", required = false) Double alpha
     ) {
         Long userId = resolveUserId(request, authentication);
+        int limit = Math.clamp(topK, 1, 50);
 
         try {
-            String targetUrl = aiHybridUrl + "/" + userId + "?top_k=" + topK;
+            String targetUrl = aiHybridUrl + "/" + userId + "?top_k=" + Math.min(limit + 5, 50);
             if (alpha != null) {
                 targetUrl += "&alpha=" + alpha;
             }
 
             ResponseEntity<Map> response = restTemplate.getForEntity(targetUrl, Map.class);
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
-                return ResponseEntity.ok(response.getBody());
+                Map<?, ?> body = response.getBody();
+                if (body.get("recommendations") instanceof List<?> items) {
+                    var ranked = availableMovies(items, null, limit);
+                    Map<Object, Object> result = new LinkedHashMap<>(body);
+                    result.put("recommendations", ranked);
+                    result.put("total_recommendations", ranked.size());
+                    return ResponseEntity.ok(result);
+                }
             }
         } catch (Exception e) {
             System.err.println("AI Hybrid call failed, fallback to popularity: " + e.getMessage());
         }
 
         // Du phong tu MySQL khi AI service ban
-        return ResponseEntity.ok(getFallbackHybridMovies(topK));
+        return ResponseEntity.ok(getFallbackHybridMovies(limit));
     }
 
     @GetMapping("/similar/{movieId}")
     public ResponseEntity<Object> getSimilarMovies(
             @PathVariable Long movieId,
             @RequestParam(value = "topK", defaultValue = "10") int topK) {
+        int limit = Math.clamp(topK, 1, 100);
         try {
-            String targetUrl = aiSimilarUrl + "/" + movieId + "?top_k=" + topK;
+            String targetUrl = aiSimilarUrl + "/" + movieId + "?top_k=" + Math.min(limit + 5, 100);
             ResponseEntity<Map> response = restTemplate.getForEntity(targetUrl, Map.class);
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                 Object similarMovies = response.getBody().get("similar_movies");
-                if (similarMovies != null) {
-                    return ResponseEntity.ok(similarMovies);
+                if (similarMovies instanceof List<?> items) {
+                    return ResponseEntity.ok(availableMovies(items, movieId, limit));
                 }
             }
         } catch (Exception e) {
@@ -146,13 +154,49 @@ public class RecommendationController {
         }
 
         // Du phong lay phim cung the loai tu MySQL
-        return ResponseEntity.ok(getFallbackSimilarMovies(movieId, topK));
+        return ResponseEntity.ok(getFallbackSimilarMovies(movieId, limit));
+    }
+
+    // Giữ thứ tự xếp hạng, đối chiếu thông tin hiển thị với danh mục trong một truy vấn.
+    private List<Map<?, ?>> availableMovies(List<?> items, Long sourceId, int limit) {
+        Map<Long, Map<?, ?>> ranked = new LinkedHashMap<>();
+        for (Object item : items) {
+            if (!(item instanceof Map<?, ?> film)) continue;
+            Object raw = film.get("id");
+            if (raw == null) raw = film.get("movie_id");
+            try {
+                long id = Long.parseLong(String.valueOf(raw));
+                if (id > 0 && !Long.valueOf(id).equals(sourceId)) ranked.putIfAbsent(id, film);
+            } catch (NumberFormatException ignored) {
+                // Bỏ qua mã phim không hợp lệ.
+            }
+        }
+        if (ranked.isEmpty()) return List.of();
+        Set<Long> ids = new LinkedHashSet<>(ranked.keySet());
+        if (sourceId != null) ids.add(sourceId);
+        Map<Long, Movie> available = movieRepository.findAllById(ids).stream()
+                .filter(Movie::canRecommend)
+                .collect(Collectors.toMap(Movie::getId, movie -> movie));
+        if (sourceId != null && !available.containsKey(sourceId)) return List.of();
+        return ranked.entrySet().stream().filter(e -> available.containsKey(e.getKey()))
+                .limit(limit).<Map<?, ?>>map(e -> {
+                    Movie film = available.get(e.getKey());
+                    Map<Object, Object> item = new LinkedHashMap<>(e.getValue());
+                    item.remove("voteAverage");
+                    item.remove("voteCount");
+                    item.remove("releaseDate");
+                    item.put("vote_average", film.getVoteAverage());
+                    item.put("vote_count", film.getVoteCount());
+                    item.put("status", film.releaseStatus());
+                    item.put("release_date", film.getReleaseDate() == null ? "" : film.getReleaseDate().toString());
+                    return item;
+                }).toList();
     }
 
     private List<Map<String, Object>> getFallbackSimilarMovies(Long movieId, int topK) {
         try {
             Optional<Movie> currentMovieOpt = movieRepository.findById(movieId);
-            if (currentMovieOpt.isEmpty()) {
+            if (currentMovieOpt.isEmpty() || !currentMovieOpt.get().canRecommend()) {
                 return Collections.emptyList();
             }
 
@@ -168,33 +212,24 @@ public class RecommendationController {
                 );
                 var genrePage = movieRepository.findByGenre(firstGenre, sortedPage);
                 if (genrePage != null && genrePage.getContent() != null) {
-                    candidates = genrePage.getContent();
+                    candidates = genrePage.getContent().stream()
+                            .filter(Movie::canRecommend)
+                            .filter(film -> !movieId.equals(film.getId()))
+                            .toList();
                 }
             }
             if (candidates.isEmpty()) {
-                candidates = movieRepository.findTop10ByOrderByPopularityDesc();
+                candidates = movieRepository.findTop10ByOrderByPopularityDesc().stream()
+                        .filter(Movie::canRecommend)
+                        .filter(film -> !movieId.equals(film.getId()))
+                        .toList();
             }
 
             return candidates.stream()
-                    .filter(m -> !m.getId().equals(movieId))
                     .limit(topK)
                     .map(m -> {
-                        Map<String, Object> map = new HashMap<>();
-                        map.put("id", m.getId());
-                        map.put("title", m.getTitle());
-                        map.put("genres", m.getGenresText());
-                        map.put("genres_text", m.getGenresText());
-                        map.put("director", m.getDirector());
-                        map.put("top_cast", m.getTopCast());
-                        map.put("overview", m.getOverview());
-                        map.put("vote_average", m.getVoteAverage());
-                        map.put("popularity", m.getPopularity());
-                        map.put("release_date", m.getReleaseDate() != null ? m.getReleaseDate().toString() : "");
-                        map.put("status", m.getStatus() != null ? m.getStatus() : "released");
-                        map.put("poster_path", m.getPosterPath());
-                        map.put("trailer_youtube_key", m.getTrailerYoutubeKey());
-                        map.put("backdrop_path", m.getBackdropPath());
-                        map.put("runtime", m.getRuntime());
+                        Map<String, Object> map = catalogFields(m);
+                        map.put("genres", map.get("genres_text"));
                         map.put("similarity_score", 0.75);
                         map.put("final_ranking_score", 0.75);
                         return map;
@@ -290,6 +325,12 @@ public class RecommendationController {
             HttpEntity<Map<String, Object>> entity = new HttpEntity<>(aiRequestBody, headers);
 
             ResponseEntity<Object> response = restTemplate.postForEntity(fastApiUrl, entity, Object.class);
+            if (response.getBody() instanceof Map<?, ?> body
+                    && body.get("recommended_movies") instanceof List<?> items) {
+                Map<Object, Object> result = new LinkedHashMap<>(body);
+                result.put("recommended_movies", availableMovies(items, null, items.size()));
+                return ResponseEntity.ok(result);
+            }
             return ResponseEntity.ok(response.getBody());
 
         } catch (HttpStatusCodeException e) {
@@ -488,14 +529,20 @@ public class RecommendationController {
     }
 
     public Map<String, Object> toAiSyncPayload(Movie movie) {
+        Map<String, Object> fields = catalogFields(movie);
+        fields.put("original_title", valueOrEmpty(movie.getOriginalTitle()));
+        return fields;
+    }
+
+    private Map<String, Object> catalogFields(Movie movie) {
         Map<String, Object> m = new HashMap<>();
         m.put("id", movie.getId());
         m.put("title", valueOrEmpty(movie.getTitle()));
-        m.put("original_title", valueOrEmpty(movie.getOriginalTitle()));
         m.put("overview", valueOrEmpty(movie.getOverview()));
         m.put("genres_text", valueOrEmpty(movie.getGenresText()));
         m.put("release_date", movie.getReleaseDate() != null ? movie.getReleaseDate().toString() : "");
         m.put("popularity", movie.getPopularity() != null ? movie.getPopularity() : 0.0);
+        m.put("vote_count", movie.getVoteCount());
         m.put("vote_average", movie.getVoteAverage() != null ? movie.getVoteAverage() : 0.0);
         m.put("director", valueOrEmpty(movie.getDirector()));
         m.put("top_cast", valueOrEmpty(movie.getTopCast()));
@@ -503,19 +550,8 @@ public class RecommendationController {
         m.put("backdrop_path", valueOrEmpty(movie.getBackdropPath()));
         m.put("runtime", movie.getRuntime() != null ? movie.getRuntime() : 0);
         m.put("trailer_youtube_key", valueOrEmpty(movie.getTrailerYoutubeKey()));
-        m.put("status", inferStatus(movie));
+        m.put("status", movie.releaseStatus());
         return m;
-    }
-
-    private String inferStatus(Movie movie) {
-        if (movie.getStatus() != null && !movie.getStatus().isBlank()) {
-            return movie.getStatus();
-        }
-        LocalDate releaseDate = movie.getReleaseDate();
-        if (releaseDate == null) {
-            return "released";
-        }
-        return releaseDate.isAfter(LocalDate.now()) ? "upcoming" : "released";
     }
 
     private String extractPrimaryGenre(String rawGenres) {
@@ -546,22 +582,9 @@ public class RecommendationController {
 
     private Map<String, Object> getFallbackHybridMovies(int topK) {
         List<Movie> topMovies = movieRepository.findTop10ByOrderByPopularityDesc();
-        List<Map<String, Object>> recs = topMovies.stream().limit(topK).map(m -> {
-            Map<String, Object> item = new HashMap<>();
-            item.put("id", m.getId());
-            item.put("title", valueOrEmpty(m.getTitle()));
-            item.put("genres", valueOrEmpty(m.getGenresText()));
-            item.put("genres_text", valueOrEmpty(m.getGenresText()));
-            item.put("director", valueOrEmpty(m.getDirector()));
-            item.put("top_cast", valueOrEmpty(m.getTopCast()));
-            item.put("overview", valueOrEmpty(m.getOverview()));
-            item.put("poster_path", valueOrEmpty(m.getPosterPath()));
-            item.put("backdrop_path", valueOrEmpty(m.getBackdropPath()));
-            item.put("trailer_youtube_key", valueOrEmpty(m.getTrailerYoutubeKey()));
-            item.put("release_date", m.getReleaseDate() != null ? m.getReleaseDate().toString() : "");
-            item.put("vote_average", m.getVoteAverage() != null ? m.getVoteAverage() : 0.0);
-            item.put("popularity", m.getPopularity() != null ? m.getPopularity() : 0.0);
-            item.put("runtime", m.getRuntime() != null ? m.getRuntime() : 0);
+        List<Map<String, Object>> recs = topMovies.stream().filter(Movie::canRecommend).limit(topK).map(m -> {
+            Map<String, Object> item = catalogFields(m);
+            item.put("genres", item.get("genres_text"));
             item.put("cb_score", 0.75);
             item.put("cf_predicted_score", 7.5);
             item.put("cf_norm_score", 0.72);

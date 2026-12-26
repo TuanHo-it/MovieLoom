@@ -7,7 +7,7 @@ import requests
 import warnings
 import numpy as np
 import pandas as pd
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 from sentence_transformers import SentenceTransformer
 import faiss
 from dotenv import load_dotenv
@@ -158,7 +158,7 @@ df['poster_path'] = [r[1] for r in media]
 df['backdrop_path'] = [r[2] for r in media]
 
 # Gan trang thai phat hanh upcoming hoac released
-today = datetime.now().strftime("%Y-%m-%d")
+today = datetime.now(timezone(timedelta(hours=7))).strftime("%Y-%m-%d")
 df['status'] = np.where(
     df['release_date'].fillna("") > today,
     'upcoming',

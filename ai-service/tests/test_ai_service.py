@@ -150,6 +150,22 @@ class TestAiServiceCore(unittest.TestCase):
                     self.assertEqual(ai_main.movie_vectors.shape[0], 6)
                     self.assertIn(106, ai_main.id_to_idx)
                     mock_notify.assert_called_once()
+
+                    # A future film is embedded once, including on repeated import.
+                    film = ai_main.MovieSyncItem(id=901, title="Coming soon", release_date="2099-01-10",
+                                                  vote_average=0, vote_count=0)
+                    batch = ai_main.sync_movies_batch([film, film], x_internal_secret="unit-test-secret")
+                    self.assertEqual(batch["added_count"], 1)
+                    position = ai_main.id_to_idx[901]
+                    self.assertEqual(ai_main.movies_metadata[position]["status"], "upcoming")
+                    self.assertEqual(ai_main.movie_vectors.shape[0], 7)
+                    self.assertEqual(ai_main.faiss_index.ntotal, 7)
+                    film.vote_average, film.vote_count = 8.4, 7889
+                    repeated = ai_main.sync_movies_batch([film], x_internal_secret="unit-test-secret")
+                    self.assertEqual(repeated["reencoded_count"], 0)
+                    self.assertEqual(ai_main.faiss_index.ntotal, 7)
+                    self.assertEqual(ai_main.movies_metadata[position]["vote_count"], 7889)
+                    self.assertEqual(ai_main.movies_metadata[position]["vote_average"], 8.4)
             finally:
                 st_patcher.stop()
                 env_patcher.stop()

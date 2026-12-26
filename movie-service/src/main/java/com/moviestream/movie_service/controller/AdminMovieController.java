@@ -1,5 +1,6 @@
 package com.moviestream.movie_service.controller;
 
+import com.moviestream.movie_service.service.ReleaseCalendar;
 import com.moviestream.movie_service.config.RedisCacheConfig;
 import com.moviestream.movie_service.dto.MovieDTO;
 import com.moviestream.movie_service.entity.Movie;
@@ -149,7 +150,8 @@ public class AdminMovieController {
         if (dto.getDirector() != null) movie.setDirector(dto.getDirector());
         if (dto.getTopCast() != null) movie.setTopCast(dto.getTopCast());
         if (dto.getGenresText() != null) movie.setGenresText(dto.getGenresText());
-        if (dto.getStatus() != null) movie.setStatus(dto.getStatus());
+        String status = dto.getStatus();
+        movie.setStatus(ReleaseCalendar.status(movie.getReleaseDate(), status == null ? movie.getStatus() : status));
     }
 }
 

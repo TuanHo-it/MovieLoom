@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Search, X, User, ChevronDown, Menu, Ticket, Sun, Moon } from 'lucide-react';
+import { Search, X, ChevronDown, Menu, Ticket, Sun, Moon } from 'lucide-react';
 import { getValidToken, logoutUser } from '../utils/authHelper';
 import { useTheme } from '../context/ThemeContext';
 import LiveSearchBox from './LiveSearchBox';
@@ -107,7 +107,7 @@ export default function Navbar() {
   const navLinks = [
     { label: 'Trang chủ',    to: '/' },
     { label: 'Tất cả phim',  to: '/movies' },
-    { label: 'Đang chiếu',   to: '/movies?status=released' },
+    { label: 'Đã phát hành', to: '/movies?status=released' },
     { label: 'Sắp chiếu',    to: '/movies?status=upcoming' },
     { label: 'Đánh giá cao', to: '/movies?sortBy=voteAverage' },
   ];

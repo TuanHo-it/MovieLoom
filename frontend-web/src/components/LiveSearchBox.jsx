@@ -1,7 +1,8 @@
+import MovieScore from './MovieScore';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Search, X, Star, Clock, Film, User, Tag,
+  Search, X, Film, User, Tag,
   ArrowRight, History, Loader2
 } from 'lucide-react';
 import { apiUrl } from '../config/api';
@@ -432,11 +433,10 @@ export default function LiveSearchBox({
                             setQueryValue(term);
                             executeFullSearch(term);
                           }}
-                          className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs cursor-pointer transition ${
-                            isSelected
+                          className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs cursor-pointer transition ${isSelected
                               ? 'bg-brand-soft text-brand-text font-semibold'
                               : 'text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary'
-                          }`}
+                            }`}
                         >
                           <span className="truncate pr-2">{term}</span>
                           <button
@@ -506,11 +506,10 @@ export default function LiveSearchBox({
                           key={g.key}
                           type="button"
                           onClick={() => handleSelectGenre(g.key)}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                            isSelected
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${isSelected
                               ? 'bg-[#ffb800] text-[#09090A] border-[#ffb800]'
                               : 'bg-brand-soft text-brand-text border-brand-border hover:bg-[#ffb800] hover:text-[#09090A]'
-                          }`}
+                            }`}
                         >
                           {g.label}
                         </button>
@@ -536,9 +535,8 @@ export default function LiveSearchBox({
                           key={`${person.role}-${person.name}`}
                           type="button"
                           onClick={() => handleSelectPerson(person)}
-                          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-left transition cursor-pointer ${
-                            isSelected ? 'bg-brand-soft' : 'hover:bg-surface-subtle'
-                          }`}
+                          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-left transition cursor-pointer ${isSelected ? 'bg-brand-soft' : 'hover:bg-surface-subtle'
+                            }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             <div className="w-7 h-7 rounded-full bg-surface-subtle border border-line-subtle flex items-center justify-center text-brand-text font-bold text-xs shrink-0">
@@ -575,11 +573,6 @@ export default function LiveSearchBox({
                       const poster = getPosterUrl(movie.posterPath || movie.poster_path, 'w185');
                       const rawDate = movie.releaseDate || movie.release_date;
                       const year = rawDate ? String(rawDate).substring(0, 4) : '';
-                      const isUpcoming =
-                        (movie.status || '').toLowerCase() === 'upcoming' ||
-                        Boolean(rawDate && new Date(rawDate) > new Date());
-                      const voteAvg = movie.voteAverage ?? movie.vote_average;
-                      const rating = voteAvg && Number(voteAvg) > 0 ? Number(voteAvg).toFixed(1) : null;
                       const genres = parseGenres(movie.genresText || movie.genres)
                         .slice(0, 2)
                         .map((g) => GENRE_VI_LABELS[g] || g)
@@ -594,9 +587,8 @@ export default function LiveSearchBox({
                           type="button"
                           onClick={() => handleSelectMovie(movie)}
                           onMouseEnter={() => setActiveIndex(itemIdx)}
-                          className={`w-full flex items-center gap-3 p-2 rounded-xl text-left transition cursor-pointer ${
-                            isSelected ? 'bg-brand-soft ring-1 ring-brand-border' : 'hover:bg-surface-subtle'
-                          }`}
+                          className={`w-full flex items-center gap-3 p-2 rounded-xl text-left transition cursor-pointer ${isSelected ? 'bg-brand-soft ring-1 ring-brand-border' : 'hover:bg-surface-subtle'
+                            }`}
                         >
                           <img
                             src={poster}
@@ -618,15 +610,7 @@ export default function LiveSearchBox({
                               </p>
                             )}
                             <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[10px] text-ink-muted">
-                              {isUpcoming ? (
-                                <span className="px-1.5 py-0.2 rounded bg-sky-500/15 text-sky-500 font-bold inline-flex items-center gap-0.5">
-                                  <Clock size={9} /> Sắp chiếu
-                                </span>
-                              ) : rating ? (
-                                <span className="text-ink-primary font-mono font-bold inline-flex items-center gap-0.5">
-                                  <Star size={10} className="fill-[#ffb800] text-[#ffb800]" /> {rating}
-                                </span>
-                              ) : null}
+                              <MovieScore movie={movie} size={10} className="text-ink-primary" />
                               {year && <span>{year}</span>}
                               {genres && (
                                 <>

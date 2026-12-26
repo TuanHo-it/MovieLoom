@@ -1,3 +1,4 @@
+import { movieStatus, movieLabels, catalogScore } from '../utils/movieStatus';
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -72,9 +73,17 @@ function ConfirmDialog({ message, onConfirm, onCancel }) {
   );
 }
 
+function formatCatalogScore(movie) {
+  const score = catalogScore(movie);
+  return score ? `⭐ ${score}` : '—';
+}
+
 function MovieFormModal({ movie, onClose, onSave }) {
   const [form, setForm] = useState(movie || EMPTY_MOVIE);
   const [saving, setSaving] = useState(false);
+  const status = form.releaseDate && movieLabels[form.status || 'released']
+    ? movieStatus({ releaseDate: form.releaseDate })
+    : form.status || 'released';
 
   const handleChange = (key, value) => setForm(prev => ({ ...prev, [key]: value }));
 
@@ -85,6 +94,7 @@ function MovieFormModal({ movie, onClose, onSave }) {
 
     const body = {
       ...form,
+      status,
       id: form.id ? Number(form.id) : null,
       runtime: form.runtime ? Number(form.runtime) : null,
       voteAverage: form.voteAverage ? Number(form.voteAverage) : null,
@@ -131,9 +141,9 @@ function MovieFormModal({ movie, onClose, onSave }) {
               </div>
               <div className="admin-form-group">
                 <label>Trạng thái</label>
-                <select value={form.status} onChange={e => handleChange('status', e.target.value)}>
-                  <option value="released">Released</option>
-                  <option value="upcoming">Upcoming</option>
+                <select disabled={Boolean(form.releaseDate)} value={status} onChange={e => handleChange('status', e.target.value)}>
+                  <option value="released">Đã phát hành</option>
+                  <option value="upcoming">Sắp chiếu</option>
                 </select>
               </div>
               <div className="admin-form-group full">
@@ -306,8 +316,8 @@ function DashboardTab() {
                     </div>
                   </td>
                   <td style={{ fontSize: '0.78rem', color: '#6e6e73' }}>{m.genresText || '—'}</td>
-                  <td><span className={`admin-badge ${m.status || 'released'}`}>{m.status || 'released'}</span></td>
-                  <td style={{ color: '#e67e00', fontWeight: 600 }}>⭐ {m.voteAverage?.toFixed(1) ?? '—'}</td>
+                  <td><span className={`admin-badge ${m.status || 'released'}`}>{movieLabels[movieStatus(m)] ?? m.status}</span></td>
+                  <td style={{ color: '#e67e00', fontWeight: 600 }}>{formatCatalogScore(m)}</td>
                 </tr>
               ))}
             </tbody>
@@ -383,12 +393,13 @@ function MoviesTab({ showToast }) {
       if (!res.ok) {
         throw new Error(data.error || data.message || 'Lỗi đồng bộ dữ liệu sang AI Service');
       }
-      const syncedCount = data.synced_movies ?? data.ai_response?.total_movies;
-      const addedCount = data.ai_response?.added_count;
-      const suffix = addedCount != null
-        ? ` (${syncedCount} phim, thêm mới ${addedCount} vector)`
-        : syncedCount != null ? ` (${syncedCount} phim)` : '';
-      showToast(`Đồng bộ AI thành công${suffix}`, 'success');
+      const { synced_movies: sent, ai_response: result } = data;
+      const summary = [
+        sent != null && `Đã gửi ${sent} phim`,
+        result?.added_count != null && `thêm ${result.added_count} phim mới`,
+        result?.total_movies != null && `chỉ mục hiện có ${result.total_movies} phim`,
+      ].filter(Boolean).join(', ');
+      showToast(summary || 'Đồng bộ AI thành công', 'success');
     } catch (err) {
       showToast(err.message || 'Không thể kết nối AI Service để đồng bộ', 'error');
     } finally {
@@ -475,8 +486,8 @@ function MoviesTab({ showToast }) {
                     {m.genresText || '—'}
                   </td>
                   <td style={{ fontSize: '0.82rem', color: '#6e6e73' }}>{m.releaseDate || '—'}</td>
-                  <td><span className={`admin-badge ${m.status || 'released'}`}>{m.status || 'released'}</span></td>
-                  <td style={{ color: '#e67e00', fontWeight: 600, fontSize: '0.85rem' }}>⭐ {m.voteAverage?.toFixed(1) ?? '—'}</td>
+                  <td><span className={`admin-badge ${m.status || 'released'}`}>{movieLabels[movieStatus(m)] ?? m.status}</span></td>
+                  <td style={{ color: '#e67e00', fontWeight: 600, fontSize: '0.85rem' }}>{formatCatalogScore(m)}</td>
                   <td>
                     <div className="admin-actions-cell" style={{ justifyContent: 'flex-end' }}>
                       <button className="admin-btn admin-btn-ghost admin-btn-sm" onClick={() => setModalMovie(m)}>

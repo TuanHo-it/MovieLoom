@@ -173,6 +173,7 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=8002
+      - MOVIE_SERVICE_URL=http://movie-service:8082
       - DB_HOST=${DB_HOST:-mysql}
       - DB_PORT=${DB_PORT:-3306}
       - DB_USER=${TICKET_DB_USER:-ml_ticket}

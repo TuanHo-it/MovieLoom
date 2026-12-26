@@ -6,7 +6,7 @@ import requests
 import pymysql
 import numpy as np
 import pandas as pd
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 from dotenv import load_dotenv
 from tqdm import tqdm
 
@@ -92,7 +92,7 @@ df['trailer_youtube_key'] = trailers
 
 print("[3/4] Sanitizing data and converting NaN values...")
 safe_records = []
-today = datetime.now().date()
+today = datetime.now(timezone(timedelta(hours=7))).date()
 for _, row in df.iterrows():
     # Chuan hoa ngay phat hanh
     raw_date = row.get('release_date')
@@ -179,7 +179,8 @@ insert_query = """
         backdrop_path = COALESCE(NULLIF(VALUES(backdrop_path), ''), backdrop_path),
         trailer_youtube_key = COALESCE(NULLIF(VALUES(trailer_youtube_key), ''), trailer_youtube_key),
         popularity = VALUES(popularity),
-        vote_average = VALUES(vote_average);
+        vote_average = VALUES(vote_average),
+        vote_count = VALUES(vote_count);
 """
 
 try:

@@ -6,7 +6,7 @@ import { getValidToken } from '../utils/authHelper';
 const DISCOVERY_LINKS = [
   { label: 'Trang chủ', to: '/' },
   { label: 'Tất cả phim', to: '/movies' },
-  { label: 'Đang chiếu', to: '/movies?status=released' },
+  { label: 'Đã phát hành', to: '/movies?status=released' },
   { label: 'Sắp chiếu', to: '/movies?status=upcoming' },
   { label: 'Đánh giá cao', to: '/movies?sortBy=voteAverage' },
 ];

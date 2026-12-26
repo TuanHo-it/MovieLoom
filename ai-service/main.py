@@ -7,7 +7,7 @@ import json
 import re
 import threading
 import warnings
-from datetime import datetime
+from datetime import date, datetime, timedelta, timezone
 from enum import Enum
 from typing import List, Optional
 import numpy as np
@@ -197,14 +197,14 @@ title_to_idx = {m['title'].lower(): idx for idx, m in enumerate(movies_metadata)
 movie_title_list = [m['title'] for m in movies_metadata]
 
 
-def infer_release_status(release_date: str) -> str:
-    rd = normalize_release_date(release_date)
-    if not rd:
-        return "released"
+def release_status(release_date, stored="released", today=None):
+    """Calendar days in Vietnam, even when the container uses UTC."""
     try:
-        return "upcoming" if rd > datetime.now().strftime("%Y-%m-%d") else "released"
-    except Exception:
-        return "released"
+        day = date.fromisoformat(str(release_date)[:10])
+    except ValueError:
+        return "upcoming" if str(stored).lower() == "upcoming" else "released"
+    current = date.fromisoformat(today) if today else datetime.now(timezone(timedelta(hours=7))).date()
+    return "upcoming" if day > current else "released"
 
 
 def notify_recommend_service_reload() -> None:
@@ -480,6 +480,7 @@ class MovieSyncItem(BaseModel):
     release_date: str = ""
     popularity: float = 0.0
     vote_average: float = 0.0
+    vote_count: Optional[int] = Field(default=None, ge=0)
     director: str = ""
     top_cast: str = ""
     poster_path: str = ""
@@ -622,12 +623,16 @@ def sync_movies_batch(
 
     with artifacts_lock:
         new_movies_to_add = []
+        seen_ids = set()
         new_soups = []
         reencode_indices = []
         reencode_soups = []
         updated_count = 0
 
         for m in movies:
+            if m.id in seen_ids:
+                continue
+            seen_ids.add(m.id)
             # Cap nhat phim da ton tai va encode lai neu noi dung thay doi
             if m.id in id_to_idx:
                 idx = id_to_idx[m.id]
@@ -664,8 +669,7 @@ def sync_movies_batch(
                 eff_rd = normalize_release_date(incoming.get("release_date", existing.get("release_date", "")))
                 incoming["release_year"] = extract_release_year(eff_rd, existing.get("release_year"))
 
-                if not incoming.get("status"):
-                    incoming["status"] = existing.get("status") or infer_release_status(eff_rd)
+                incoming["status"] = release_status(eff_rd, incoming.get("status") or existing.get("status"))
 
                 old_title = str(existing.get("title", "") or "")
                 soup_changed = any(
@@ -701,8 +705,7 @@ def sync_movies_batch(
             m_dict["keywords_text"] = m_dict.get("keywords_text") or ""
             m_dict["original_title"] = m_dict.get("original_title") or m_dict.get("title", "")
             m_dict["original_language"] = (m_dict.get("original_language") or "").strip().lower()
-            if not m_dict.get("status"):
-                m_dict["status"] = infer_release_status(rd_norm)
+            m_dict["status"] = release_status(rd_norm, m_dict.get("status"))
             m_dict["bayesian_rating"] = 0.5  # Gan diem mac dinh cho phim moi
 
             new_soups.append(build_movie_soup(m_dict))
@@ -768,13 +771,7 @@ def sync_movies_batch(
 
 
 def passes_status_filter(m_status: str, m_release_date: str, target_status: str, today_str: str) -> bool:
-    if target_status == "upcoming":
-        if m_status != "upcoming" and (not m_release_date or m_release_date <= today_str):
-            return False
-    elif target_status == "released":
-        if m_status == "upcoming" or (m_release_date and m_release_date > today_str):
-            return False
-    return True
+    return target_status not in ("released", "upcoming") or release_status(m_release_date, m_status, today_str) == target_status
 
 
 def build_movie_response_item(idx: int, m: dict, m_release_date: str, m_status: str, final_score: float) -> dict:
@@ -789,7 +786,7 @@ def build_movie_response_item(idx: int, m: dict, m_release_date: str, m_status: 
         "vote_average": float(m.get("vote_average", 0.0)),
         "popularity": float(m.get("popularity", 0.0)),
         "release_date": str(m_release_date),
-        "status": str(m_status),
+        "status": release_status(m_release_date, m_status),
         "poster_path": str(m.get("poster_path", "") or ""),
         "trailer_youtube_key": str(m.get("trailer_youtube_key", "") or ""),
         "backdrop_path": str(m.get("backdrop_path", "") or ""),
@@ -968,6 +965,9 @@ Nhiệm vụ:
             # Tim ung vien bang Hybrid Retrieval (FAISS Dense + Lexical BM25 qua RRF)
             filter_spec = intent.get("filter") or {}
             target_status = filter_spec.get("status", "released")
+            showing = bool(re.search(r"\b(đang chiếu|dang chieu|now showing|now playing)\b", req.user_query.lower()))
+            if showing:
+                target_status = "released"
             raw_genres = [g for g in (filter_spec.get("genres") or []) if g]
             min_year = req.release_year_min or filter_spec.get("release_year_min")
             max_year = filter_spec.get("release_year_max")
@@ -985,7 +985,7 @@ Nhiệm vụ:
 
             explicit_lang = (req.original_language or "").strip().lower() or None
             inferred_lang = (filter_spec.get("original_language") or "").strip().lower() or detect_language_filter(req.user_query)
-            today_str = datetime.now().strftime("%Y-%m-%d")
+            today_str = datetime.now(timezone(timedelta(hours=7))).date().isoformat()
 
             # Xac dinh so luong phim yeu cau cu the (vd: "1 phim hay duy nhat" -> 1)
             raw_req_count = intent.get("requested_count")
@@ -1030,6 +1030,7 @@ Nhiệm vụ:
             )
 
             has_hard_filter = any([
+                showing,
                 target_status == "upcoming",
                 bool(person_matched_indices),
                 generic_quality_mode,

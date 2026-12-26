@@ -3,12 +3,11 @@
  * Tạo suất chiếu cho 7 ngày tới cho mỗi rạp + mỗi phim
  */
 
-const { v4: uuidv4 } = require('uuid');
-
 // Các khung giờ chiếu cố định trong ngày
 const TIME_SLOTS = ['09:30', '11:45', '14:00', '16:15', '18:30', '20:45', '22:15'];
 
-// Cache lưu suất chiếu đã sinh ra (tránh ID thay đổi mỗi lần gọi)
+// Giới hạn bộ nhớ khi có nhiều cặp rạp và phim được truy vấn.
+const MAX_CACHED_SCHEDULES = 128;
 const showtimeCache = new Map();
 
 /**
@@ -84,7 +83,8 @@ function generateShowtimes(cinema, movieId) {
                     endTime,
                     price: hall.price,
                     totalSeats: hall.rows * hall.cols,
-                    availableSeats: Math.floor(hall.rows * hall.cols * (0.5 + Math.random() * 0.4)), // 50–90% còn trống
+                    rows: hall.rows,
+                    cols: hall.cols,
                     language: 'Tiếng Anh (Phụ đề Việt)',
                     format: hall.type === 'IMAX' ? 'IMAX' : hall.type === '4DX' ? '4DX' : '2D',
                 });
@@ -98,15 +98,23 @@ function generateShowtimes(cinema, movieId) {
 /**
  * Lấy suất chiếu theo cinemaId + movieId + date
  */
-function getShowtimes(cinemas, cinemaId, movieId, dateStr) {
+async function getShowtimes(cinemas, cinemaId, movieId, dateStr) {
     const cinema = cinemas.find(c => c.id === cinemaId);
-    if (!cinema) return [];
+    if (!cinema || typeof movieId !== 'string' || !/^[1-9]\d*$/.test(movieId)
+        || !Number.isSafeInteger(Number(movieId))) return [];
+
+    // Kiểm tra lại ngay cả khi lịch đã được lưu đệm hoặc ngày chọn là ngày mai.
+    if (!await isBookable(movieId)) return [];
 
     const now = new Date();
     const todayVN = formatDate(now);
     const currentTimeVN = getCurrentTimeVN(now);
-    const cacheKey = `${cinemaId}_${movieId}_${todayVN}`;
-    if (!showtimeCache.has(cacheKey)) {
+    const cacheKey = `${cinemaId}_${movieId}`;
+    if (showtimeCache.get(cacheKey)?.[0]?.date !== todayVN) {
+        showtimeCache.delete(cacheKey);
+        if (showtimeCache.size >= MAX_CACHED_SCHEDULES) {
+            showtimeCache.delete(showtimeCache.keys().next().value);
+        }
         showtimeCache.set(cacheKey, generateShowtimes(cinema, movieId));
     }
 
@@ -115,20 +123,14 @@ function getShowtimes(cinemas, cinemaId, movieId, dateStr) {
     return byDate.filter(st => st.date !== todayVN || st.startTime > currentTimeVN);
 }
 
-/**
- * Lấy 1 suất chiếu theo ID
- */
-function getShowtimeById(cinemas, showtimeId) {
-    for (const cinema of cinemas) {
-        const cacheKey = `${cinema.id}_`;
-        // Tìm trong cache
-        for (const [key, list] of showtimeCache.entries()) {
-            const found = list.find(st => st.id === showtimeId);
-            if (found) return found;
-        }
-    }
-    // Thử parse từ ID
-    return null;
+async function isBookable(movieId) {
+    const base = process.env.MOVIE_SERVICE_URL || 'http://localhost:8082';
+    const url = new URL(`/api/v1/movies/${movieId}/bookable`, base);
+    const response = await fetch(url, { signal: AbortSignal.timeout(3000) });
+    if (!response.ok) throw new Error(`Movie Service HTTP ${response.status}`);
+    const allowed = await response.json();
+    if (typeof allowed !== 'boolean') throw new Error('Phản hồi Movie Service không hợp lệ');
+    return allowed;
 }
 
-module.exports = { generateShowtimes, getShowtimes, getShowtimeById };
+module.exports = { getShowtimes };

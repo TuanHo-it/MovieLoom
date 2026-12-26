@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     Ticket, ArrowLeft, Clock, MapPin, Calendar,
@@ -19,7 +19,7 @@ export default function MyTicketsPage() {
     const [payingId, setPayingId] = useState(null);
     const [filter, setFilter] = useState('all'); // Gia tri: all, CONFIRMED, PENDING_PAYMENT, CANCELLED
 
-    const loadTickets = async () => {
+    const loadTickets = useCallback(async () => {
         setLoading(true);
         setError(null);
         try {
@@ -35,7 +35,7 @@ export default function MyTicketsPage() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [navigate]);
 
     useEffect(() => {
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -47,7 +47,7 @@ export default function MyTicketsPage() {
         };
         window.addEventListener('auth-change', ensureAuth);
         return () => window.removeEventListener('auth-change', ensureAuth);
-    }, [navigate]);
+    }, [navigate, loadTickets]);
 
     const handleCancel = async (ticketId) => {
         if (!window.confirm('Bạn có chắc muốn hủy đơn đặt vé này không?')) return;
@@ -196,10 +196,10 @@ export default function MyTicketsPage() {
                             <p className="text-ink-muted text-sm mt-1">Hãy đặt vé để xem các bộ phim đang chiếu!</p>
                         </div>
                         <button
-                            onClick={() => navigate('/movies')}
+                            onClick={() => navigate('/movies?status=released')}
                             className="px-6 py-2.5 rounded-xl bg-[#ffb800] hover:bg-[#ffc72c] text-[#09090A] font-bold text-sm transition-colors cursor-pointer"
                         >
-                            Khám phá phim đang chiếu
+                            Khám phá phim đã phát hành
                         </button>
                     </div>
                 )}
@@ -253,13 +253,12 @@ export default function MyTicketsPage() {
                                                         )}
                                                     </p>
                                                 </div>
-                                                <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold font-mono shrink-0 ${
-                                                    isConfirmed
+                                                <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold font-mono shrink-0 ${isConfirmed
                                                         ? 'bg-green-500/15 text-green-700 dark:text-green-400 border border-green-500/30'
                                                         : isPending
                                                             ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30'
                                                             : 'bg-red-500/15 text-red-700 dark:text-red-400 border border-red-500/30'
-                                                }`}>
+                                                    }`}>
                                                     {isConfirmed ? <CheckCircle size={12} /> : isPending ? <Clock size={12} /> : <XCircle size={12} />}
                                                     {isConfirmed ? 'Đã xác nhận' : isPending ? 'Chờ thanh toán' : 'Đã hủy'}
                                                 </div>

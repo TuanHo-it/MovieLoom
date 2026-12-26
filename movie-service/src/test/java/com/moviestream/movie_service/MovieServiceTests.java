@@ -1,5 +1,6 @@
 package com.moviestream.movie_service;
 
+import com.moviestream.movie_service.service.ReleaseCalendar;
 import com.moviestream.movie_service.controller.AdminMovieController;
 import com.moviestream.movie_service.controller.CollaborativeFilteringController;
 import com.moviestream.movie_service.controller.MovieController;
@@ -50,6 +51,56 @@ import java.util.function.Function;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MovieServiceTests {
+
+    @Test
+    void scheduleRespectsDatesAndMissingMetadata() {
+        var today = ReleaseCalendar.today();
+        assertEquals("upcoming", ReleaseCalendar.status(today.plusDays(1), "released"));
+        assertEquals("released", ReleaseCalendar.status(today, "upcoming"));
+        assertEquals("released", ReleaseCalendar.status(today.minusDays(1), "upcoming"));
+        assertEquals("upcoming", ReleaseCalendar.status(null, "upcoming"));
+        assertEquals("hidden", ReleaseCalendar.status(today, "hidden"));
+    }
+
+    @Test
+    void upcomingCacheUsesAllAndSkipsMoviesReleasedSinceCacheFill() throws Exception {
+        var annotation = MovieServiceImpl.class.getMethod("getUpcomingMovies")
+                .getAnnotation(org.springframework.cache.annotation.Cacheable.class);
+        assertEquals("'all'", annotation.key());
+
+        Movie premiere = createMovie(701L, "Premiere", "Drama", 0.0, 0.0, "upcoming");
+        premiere.setReleaseDate(ReleaseCalendar.today());
+        Movie future = createMovie(702L, "Later", "Drama", 0.0, 0.0, "upcoming");
+        future.setReleaseDate(ReleaseCalendar.today().plusDays(1));
+        var cached = List.of(MovieDTO.fromEntity(premiere), MovieDTO.fromEntity(future));
+        var service = new MovieServiceImpl(movieRepository) {
+            @Override
+            public List<MovieDTO> getUpcomingMovies() { return cached; }
+        };
+        var response = new MovieController(service, movieRepository).getUpcoming();
+        assertEquals(List.of(702L), response.getBody().stream().map(MovieDTO::getId).toList());
+    }
+
+    @Test
+    void similarUsesPopularOnlyWhenGenreHasNoOtherVisibleMovieAndServiceFails() {
+        movieStore.put(1L, createMovie(1L, "Source", "Mystery", 8.0, 100.0, "released"));
+        movieStore.put(2L, createMovie(2L, "Hidden", "Mystery", 8.0, 99.0, "hidden"));
+        movieStore.put(3L, createMovie(3L, "Popular", "Drama", 8.0, 98.0, "released"));
+
+        var empty = rankedController(List.of()).getSimilarMovies(1L, 12);
+        assertEquals(List.of(), empty.getBody());
+
+        var offline = new RestTemplate() {
+            @Override
+            public <T> ResponseEntity<T> getForEntity(String url, Class<T> type, Object... params) {
+                throw new ResourceAccessException("offline");
+            }
+        };
+        var controller = new RecommendationController(movieRepository, jwtService, offline);
+        var result = (List<?>) controller.getSimilarMovies(1L, 12).getBody();
+        assertEquals(1, result.size());
+        assertEquals(3L, ((Map<?, ?>) result.get(0)).get("id"));
+    }
 
     private Map<Long, Movie> movieStore;
     private MovieRepository movieRepository;
@@ -132,6 +183,7 @@ class MovieServiceTests {
     void testGetUpcomingMovies() {
         Movie m1 = createMovie(1L, "Now Playing Movie", "Drama", 7.5, 50.0, "released");
         Movie m2 = createMovie(2L, "Upcoming Movie", "Action", 8.0, 70.0, "upcoming");
+        m2.setReleaseDate(ReleaseCalendar.today().plusDays(1));
         movieStore.put(1L, m1);
         movieStore.put(2L, m2);
 
@@ -196,6 +248,20 @@ class MovieServiceTests {
         assertEquals(200L, response.getBody().getId());
         assertEquals("Avatar 3", response.getBody().getTitle());
         assertTrue(movieStore.containsKey(200L));
+    }
+
+    @Test
+    @DisplayName("Đổi tiêu đề giữ nguyên trạng thái phim chưa có ngày phát hành")
+    void updateTitleKeepsReleaseStatus() {
+        Movie movie = createMovie(301L, "Old title", "Drama", 0.0, 0.0, "upcoming");
+        movie.setReleaseDate(null);
+        movieStore.put(301L, movie);
+        MovieDTO request = new MovieDTO();
+        request.setTitle("New title");
+        MovieDTO result = adminMovieController.updateMovie(301L, request).getBody();
+        assertEquals("New title", result.getTitle());
+        assertEquals("upcoming", result.getStatus());
+        assertEquals("upcoming", movieStore.get(301L).getStatus());
     }
 
     @Test
@@ -357,6 +423,64 @@ class MovieServiceTests {
         assertTrue(((List<?>) fbBody.get("recommendations")).isEmpty());
     }
 
+    private RecommendationController rankedController(List<?> candidates) {
+        RestTemplate upstream = new RestTemplate() {
+            @Override
+            public <T> ResponseEntity<T> getForEntity(String url, Class<T> type, Object... args) {
+                return ResponseEntity.ok(type.cast(Map.of("similar_movies", candidates,
+                        "recommendations", candidates, "total_recommendations", candidates.size(),
+                        "algorithm", "hybrid")));
+            }
+
+            @Override
+            public <T> ResponseEntity<T> postForEntity(String url, Object request, Class<T> type, Object... args) {
+                return ResponseEntity.ok(type.cast(Map.of("recommended_movies", candidates,
+                        "ai_explanation", "Gợi ý phim")));
+            }
+        };
+        return new RecommendationController(movieRepository, jwtService, upstream);
+    }
+
+    @Test
+    void similarFiltersUnavailableFilmsAndKeepsRankedReserveInOneQuery() {
+        movieStore.put(1L, createMovie(1L, "Source", "Drama", 8.0, 10.0, "released"));
+        movieStore.put(2L, createMovie(2L, "Next", "Drama", 8.0, 10.0, "upcoming"));
+        movieStore.put(3L, createMovie(3L, "First", "Drama", 8.0, 10.0, "released"));
+        movieStore.put(4L, createMovie(4L, "Hidden", "Drama", 8.0, 10.0, "hidden"));
+        var first = Map.of("id", 3, "final_ranking_score", 0.97, "vote_average", 7.1, "voteAverage", 6.5);
+        var next = Map.of("id", "2");
+        var ctrl = rankedController(List.of(Map.of("id", 1), Map.of("id", 90), first,
+                Map.of("id", 4), first, Map.of("id", "bad"), next));
+        var ranked = (List<?>) ctrl.getSimilarMovies(1L, 2).getBody();
+        assertEquals(2, ranked.size());
+        assertEquals(3, ((Map<?, ?>) ranked.get(0)).get("id"));
+        assertEquals(0.97, ((Map<?, ?>) ranked.get(0)).get("final_ranking_score"));
+        assertEquals(8.0, ((Map<?, ?>) ranked.get(0)).get("vote_average"));
+        assertFalse(((Map<?, ?>) ranked.get(0)).containsKey("voteAverage"));
+        assertEquals("2", ((Map<?, ?>) ranked.get(1)).get("id"));
+        assertEquals("released", ((Map<?, ?>) ranked.get(1)).get("status"));
+        assertEquals(1, findAllByIdCallCount.get());
+        assertEquals(0, findByIdCallCount.get());
+        assertEquals(List.of(), ctrl.getSimilarMovies(999L, 2).getBody());
+    }
+
+    @Test
+    void hybridAndChatOnlyReturnFilmsWithDetailPages() {
+        movieStore.put(2L, createMovie(2L, "Upcoming", "Drama", 8.0, 10.0, "Upcoming"));
+        movieStore.put(3L, createMovie(3L, "Other", "Drama", 8.0, 10.0, "released"));
+        var first = Map.of("id", 2);
+        var other = Map.of("id", 3);
+        var ctrl = rankedController(List.of(Map.of("id", 99), first, other));
+        var hybrid = (Map<?, ?>) ctrl.getHybridRecommendations(null, null, 1, null).getBody();
+        assertEquals(List.of(2), ((List<?>) hybrid.get("recommendations")).stream().map(o -> ((Map<?, ?>) o).get("id")).toList());
+        assertEquals(1, hybrid.get("total_recommendations"));
+        assertEquals("hybrid", hybrid.get("algorithm"));
+        var chat = (Map<?, ?>) ctrl.processChat(new RecommendationRequestDTO("Phim", "", 3)).getBody();
+        assertEquals(List.of(2, 3), ((List<?>) chat.get("recommended_movies")).stream().map(o -> ((Map<?, ?>) o).get("id")).toList());
+        assertEquals("Gợi ý phim", chat.get("ai_explanation"));
+        assertEquals(2, findAllByIdCallCount.get());
+    }
+
     @Test
     @DisplayName("[BUG-05] getFallbackSimilarMovies xử lý tốt thể loại có dấu phẩy 'Action, Adventure' và 'Science Fiction'")
     @SuppressWarnings("unchecked")
@@ -399,9 +523,9 @@ class MovieServiceTests {
     }
 
     @Test
-    @DisplayName("[BUG-01] MovieSpecification nhánh 'released' loại trừ hoàn toàn phim 'upcoming' dù ngày chiếu null hoặc quá khứ")
-    void testMovieSpecificationReleasedExcludesUpcomingMovies() {
-        LocalDate today = LocalDate.now();
+    @DisplayName("Ưu tiên ngày phát hành, dùng trạng thái lưu sẵn khi thiếu ngày")
+    void testReleaseDateTakesPrecedence() {
+        LocalDate today = ReleaseCalendar.today();
 
         Movie validReleased = createMovie(1L, "Valid Released", "Action", 8.0, 90.0, "released");
         validReleased.setReleaseDate(today.minusDays(10));
@@ -420,23 +544,32 @@ class MovieServiceTests {
         movieStore.put(3L, upcomingPastDate);
         movieStore.put(4L, releasedFutureDate);
 
+        Movie premiere = createMovie(5L, "Premiere Today", "Action", 7.4, 75.0, "showing");
+        premiere.setReleaseDate(today);
+        movieStore.put(5L, premiere);
+        Movie hidden = createMovie(6L, "Hidden", "Action", 7.4, 70.0, "hidden");
+        hidden.setReleaseDate(today.minusDays(1));
+        movieStore.put(6L, hidden);
+
         Page<MovieDTO> releasedPage = movieController.getAllMovies(null, null, "released", "popularity", "desc", 0, 18).getBody();
         assertNotNull(releasedPage);
         List<Long> releasedIds = releasedPage.getContent().stream().map(MovieDTO::getId).toList();
-        assertEquals(List.of(1L), releasedIds);
+        assertEquals(List.of(1L, 3L, 5L), releasedIds);
+        var legacy = movieController.getAllMovies(null, null, "showing", "popularity", "desc", 0, 18).getBody();
+        assertEquals(releasedIds, legacy.getContent().stream().map(MovieDTO::getId).toList());
 
         Page<MovieDTO> upcomingPage = movieController.getAllMovies(null, null, "upcoming", "popularity", "desc", 0, 18).getBody();
         assertNotNull(upcomingPage);
         List<Long> upcomingIds = upcomingPage.getContent().stream().map(MovieDTO::getId).toList();
-        assertTrue(upcomingIds.containsAll(List.of(2L, 3L, 4L)));
-        assertFalse(upcomingIds.contains(1L));
+        assertTrue(upcomingIds.containsAll(List.of(2L, 4L)));
+        assertEquals(2, upcomingIds.size());
 
         // Kiem tra getUpcomingMovies dong bo voi MovieSpecification upcoming
         List<MovieDTO> homeUpcoming = movieController.getUpcoming().getBody();
         assertNotNull(homeUpcoming);
         List<Long> homeUpcomingIds = homeUpcoming.stream().map(MovieDTO::getId).toList();
-        assertTrue(homeUpcomingIds.containsAll(List.of(2L, 3L, 4L)));
-        assertFalse(homeUpcomingIds.contains(1L));
+        assertTrue(homeUpcomingIds.containsAll(List.of(2L, 4L)));
+        assertEquals(2, homeUpcomingIds.size());
     }
 
     @Test
@@ -673,7 +806,7 @@ class MovieServiceTests {
         m.setVoteAverage(voteAvg);
         m.setPopularity(pop);
         m.setStatus(status);
-        m.setReleaseDate(LocalDate.now());
+        m.setReleaseDate(ReleaseCalendar.today());
         return m;
     }
 

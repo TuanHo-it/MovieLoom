@@ -100,11 +100,97 @@ async function request(path, options = {}) {
 
 // Suat chieu mau trong tuong lai
 const tomorrowStr = new Date(Date.now() + 86400000 * 2).toISOString().split('T')[0];
+// A local Movie Service stub lets the suite simulate a release-date change mid-booking.
+let catalogServer;
+let catalogOnline = true;
+const released = new Set([550, 299534, 8123456]);
+const integration = process.env.TEST_MOVIE_SERVICE_URL;
+
+function order(showtimeId, code = 'A1') {
+    return request('/bookings', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${createJwt()}` },
+        body: {
+            showtimeId,
+            seats: [{ code, type: 'STANDARD', price: 85000 }],
+            totalAmount: 85000,
+            paymentMethod: 'VNPAY',
+        },
+    });
+}
+
+test('Phim đã phát hành ngoài danh sách cũ có thể chọn ghế và tạo đơn', async () => {
+    const id = '299534';
+    const listed = await request(`/showtimes?cinemaId=cgv-vincom-ba-trieu&movieId=${id}&date=${tomorrowStr}`);
+    assert.equal(listed.status, 200);
+    const slot = listed.data.showtimes.find(s => s.startTime === '14:00' && s.hallId === 'hall-1');
+    assert.ok(slot);
+    const before = await request(`/showtimes/${slot.id}/seats`);
+    assert.equal(before.status, 200);
+    assert.equal(slot.availableSeats, before.data.availableSeats);
+    const seat = before.data.seats.find(s => s.type === 'STANDARD' && s.status === 'AVAILABLE');
+    assert.ok(seat);
+    assert.equal((await order(slot.id.replace(tomorrowStr, '2099-12-31'))).status, 400);
+    const result = await order(slot.id, seat.code);
+    assert.equal(result.status, 201);
+    createdBookingIds.add(result.data.booking.id);
+    assert.equal(String(result.data.booking.movieId), id);
+    assert.ok(result.data.paymentUrl);
+
+    const updated = await request(`/showtimes?cinemaId=cgv-vincom-ba-trieu&movieId=${id}&date=${tomorrowStr}`);
+    const after = await request(`/showtimes/${slot.id}/seats`);
+    assert.equal(after.data.availableSeats, slot.availableSeats - 1);
+    assert.equal(updated.data.showtimes.find(s => s.id === slot.id).availableSeats, after.data.availableSeats);
+    assert.equal(after.data.seats.find(s => s.code === seat.code).status, 'BOOKED');
+});
+
+test('Phim chưa phát hành hoặc không tồn tại không mở bán kể cả khi gửi trực tiếp mã suất', async () => {
+    const blocked = integration ? JSON.parse(process.env.TEST_UPCOMING_IDS) : [1214368];
+    for (const id of [...blocked, 999999999]) {
+        const listed = await request(`/showtimes?cinemaId=cgv-vincom-ba-trieu&movieId=${id}`);
+        assert.deepEqual(listed.data.showtimes, []);
+        const slot = `st_cgv-vincom-ba-trieu_hall-1_${id}_${tomorrowStr}_1400`;
+        assert.equal((await request(`/showtimes/${slot}/seats`)).status, 400);
+        assert.equal((await order(slot)).status, 400);
+    }
+});
+
+test('Đổi ngày phát hành hoặc Movie Service tạm ngừng thì lịch trong bộ nhớ đệm không cho đặt vé', {
+    skip: Boolean(integration),
+}, async () => {
+    const url = '/showtimes?cinemaId=cgv-vincom-ba-trieu&movieId=8123456';
+    const result = await request(url);
+    const slot = result.data.showtimes.find(s => s.date === tomorrowStr && s.startTime === '14:00');
+    try {
+        released.delete(8123456);
+        assert.equal((await request(url)).data.total, 0);
+        assert.equal((await order(slot.id)).status, 400);
+        catalogOnline = false;
+        assert.equal((await request(url)).status, 503);
+        assert.equal((await order(slot.id)).status, 503);
+    } finally {
+        released.add(8123456);
+        catalogOnline = true;
+    }
+});
+
 const TEST_SHOWTIME_ID = `st_cgv-vincom-ba-trieu_hall-1_550_${tomorrowStr}_1400`;
 
 // Khoi tao va don dep moi truong test
 
 before(async () => {
+    if (integration) {
+        process.env.MOVIE_SERVICE_URL = integration;
+    } else {
+        catalogServer = http.createServer((req, res) => {
+            const match = req.url.match(/^\/api\/v1\/movies\/(\d+)\/bookable$/);
+            if (!match) return res.writeHead(404).end();
+            res.writeHead(catalogOnline ? 200 : 503, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify(released.has(Number(match[1]))));
+        });
+        await new Promise(resolve => catalogServer.listen(0, '127.0.0.1', resolve));
+        process.env.MOVIE_SERVICE_URL = `http://127.0.0.1:${catalogServer.address().port}`;
+    }
     // Khoi tao schema tren database test
     await initDatabase();
     await initPaymentDb();
@@ -142,6 +228,7 @@ after(async () => {
     if (paymentServer) {
         await new Promise((resolve) => paymentServer.close(resolve));
     }
+    if (catalogServer) await new Promise(resolve => catalogServer.close(resolve));
     await pool.end();
     await paymentPool.end();
 });
