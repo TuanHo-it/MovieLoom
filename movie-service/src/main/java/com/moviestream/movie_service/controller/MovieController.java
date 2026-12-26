@@ -1,5 +1,6 @@
 package com.moviestream.movie_service.controller;
 
+import com.moviestream.movie_service.repository.MovieSpecification;
 import com.moviestream.movie_service.dto.MovieDTO;
 import com.moviestream.movie_service.entity.Movie;
 import com.moviestream.movie_service.repository.MovieRepository;
@@ -41,6 +42,13 @@ public class MovieController {
         return ResponseEntity.ok(movieService.getAllMovies(keyword, genre, status, sortBy, order, page, size));
     }
 
+    // Kiểm tra trực tiếp danh mục trước khi mở bán, kể cả khi lịch chiếu đã được lưu đệm.
+    @GetMapping("/{id}/bookable")
+    public boolean isBookable(@PathVariable Long id) {
+        var released = MovieSpecification.filterMovies(null, null, "released");
+        return movieRepository.exists(released.and((root, query, cb) -> cb.equal(root.get("id"), id)));
+    }
+
     // Lay danh sach the loai phim
     @GetMapping("/genres")
     public ResponseEntity<List<String>> getGenres() {
@@ -75,7 +83,10 @@ public class MovieController {
     // Lay danh sach phim sap chieu
     @GetMapping("/upcoming")
     public ResponseEntity<List<MovieDTO>> getUpcoming() {
-        return ResponseEntity.ok(movieService.getUpcomingMovies());
+        // Bản sao có thể còn hiệu lực sau nửa đêm, khi một phim vừa phát hành.
+        return ResponseEntity.ok(movieService.getUpcomingMovies().stream()
+                .filter(movie -> "upcoming".equals(movie.getStatus()))
+                .toList());
     }
 
     // Tim kiem phim theo tu khoa

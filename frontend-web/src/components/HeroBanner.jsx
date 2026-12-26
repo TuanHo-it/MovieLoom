@@ -1,6 +1,7 @@
+import MovieScore from './MovieScore';
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Plus, Check, Star, ArrowRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Check, ArrowRight } from 'lucide-react';
 import { getPosterUrl, getBackdropOrYoutubeThumbnail, parseGenres } from '../utils/movieHelper';
 import { apiUrl } from '../config/api';
 import { getValidToken, handleAuthError } from '../utils/authHelper';
@@ -98,12 +99,10 @@ export default function HeroBanner({ movies = [], onSelectMovie }) {
   const getMovieMeta = (item) => {
     const rawDate = item.releaseDate || item.release_date;
     const year = rawDate ? String(rawDate).substring(0, 4) : null;
-    const rawVote = item.voteAverage ?? item.vote_average;
-    const rating = rawVote != null && Number(rawVote) > 0 ? Number(rawVote).toFixed(1) : null;
     const runtime = item.runtime && Number(item.runtime) > 0 ? `${item.runtime} phút` : null;
     const parsedGenres = parseGenres(item.genres || item.genres_text || item.genresText);
     const genres = parsedGenres.length > 0 ? parsedGenres.slice(0, 2).join(', ') : null;
-    return { year, rating, runtime, genres };
+    return { year, runtime, genres };
   };
 
   const currentMeta = getMovieMeta(currentMovie);
@@ -217,14 +216,9 @@ export default function HeroBanner({ movies = [], onSelectMovie }) {
                   {currentMovie.title}
                 </h2>
 
-                {(currentMeta.rating || currentMeta.year || currentMeta.runtime || currentMeta.genres) && (
+                {currentMovie && (
                   <div className="flex flex-wrap items-center gap-2 text-xs text-gray-300 mt-1">
-                    {currentMeta.rating && (
-                      <span className="inline-flex items-center gap-1 font-mono font-bold text-white">
-                        <Star size={12} className="fill-[#ffb800] text-[#ffb800]" />
-                        {currentMeta.rating}
-                      </span>
-                    )}
+                    <MovieScore movie={currentMovie} className="text-white" />
                     {currentMeta.year && (
                       <span className="font-mono text-gray-300">{currentMeta.year}</span>
                     )}
@@ -285,14 +279,9 @@ export default function HeroBanner({ movies = [], onSelectMovie }) {
                         {item.title}
                       </h4>
 
-                      {(meta.rating || meta.year || meta.runtime) && (
+                      {item && (
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1.5 text-xs font-mono text-ink-muted">
-                          {meta.rating && (
-                            <span className="inline-flex items-center gap-1 text-ink-primary font-semibold">
-                              <Star size={11} className="fill-[#ffb800] text-[#ffb800]" />
-                              {meta.rating}
-                            </span>
-                          )}
+                          <MovieScore movie={item} className="text-ink-primary" />
                           {meta.year && <span>{meta.year}</span>}
                           {meta.runtime && <span>• {meta.runtime}</span>}
                         </div>

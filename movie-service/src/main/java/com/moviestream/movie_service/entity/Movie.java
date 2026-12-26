@@ -1,5 +1,6 @@
 package com.moviestream.movie_service.entity;
 
+import com.moviestream.movie_service.service.ReleaseCalendar;
 import jakarta.persistence.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -59,6 +60,13 @@ public class Movie {
     public Movie() {
     }
 
+    public boolean canRecommend() {
+        return ReleaseCalendar.isPublic(status);
+    }
+
+    public String releaseStatus() {
+        return ReleaseCalendar.status(releaseDate, status);
+    }
 
     public Movie(Long id, String title, String originalTitle, String overview, LocalDate releaseDate,
                  Integer runtime, Double voteAverage, Integer voteCount, Double popularity,

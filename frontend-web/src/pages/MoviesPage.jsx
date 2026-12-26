@@ -1,10 +1,12 @@
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import MovieScore from '../components/MovieScore';
+import { movieLabels } from '../utils/movieStatus';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import {
-  Search, RotateCcw, ChevronLeft, ChevronRight,
+  RotateCcw, ChevronLeft, ChevronRight,
   ChevronsLeft, ChevronsRight, Play, X,
   ArrowDownWideNarrow, ArrowUpWideNarrow, ChevronDown,
-  LayoutGrid, StretchHorizontal, Star, Clock, Film
+  LayoutGrid, StretchHorizontal, Film
 } from "lucide-react";
 import { gsap } from "gsap";
 import Navbar from "../components/Navbar";
@@ -65,6 +67,11 @@ function useReducedMotion() {
   return reduced;
 }
 
+function readStatus(params) {
+  const status = params.get('status');
+  return status === 'showing' ? 'released' : status || 'all';
+}
+
 export default function MoviesPage() {
   const { isDark } = useTheme();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -73,7 +80,7 @@ export default function MoviesPage() {
 
   const initialKeyword = searchParams.get("q") || searchParams.get("keyword") || "";
   const initialGenre = searchParams.get("genre") || "all";
-  const initialStatus = searchParams.get("status") || "all";
+  const initialStatus = readStatus(searchParams);
   const initialSortBy = searchParams.get("sortBy") || (initialKeyword ? "relevance" : "popularity");
   const initialOrder = searchParams.get("order") || "desc";
   const initialPage = parseInt(searchParams.get("page") || "0", 10);
@@ -126,7 +133,7 @@ export default function MoviesPage() {
   useEffect(() => {
     const qParam = searchParams.get("q") || searchParams.get("keyword") || "";
     const gParam = searchParams.get("genre") || "all";
-    const sParam = searchParams.get("status") || "all";
+    const sParam = readStatus(searchParams);
     const sortParam = searchParams.get("sortBy") || (qParam ? "relevance" : "popularity");
     const orderParam = searchParams.get("order") || "desc";
     const pageParam = parseInt(searchParams.get("page") || "0", 10);
@@ -135,6 +142,16 @@ export default function MoviesPage() {
     setSelectedStatus(sParam); setSortBy(sortParam); setOrder(orderParam);
     setPage(isNaN(pageParam) ? 0 : pageParam); setViewMode(viewParam);
   }, [searchParams]);
+
+  const updateUrlParams = useCallback((newParams) => {
+    const params = new URLSearchParams(searchParams);
+    Object.entries(newParams).forEach(([k, v]) => {
+      if (!v || v === "" || (k === "genre" && v === "all") || (k === "status" && v === "all") || (k === "page" && v === 0) || (k === "view" && v === "grid"))
+        params.delete(k);
+      else params.set(k, v);
+    });
+    setSearchParams(params);
+  }, [searchParams, setSearchParams]);
 
   // Tu dong loc danh sach phim muot ma sau 320ms khi nguoi dung go tren trang Thu vien
   useEffect(() => {
@@ -158,7 +175,7 @@ export default function MoviesPage() {
     }, 320);
 
     return () => clearTimeout(timer);
-  }, [searchInput]);
+  }, [searchInput, keyword, sortBy, searchParams, updateUrlParams]);
 
   // Dong menu sap xep khi bam ra ngoai
   useEffect(() => {
@@ -176,16 +193,6 @@ export default function MoviesPage() {
       .then(data => { if (data) setGenresList(data); })
       .catch(err => console.error("Fetch genres error:", err));
   }, []);
-
-  const updateUrlParams = (newParams) => {
-    const params = new URLSearchParams(searchParams);
-    Object.entries(newParams).forEach(([k, v]) => {
-      if (!v || v === "" || (k === "genre" && v === "all") || (k === "status" && v === "all") || (k === "page" && v === 0) || (k === "view" && v === "grid"))
-        params.delete(k);
-      else params.set(k, v);
-    });
-    setSearchParams(params);
-  };
 
   // Tai danh sach phim theo bo loc hien tai
   useEffect(() => {
@@ -338,7 +345,7 @@ export default function MoviesPage() {
 
           <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar">
             <div className="flex items-center gap-1 p-1 rounded-lg shrink-0 bg-surface-subtle border border-line-subtle">
-              {[{ id: "all", label: "Tất cả" }, { id: "released", label: "Đang chiếu" }, { id: "upcoming", label: "Sắp chiếu" }].map((s) => (
+              {[{ id: "all", label: "Tất cả" }, { id: "released", label: "Đã phát hành" }, { id: "upcoming", label: "Sắp chiếu" }].map((s) => (
                 <button key={s.id} type="button" onClick={() => handleStatusSelect(s.id)}
                   className={`px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer transition ${
                     selectedStatus === s.id
@@ -433,7 +440,7 @@ export default function MoviesPage() {
             )}
             {selectedStatus !== "all" && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-ink-secondary bg-surface-subtle border border-line-subtle text-xs">
-                {selectedStatus === "upcoming" ? "Sắp chiếu" : "Đang chiếu"}
+                {movieLabels[selectedStatus]}
                 <button type="button" onClick={() => handleStatusSelect("all")} className="hover:text-ink-primary cursor-pointer"><X size={11} /></button>
               </span>
             )}
@@ -473,9 +480,6 @@ export default function MoviesPage() {
                 {movies.map((movie, index) => {
                   const poster = getPosterUrl(movie.posterPath || movie.poster_path, "w342");
                   const rawDate = movie.releaseDate || movie.release_date;
-                  const isUpcoming = (movie.status || "").toLowerCase() === "upcoming" || Boolean(rawDate && new Date(rawDate) > new Date());
-                  const voteAvg = movie.voteAverage ?? movie.vote_average;
-                  const rating = voteAvg && Number(voteAvg) > 0 ? Number(voteAvg).toFixed(1) : null;
                   const year = rawDate ? String(rawDate).substring(0, 4) : "";
                   const genres = parseGenres(movie.genresText || movie.genres).slice(0, 2).join(" • ");
                   return (
@@ -494,13 +498,7 @@ export default function MoviesPage() {
                         />
                         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent dark:from-[#0d1117]" />
                         <div className="absolute top-2 left-2 right-2 flex items-center justify-between pointer-events-none">
-                          {isUpcoming ? (
-                            <span className="px-1.5 py-0.5 rounded bg-sky-500 text-[10px] font-bold text-white flex items-center gap-1"><Clock size={9} /> Sắp chiếu</span>
-                          ) : rating ? (
-                            <span className="px-1.5 py-0.5 rounded text-[#ffd34d] text-[11px] font-mono font-bold flex items-center gap-0.5 bg-black/75 backdrop-blur-sm">
-                              <Star size={9} className="fill-[#ffb800] text-[#ffb800]" /> {rating}
-                            </span>
-                          ) : <span />}
+                          <MovieScore movie={movie} size={10} className="rounded bg-black/75 px-1.5 py-0.5 text-[11px] text-[#ffd34d] backdrop-blur-sm" />
                           {(movie.trailerYoutubeKey || movie.trailer_youtube_key) && (
                             <button type="button" onClick={(e) => { e.stopPropagation(); setTrailerMovie(movie); }}
                               className="pointer-events-auto w-7 h-7 rounded-full bg-black/65 hover:bg-[#ffb800] text-white hover:text-[#07090E] flex items-center justify-center opacity-0 group-hover:opacity-100 backdrop-blur-sm transition"
@@ -526,9 +524,6 @@ export default function MoviesPage() {
                 {movies.map((movie, index) => {
                   const backdrop = getBackdropOrYoutubeThumbnail(movie);
                   const rawDate = movie.releaseDate || movie.release_date;
-                  const isUpcoming = (movie.status || "").toLowerCase() === "upcoming" || Boolean(rawDate && new Date(rawDate) > new Date());
-                  const voteAvg = movie.voteAverage ?? movie.vote_average;
-                  const rating = voteAvg && Number(voteAvg) > 0 ? Number(voteAvg).toFixed(1) : null;
                   const year = rawDate ? String(rawDate).substring(0, 4) : "";
                   const wideGenres = parseGenres(movie.genresText || movie.genres).join(" • ") || "Điện ảnh";
                   return (
@@ -546,13 +541,7 @@ export default function MoviesPage() {
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
                         <div className="absolute top-3 left-3 flex items-center gap-1.5">
-                          {isUpcoming ? (
-                            <span className="px-2 py-0.5 rounded bg-sky-500 text-[10px] font-bold text-white">Sắp chiếu</span>
-                          ) : rating ? (
-                            <span className="px-2 py-0.5 rounded text-[#ffd34d] text-xs font-mono font-bold flex items-center gap-1 bg-black/75 backdrop-blur-sm">
-                              <Star size={10} className="fill-[#ffb800] text-[#ffb800]" /> {rating}
-                            </span>
-                          ) : null}
+                          <MovieScore movie={movie} size={10} className="rounded bg-black/75 px-1.5 py-0.5 text-[11px] text-[#ffd34d] backdrop-blur-sm" />
                           {year && <span className="px-2 py-0.5 rounded text-slate-200 text-xs font-mono bg-black/55">{year}</span>}
                         </div>
                         {(movie.trailerYoutubeKey || movie.trailer_youtube_key) && (

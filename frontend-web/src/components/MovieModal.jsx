@@ -1,5 +1,6 @@
+import { catalogScore } from '../utils/movieStatus';
 import React, { useEffect, useState } from 'react';
-import { X, Play, Heart, Star, Calendar, ArrowLeft, Ticket } from 'lucide-react';
+import { X, Play, Heart, Star, Calendar, ArrowLeft } from 'lucide-react';
 import GenreChip from './ui/GenreChip';
 import BadgeTag from './ui/BadgeTag';
 import { getPosterUrl } from '../utils/movieHelper';
@@ -22,12 +23,13 @@ export default function MovieModal({ movie, onClose }) {
 
   if (!movie) return null;
 
-  const rating = movie.vote_average ? Number(movie.vote_average).toFixed(1) : (movie.rating || '7.8');
+  const rating = catalogScore(movie);
+  const releaseDate = movie.releaseDate || movie.release_date;
   const genres = Array.isArray(movie.genres)
     ? movie.genres
-    : (movie.genres || movie.genres_text || 'Điện ảnh').toString().split(' ').filter(Boolean);
-  const trailerKey = movie.trailer_youtube_key || 'LgZ2MDuJvhc';
-  const posterSrc = getPosterUrl(movie.poster_path || movie.img || movie.poster, "original");
+    : (movie.genres || movie.genresText || movie.genres_text || 'Điện ảnh').toString().split(' ').filter(Boolean);
+  const trailerKey = movie.trailerYoutubeKey || movie.trailer_youtube_key;
+  const posterSrc = getPosterUrl(movie.posterPath || movie.poster_path || movie.img || movie.poster, "original");
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 font-sans">
@@ -62,7 +64,7 @@ export default function MovieModal({ movie, onClose }) {
         </div>
 
         {/* Khung video trailer hoac poster */}
-        {isPlayingTrailer ? (
+        {isPlayingTrailer && trailerKey ? (
           <div className="relative w-full aspect-video bg-black shrink-0">
             <iframe
               src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1&rel=0`}
@@ -79,8 +81,8 @@ export default function MovieModal({ movie, onClose }) {
 
             <div className="absolute bottom-0 left-0 right-0 p-6">
               <div className="flex items-center gap-2 mb-2">
-                <BadgeTag icon={Star} variant="amber">{rating} / 10</BadgeTag>
-                {movie.release_date && <BadgeTag icon={Calendar}>{movie.release_date.substring(0, 4)}</BadgeTag>}
+                {rating && <BadgeTag icon={Star} variant="amber">{rating} / 10</BadgeTag>}
+                {releaseDate && <BadgeTag icon={Calendar}>{releaseDate.substring(0, 4)}</BadgeTag>}
                 {movie.runtime && <span className="text-xs font-mono text-gray-200 bg-black/60 px-2 py-0.5 rounded-md border border-white/15">{movie.runtime}</span>}
               </div>
               <h2 className="text-2xl sm:text-3xl font-black text-white">{movie.title}</h2>
@@ -92,7 +94,7 @@ export default function MovieModal({ movie, onClose }) {
         <div className="p-6 space-y-6 flex-1">
 
           <div className="flex flex-wrap items-center gap-3">
-            {!isPlayingTrailer && (
+            {trailerKey && !isPlayingTrailer && (
               <button
                 onClick={() => setIsPlayingTrailer(true)}
                 className="flex-1 py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 bg-[#ffb800] hover:bg-[#ffc72c] text-[#09090A] transition shadow-lg cursor-pointer"
@@ -121,7 +123,7 @@ export default function MovieModal({ movie, onClose }) {
           {/* Dao dien va dien vien */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-surface-subtle p-4 rounded-2xl border border-line-subtle text-xs text-ink-secondary">
             <p><span className="text-brand-text font-bold">Đạo diễn:</span> {movie.director || 'Đang cập nhật'}</p>
-            <p><span className="text-brand-text font-bold">Diễn viên:</span> {movie.top_cast || 'Đang cập nhật'}</p>
+            <p><span className="text-brand-text font-bold">Diễn viên:</span> {movie.topCast || movie.top_cast || 'Đang cập nhật'}</p>
           </div>
 
           {/* Tom tat noi dung */}

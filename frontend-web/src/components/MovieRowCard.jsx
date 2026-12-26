@@ -1,5 +1,7 @@
+import MovieScore from './MovieScore';
+import { movieStatus } from '../utils/movieStatus';
 import React, { useState, useEffect } from 'react';
-import { Play, Star, Calendar, Clock, Bookmark, Check, Sparkles } from 'lucide-react';
+import { Play, Calendar, Bookmark, Check } from 'lucide-react';
 import { getPosterUrl, parseGenres } from '../utils/movieHelper';
 import { Link, useNavigate } from 'react-router-dom';
 import { apiUrl } from '../config/api';
@@ -119,20 +121,10 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
   const posterSrc = getPosterUrl(movie.posterPath || movie.poster_path || movie.img || movie.poster, 'w342');
 
   // Kiem tra phim sap chieu
-  const rawStatus = movie.status || '';
   const rawDate = movie.releaseDate || movie.release_date || movie.year || '';
   const releaseYear = rawDate ? String(rawDate).substring(0, 4) : '';
 
-  const isUpcoming = rawStatus.toLowerCase() === 'upcoming' || (rawDate && new Date(rawDate) > new Date());
-
-  // Lay diem danh gia khi phim khong phai sap chieu
-  const rawVote = movie.voteAverage ?? movie.vote_average ?? movie.rating;
-  const hasValidVote = rawVote !== null && rawVote !== undefined && Number(rawVote) > 0;
-  const rating = hasValidVote ? Number(rawVote).toFixed(1) : null;
-
-  // Lay diem tuong dong tu goi y AI
-  const simScore = movie.similarity_score ?? movie.similarityScore;
-  const simPercentage = (simScore != null && Number(simScore) > 0) ? Math.round(Number(simScore) * 100) : null;
+  const isUpcoming = movieStatus(movie) === 'upcoming';
 
   const rawGenres = movie.genres || movie.genres_text || movie.genresText || movie.gen;
   const parsedGenres = parseGenres(rawGenres);
@@ -190,23 +182,10 @@ export default function MovieRowCard({ movie, onSelectMovie }) {
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent dark:from-[#0f0f13] opacity-75" />
 
         {/* Nhan trang thai hoac diem danh gia goc tren trai */}
-        {isUpcoming ? (
-          <div className="pointer-events-none absolute left-2.5 top-2.5 z-10 flex items-center gap-1 rounded-md bg-black/80 px-2 py-0.5 shadow-md border border-[#ffb800]/40 backdrop-blur-sm">
-            <Clock size={11} className="text-[#ffb800] stroke-[2.5]" />
-            <span className="font-sans text-xs font-bold text-[#ffd34d]">
-              Sắp chiếu
-            </span>
-          </div>
-        ) : (
-          <div className="pointer-events-none absolute left-2.5 top-2.5 z-10 flex flex-col gap-1 items-start">
-            {rating && (
-              <div className="flex items-center gap-1 rounded-md border border-[#ffb800]/30 bg-black/75 px-1.5 py-0.5 shadow-md backdrop-blur-sm">
-                <Star size={11} className="fill-[#ffb800] text-[#ffb800]" />
-                <span className="font-mono text-xs font-bold text-[#ffd34d]">{rating}</span>
-              </div>
-            )}
-          </div>
-        )}
+        <MovieScore
+          movie={movie}
+          className="pointer-events-none absolute left-2.5 top-2.5 z-10 rounded-md border border-[#ffb800]/40 bg-black/80 px-2 py-0.5 text-xs text-[#ffd34d] shadow-md backdrop-blur-sm"
+        />
 
         {/* Nut luu watchlist va danh dau da xem (nam ngang hang voi Link, z-20) */}
         <div className="absolute right-2 top-2 z-20 flex gap-1.5">

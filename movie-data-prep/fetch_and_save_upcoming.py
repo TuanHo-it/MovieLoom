@@ -1,10 +1,10 @@
 import os
 from urllib.parse import quote_plus, unquote
 import requests
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 from sqlalchemy import create_engine
 from sqlalchemy.engine import URL
-from dotenv import load_dotenv, dotenv_values
+from dotenv import load_dotenv
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 _root_env_path = os.path.join(BASE_DIR, "..", ".env")
@@ -47,9 +47,6 @@ def build_safe_engine():
 
 
 AI_SYNC_URL = os.getenv("AI_SYNC_URL", "http://localhost:8000/api/v1/movies/sync")
-_root_secret = dotenv_values(_root_env_path).get("CF_INTERNAL_SECRET", "") if os.path.exists(_root_env_path) else ""
-CF_INTERNAL_SECRET = (os.getenv("CF_INTERNAL_SECRET") or _root_secret or "movieloom-secret-key-2026").strip()
-
 session = requests.Session()
 
 def get_upcoming_movies(page=1):
@@ -96,7 +93,7 @@ def get_movie_details(movie_id):
         "title": data.get("title") or data.get("original_title"),
         "original_title": data.get("original_title", ""),
         "overview": data.get("overview") or "Chua co tom tat noi dung.",
-        "release_date": data.get("release_date") or datetime.now().strftime("%Y-%m-%d"),
+        "release_date": data.get("release_date") or "",
         "popularity": float(data.get("popularity", 50.0)),
         "vote_average": float(data.get("vote_average", 0.0)),
         "vote_count": int(data.get("vote_count", 0)),
@@ -117,7 +114,7 @@ def main():
         print("Khong tim thay phim sap chieu.")
         return
 
-    min_upcoming_year = datetime.now().year
+    today_vn = datetime.now(timezone(timedelta(hours=7))).date().isoformat()
     seen_ids = set()
     processed = []
     for item in raw_list:
@@ -132,7 +129,7 @@ def main():
             continue
         # Bo qua cac phim kinh dien cu chieu lai (vd 2006) de khong ghi de status='upcoming' len phim cu
         rel_date = str(detail.get("release_date") or "")
-        if len(rel_date) >= 4 and rel_date[:4].isdigit() and int(rel_date[:4]) < min_upcoming_year:
+        if len(rel_date) != 10 or rel_date <= today_vn:
             continue
         processed.append(detail)
         print(f" -> Da lay: {detail['title']} (Ngay chieu: {detail['release_date']})")
@@ -151,6 +148,8 @@ def main():
     VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
     ON DUPLICATE KEY UPDATE 
         status = 'upcoming',
+        vote_average = VALUES(vote_average),
+        vote_count = VALUES(vote_count),
         release_date = VALUES(release_date),
         poster_path = VALUES(poster_path),
         backdrop_path = VALUES(backdrop_path),
@@ -167,19 +166,19 @@ def main():
             ))
 
     print(" Hoan tat! Da luu toan bo phim Upcoming thuc te vao MySQL Database.")
-    
-    # Dong bo du lieu sang AI Service de tao vector
-    print("\n[3/3] Dang dong bo du lieu sang AI Engine (FastAPI) de tao Vector...")
+
+    print("[3/3] Dang dong bo voi AI Service...")
+    secret = os.getenv("CF_INTERNAL_SECRET") or os.getenv("INTERNAL_SECRET", "")
     try:
-        sync_headers = {"X-Internal-Secret": CF_INTERNAL_SECRET} if CF_INTERNAL_SECRET else {}
-        ai_res = requests.post(AI_SYNC_URL, json=processed, headers=sync_headers, timeout=60)
-        
-        if ai_res.status_code == 200:
-            print(f" Dong bo AI thanh cong: {ai_res.json()}")
-        else:
-            print(f" Loi dong bo AI (Status {ai_res.status_code}): {ai_res.text}")
-    except requests.exceptions.RequestException as e:
-        print(f" Khong the ket noi toi AI Service (FastAPI chua chay?): {e}")
+        response = session.post(AI_SYNC_URL, json=processed,
+                                headers={"X-Internal-Secret": secret}, timeout=90)
+        response.raise_for_status()
+        result = response.json()
+    except (requests.RequestException, ValueError) as exc:
+        raise RuntimeError("Đã lưu vào MySQL nhưng chưa đồng bộ được chỉ mục phim.") from exc
+    print(f"Thêm {result.get('added_count', 0)}, cập nhật {result.get('updated_count', 0)}, "
+          f"tổng số phim trong chỉ mục {result['total_movies']}.")
+
 
 if __name__ == "__main__":
     main()

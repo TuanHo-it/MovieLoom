@@ -1,7 +1,8 @@
+import MovieScore from './MovieScore';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Search, X, Star, Clock, Film, User, Tag,
+  Search, X, Film, User, Tag,
   ArrowRight, History, Sparkles, Loader2
 } from 'lucide-react';
 import { apiUrl } from '../config/api';
@@ -575,11 +576,6 @@ export default function LiveSearchBox({
                       const poster = getPosterUrl(movie.posterPath || movie.poster_path, 'w185');
                       const rawDate = movie.releaseDate || movie.release_date;
                       const year = rawDate ? String(rawDate).substring(0, 4) : '';
-                      const isUpcoming =
-                        (movie.status || '').toLowerCase() === 'upcoming' ||
-                        Boolean(rawDate && new Date(rawDate) > new Date());
-                      const voteAvg = movie.voteAverage ?? movie.vote_average;
-                      const rating = voteAvg && Number(voteAvg) > 0 ? Number(voteAvg).toFixed(1) : null;
                       const genres = parseGenres(movie.genresText || movie.genres)
                         .slice(0, 2)
                         .map((g) => GENRE_VI_LABELS[g] || g)
@@ -618,15 +614,7 @@ export default function LiveSearchBox({
                               </p>
                             )}
                             <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[10px] text-ink-muted">
-                              {isUpcoming ? (
-                                <span className="px-1.5 py-0.2 rounded bg-sky-500/15 text-sky-500 font-bold inline-flex items-center gap-0.5">
-                                  <Clock size={9} /> Sắp chiếu
-                                </span>
-                              ) : rating ? (
-                                <span className="text-ink-primary font-mono font-bold inline-flex items-center gap-0.5">
-                                  <Star size={10} className="fill-[#ffb800] text-[#ffb800]" /> {rating}
-                                </span>
-                              ) : null}
+                              <MovieScore movie={movie} size={10} className="text-ink-primary" />
                               {year && <span>{year}</span>}
                               {genres && (
                                 <>

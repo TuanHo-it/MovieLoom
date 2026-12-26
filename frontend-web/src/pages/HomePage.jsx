@@ -64,12 +64,7 @@ export default function HomePage() {
         const rawClassics = Array.isArray(classicsPage?.content) ? classicsPage.content : [];
 
         const top10Ids = new Set(resolvedTop10.map((m) => m.id));
-        const releasedCandidates = rawClassics.filter((movie) => {
-          const isUpcoming = (movie.status || '').toLowerCase() === 'upcoming';
-          const releaseDate = movie.releaseDate || movie.release_date;
-          const isFuture = releaseDate && new Date(releaseDate) > new Date();
-          return !isUpcoming && !isFuture && !top10Ids.has(movie.id);
-        });
+        const releasedCandidates = rawClassics.filter(movie => !top10Ids.has(movie.id));
 
         // Uu tien cac tac pham kinh dien noi tieng (popularity >= 20) de tranh phim it luot vote
         const acclaimedClassics = releasedCandidates.filter(

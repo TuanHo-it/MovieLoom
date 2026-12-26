@@ -1,3 +1,4 @@
+import { movieStatus } from '../utils/movieStatus';
 import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -18,8 +19,23 @@ import { generateBookingLinks } from '../utils/ticketLinks';
 import { apiUrl } from '../config/api';
 import { getValidToken, handleAuthError } from '../utils/authHelper';
 
+// Mục 4.14: mỗi lượt bình chọn của TMDB và MovieLoom có cùng trọng số.
+function combinedRating(movie, averageRating, ratingCount) {
+    const tmdbScore = Number(movie.voteAverage ?? movie.vote_average) || 0;
+    const tmdbCount = Number(movie.voteCount ?? movie.vote_count) || 0;
+    const totalVotes = tmdbCount + ratingCount;
+    if (totalVotes === 0) return null;
+
+    const score = (tmdbScore * tmdbCount + averageRating * ratingCount) / totalVotes;
+    return score.toFixed(1);
+}
+
 export default function MovieDetailPage() {
     const { id } = useParams();
+    return <MovieDetail key={id} id={id} />;
+}
+
+function MovieDetail({ id }) {
     const navigate = useNavigate();
     const location = useLocation();
 
@@ -35,6 +51,8 @@ export default function MovieDetailPage() {
     const [ratingCount, setRatingCount] = useState(0);
     const [ratingLoading, setRatingLoading] = useState(false);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(null);
+    const [retry, setRetry] = useState(0);
     const [actionLoading, setActionLoading] = useState(false);
     const [watchProviders, setWatchProviders] = useState(null);
     const [showBookingModal, setShowBookingModal] = useState(false);
@@ -73,28 +91,33 @@ export default function MovieDetailPage() {
         return () => window.removeEventListener('auth-change', handleAuthSync);
     }, []);
 
+    const state = movieStatus(movie);
+    const canBook = Boolean(movie) && state === 'released';
+    const scoreLabel = movie && state !== 'upcoming'
+        ? combinedRating(movie, averageRating, ratingCount)
+        : null;
+
     // Tu dong mo modal dat ve khi quay lai thu lai tu trang VNPay
     useEffect(() => {
-        if (location.state?.openBooking && movie) {
+        if (location.state?.openBooking && movie && canBook) {
             setShowBookingModal(true);
         }
-    }, [location.state, movie]);
+    }, [location.state, movie, canBook]);
 
-    // Kiem tra phim dang chieu theo trang thai released
-    const isNowPlaying = (movie?.status || '').toLowerCase() === 'released';
 
-    const loadRating = async (movieId) => {
+    const loadRating = async (movieId, signal) => {
         try {
             const authToken = getValidToken();
 
             const response = await fetch(
                 apiUrl(`/api/v1/ratings/movie/${movieId}`),
                 {
+                    signal,
                     headers: authToken ? { Authorization: `Bearer ${authToken}` } : {}
                 }
             );
 
-            if (handleAuthError(response)) return;
+            if (signal?.aborted || handleAuthError(response)) return;
             if (!response.ok) return;
 
             const data = await response.json();
@@ -103,44 +126,54 @@ export default function MovieDetailPage() {
             setRatingCount(Number(data.ratingCount || 0));
             setUserRating(Number(data.myScore || 0));
         } catch (error) {
-            console.error('Không thể tải rating:', error);
+            if (!signal?.aborted) console.error('Không thể tải rating:', error);
         }
     };
 
     useEffect(() => {
+        const controller = new AbortController();
+        const { signal } = controller;
         window.scrollTo({ top: 0, behavior: 'smooth' });
-        setIsPlayingTrailer(false);
+        setLoadError(null);
+        setLoading(true);
 
         const loadMovieData = async () => {
             try {
-                setLoading(true);
                 // Lay thong tin chi tiet phim
-                const res = await fetch(apiUrl(`/api/v1/movies/${id}`));
-                if (!res.ok) throw new Error('Không tìm thấy thông tin phim');
+                const res = await fetch(apiUrl(`/api/v1/movies/${id}`), { signal });
+                if (res.status === 404) {
+                    setLoadError('notFound');
+                    return;
+                }
+                if (!res.ok) throw new Error('Không thể tải thông tin phim');
                 const data = await res.json();
+                if (signal.aborted) return;
                 setMovie(data);
-                await loadRating(id);
+                await loadRating(id, signal);
+                if (signal.aborted) return;
 
                 // Lay danh sach phim tuong tu tu dich vu goi y AI
                 try {
-                    const similarRes = await fetch(apiUrl(`/api/v1/recommendation/similar/${id}?topK=12`));
+                    const similarRes = await fetch(apiUrl(`/api/v1/recommendation/similar/${id}?topK=12`), { signal });
                     if (similarRes.ok) {
                         const similarData = await similarRes.json();
                         const list = Array.isArray(similarData) ? similarData : (similarData.similar_movies || []);
                         setSimilarMovies(list);
                     }
                 } catch (simErr) {
+                    if (signal.aborted) return;
                     console.warn('Lỗi tải danh sách phim tương tự:', simErr);
                 }
 
                 // Lay top 10 phim thinh hanh
                 try {
-                    const topRes = await fetch(apiUrl('/api/v1/movies/top10'));
+                    const topRes = await fetch(apiUrl('/api/v1/movies/top10'), { signal });
                     if (topRes.ok) {
                         const allTop = await topRes.json();
                         setTop10Movies(allTop);
                     }
                 } catch (topErr) {
+                    if (signal.aborted) return;
                     console.warn('Lỗi tải Top 10 thịnh hành:', topErr);
                 }
 
@@ -149,16 +182,20 @@ export default function MovieDetailPage() {
                 if (authToken) {
                     const [watchlistRes, historyRes, favoritesRes] = await Promise.all([
                         fetch(apiUrl(`/api/v1/user/watchlist/check/${id}`), {
+                            signal,
                             headers: { 'Authorization': `Bearer ${authToken}` }
                         }).catch(() => null),
                         fetch(apiUrl(`/api/v1/user/watch-history/check/${id}`), {
+                            signal,
                             headers: { 'Authorization': `Bearer ${authToken}` }
                         }).catch(() => null),
                         fetch(apiUrl(`/api/v1/user/favorites/check/${id}`), {
+                            signal,
                             headers: { 'Authorization': `Bearer ${authToken}` }
                         }).catch(() => null)
                     ]);
 
+                    if (signal.aborted) return;
                     if (handleAuthError(watchlistRes) || handleAuthError(historyRes) || handleAuthError(favoritesRes)) {
                         // Bo qua neu token het han (handleAuthError da tu xoa phien)
                     } else {
@@ -182,7 +219,8 @@ export default function MovieDetailPage() {
                 if (tmdbKey) {
                     try {
                         const providerRes = await fetch(
-                            `https://api.themoviedb.org/3/movie/${id}/watch/providers?api_key=${tmdbKey}`
+                            `https://api.themoviedb.org/3/movie/${id}/watch/providers?api_key=${tmdbKey}`,
+                            { signal }
                         );
                         if (providerRes.ok) {
                             const pData = await providerRes.json();
@@ -192,20 +230,24 @@ export default function MovieDetailPage() {
                             }
                         }
                     } catch (pErr) {
+                        if (signal.aborted) return;
                         console.warn('Không thể tải watch providers:', pErr);
                     }
                 }
             } catch (err) {
+                if (signal.aborted) return;
+                setLoadError('unavailable');
                 console.error('Fetch movie detail error:', err);
             } finally {
-                setLoading(false);
+                if (!signal.aborted) setLoading(false);
             }
         };
 
         if (id) {
             loadMovieData();
         }
-    }, [id]);
+        return () => controller.abort();
+    }, [id, retry]);
 
     const handleRateMovie = async (score) => {
         const authToken = getValidToken();
@@ -247,8 +289,8 @@ export default function MovieDetailPage() {
             }
 
             setUserRating(data.myScore || score);
-            setAverageRating(data.averageScore || 0);
-            setRatingCount(data.ratingCount || 0);
+            setAverageRating(Number(data.averageScore || 0));
+            setRatingCount(Number(data.ratingCount || 0));
         } catch (error) {
             console.error('Lỗi gửi rating:', error);
             showToast('Không thể lưu đánh giá lúc này. Vui lòng thử lại.');
@@ -414,7 +456,19 @@ export default function MovieDetailPage() {
             <div className="min-h-screen flex flex-col bg-surface-base text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
                 <Navbar />
                 <div className="flex-1 flex flex-col items-center justify-center gap-4 px-4">
-                    <p className="text-ink-muted text-sm">Không tìm thấy thông tin tác phẩm này.</p>
+                    <p role="alert" className="text-ink-muted text-sm">
+                        {loadError === 'notFound'
+                            ? 'Không tìm thấy thông tin tác phẩm này.'
+                            : 'Không thể tải thông tin phim lúc này. Vui lòng thử lại.'}
+                    </p>
+                    {loadError === 'unavailable' && (
+                        <button
+                            onClick={() => setRetry(value => value + 1)}
+                            className="px-4 py-2 rounded-xl border border-brand-border text-ink-primary text-xs font-bold cursor-pointer"
+                        >
+                            Thử lại
+                        </button>
+                    )}
                     <button
                         onClick={() => navigate('/')}
                         className="px-4 py-2 bg-[#ffb800] text-black font-bold text-xs rounded-xl cursor-pointer"
@@ -430,6 +484,7 @@ export default function MovieDetailPage() {
     // Tach danh sach the loai phim
     const genresList = parseGenres(movie.genresText || movie.genres);
     const bookingLinks = generateBookingLinks(movie.title);
+    const trailerKey = movie.trailerYoutubeKey || movie.trailer_youtube_key;
 
     return (
         <div className="min-h-screen flex flex-col bg-surface-base text-ink-primary font-sans selection:bg-[#ffb800] selection:text-[#09090A]">
@@ -471,27 +526,9 @@ export default function MovieDetailPage() {
                             <div className="flex items-center gap-1.5 mt-0.5">
                                 <Star size={18} className="fill-[#ffb800] text-[#ffb800]" />
                                 <span className="text-lg font-black font-mono text-ink-primary">
-                                    {(() => {
-                                        // Ho tro ca camelCase va snake_case tu API
-                                        const rawTmdbScore = movie.voteAverage ?? movie.vote_average ?? 0;
-                                        const rawTmdbCount = movie.voteCount ?? movie.vote_count ?? 0;
-
-                                        const tmdbScore = Number(rawTmdbScore) || 0;
-                                        const tmdbCount = Number(rawTmdbCount) || 0;
-
-                                        const localScore = Number(averageRating) || 0;
-                                        const localCount = Number(ratingCount) || 0;
-
-                                        const totalVotes = tmdbCount + localCount;
-                                        if (totalVotes === 0) return 'Chưa có';
-
-                                        // Tinh diem trung binh co trong so giua TMDB va nguoi dung
-                                        const combinedScore = ((tmdbScore * tmdbCount) + (localScore * localCount)) / totalVotes;
-
-                                        return combinedScore.toFixed(1);
-                                    })()}
+                                    {scoreLabel ?? (state === 'upcoming' ? '—' : 'Chưa có')}
                                 </span>
-                                <span className="text-xs text-ink-muted font-mono">/10</span>
+                                {scoreLabel && <span className="text-xs text-ink-muted font-mono">/10</span>}
                             </div>
                         </div>
 
@@ -555,7 +592,7 @@ export default function MovieDetailPage() {
                                         ) : userRating ? (
                                             `Bạn chấm ${userRating}/10`
                                         ) : (
-                                            <span>Bạn đã chấm <strong className="text-brand-text">{userRating}/10</strong> điểm</span>
+                                            <span>Bạn chưa chấm điểm</span>
                                         )}
                                     </p>
 
@@ -583,16 +620,20 @@ export default function MovieDetailPage() {
 
                     {/* Khung phat trailer */}
                     <div className="w-full lg:w-[70%] relative bg-black aspect-[16/9] flex items-center justify-center shrink-0 border-b lg:border-b-0 lg:border-r border-line-subtle overflow-hidden">
-                        {isPlayingTrailer && movie.trailerYoutubeKey ? (
+                        {isPlayingTrailer && trailerKey ? (
                             <iframe
-                                src={`https://www.youtube.com/embed/${movie.trailerYoutubeKey}?autoplay=1&rel=0`}
+                                src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1&rel=0`}
                                 title={movie.title}
                                 className="w-full h-full border-0"
                                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                                 allowFullScreen
                             />
+                        ) : !trailerKey ? (
+                            <img src={getBackdropOrYoutubeThumbnail(movie)} alt={movie.title} className="w-full h-full object-cover" />
                         ) : (
-                            <div
+                            <button
+                                type="button"
+                                aria-label="Phát video giới thiệu"
                                 className="relative w-full h-full cursor-pointer group flex items-center justify-center overflow-hidden"
                                 onClick={() => setIsPlayingTrailer(true)}
                             >
@@ -601,14 +642,14 @@ export default function MovieDetailPage() {
                                     alt={movie.title}
                                     className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                                 />
-                                <div className="absolute inset-0 bg-black/50 group-hover:bg-black/30 transition-colors" />
+                                <span className="absolute inset-0 bg-black/50 group-hover:bg-black/30 transition-colors" />
 
-                                <div className="relative z-10 flex flex-col items-center gap-3">
-                                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-black/60 text-white border border-white/25 flex items-center justify-center backdrop-blur-md transition-all duration-300 group-hover:bg-[#ffb800] group-hover:text-[#09090A] group-hover:border-[#ffb800] group-hover:scale-110 shadow-2xl">
+                                <span className="relative z-10 flex flex-col items-center gap-3">
+                                    <span className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-black/60 text-white border border-white/25 flex items-center justify-center backdrop-blur-md transition-all duration-300 group-hover:bg-[#ffb800] group-hover:text-[#09090A] group-hover:border-[#ffb800] group-hover:scale-110 shadow-2xl">
                                         <Play className="w-7 h-7 sm:w-8 sm:h-8 fill-current translate-x-0.5" />
-                                    </div>
-                                </div>
-                            </div>
+                                    </span>
+                                </span>
+                            </button>
                         )}
                     </div>
 
@@ -619,7 +660,6 @@ export default function MovieDetailPage() {
                                 <span className="flex items-center gap-1.5">
                                     <Film size={13} /> Official Media
                                 </span>
-                                <span className="text-ink-muted font-normal">HD 1080p</span>
                             </div>
 
                             <div className="relative w-full aspect-[16/9] sm:aspect-[2/1] lg:aspect-[16/10] rounded-xl overflow-hidden bg-black/60 border border-line-subtle shadow-md group">
@@ -636,7 +676,7 @@ export default function MovieDetailPage() {
 
                             <div className="mt-3.5 space-y-1.5">
                                 <h4 className="text-sm font-bold text-ink-primary leading-snug line-clamp-2 hover:text-brand-text transition-colors">
-                                    "{movie.title} - Official Theatrical Trailer"
+                                    {trailerKey ? `Video giới thiệu ${movie.title}` : `Ảnh phim ${movie.title}`}
                                 </h4>
                             </div>
                         </div>
@@ -656,12 +696,16 @@ export default function MovieDetailPage() {
                                 <span className="font-bold text-brand-text">{movie.popularity ? movie.popularity.toFixed(0) : '0'} pts</span>
                             </div>
 
-                            <button
-                                onClick={() => setIsPlayingTrailer(true)}
-                                className="w-full mt-2 py-2 rounded-xl bg-surface-subtle hover:bg-[#ffb800] hover:text-[#09090A] border border-line-subtle hover:border-[#ffb800] text-xs font-bold text-ink-primary transition flex items-center justify-center gap-1.5 cursor-pointer font-sans"
-                            >
-                                <Play size={13} className="fill-current" /> Phát ngay trên khung
-                            </button>
+                            {trailerKey ? (
+                                <button
+                                    onClick={() => setIsPlayingTrailer(true)}
+                                    className="w-full mt-2 py-2 rounded-xl bg-surface-subtle hover:bg-[#ffb800] hover:text-[#09090A] border border-line-subtle hover:border-[#ffb800] text-xs font-bold text-ink-primary transition flex items-center justify-center gap-1.5 cursor-pointer font-sans"
+                                >
+                                    <Play size={13} className="fill-current" /> Phát video giới thiệu
+                                </button>
+                            ) : (
+                                <p className="text-ink-muted">Chưa có video giới thiệu.</p>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -733,20 +777,22 @@ export default function MovieDetailPage() {
                             <h3 className="text-xs font-bold text-brand-text uppercase tracking-widest font-mono flex items-center gap-1.5">
                                 <Ticket size={15} /> Khám phá & Đặt vé
                             </h3>
-                            {isNowPlaying && (
-                                <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-full bg-green-500/15 text-green-600 dark:text-green-400 border border-green-500/30 flex items-center gap-1">
-                                    ● Đang chiếu
-                                </span>
+                            {state === 'upcoming' && (
+                                <span className="text-xs text-ink-secondary font-bold">Sắp chiếu</span>
                             )}
                         </div>
 
-                        <button
-                            onClick={() => setShowBookingModal(true)}
-                            className="w-full py-3 px-4 rounded-xl bg-[#ffb800] hover:bg-[#ffc72c] text-[#09090A] font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-md cursor-pointer"
-                        >
-                            <Ticket size={18} />
-                            Đặt vé ngay
-                        </button>
+                        {canBook ? (
+                            <button
+                                onClick={() => setShowBookingModal(true)}
+                                className="w-full py-3 px-4 rounded-xl bg-[#ffb800] hover:bg-[#ffc72c] text-[#09090A] font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-md cursor-pointer"
+                            >
+                                <Ticket size={18} />
+                                Đặt vé ngay
+                            </button>
+                        ) : (
+                            <p className="text-sm text-ink-secondary">{state === 'upcoming' ? 'Phim chưa phát hành nên chưa thể đặt vé.' : 'Phim hiện không mở bán vé.'}</p>
+                        )}
 
 
                         <p className="text-xs text-ink-muted leading-relaxed">
@@ -809,8 +855,8 @@ export default function MovieDetailPage() {
                                 <span className="font-bold text-ink-primary">{movie.releaseDate || 'Chưa rõ'}</span>
                             </div>
                             <div className="flex justify-between">
-                                <span className="text-ink-muted">Lượt bình chọn:</span>
-                                <span className="font-mono text-ink-secondary">{movie.voteCount?.toLocaleString() || '0'}</span>
+                                <span className="text-ink-muted">Lượt bình chọn TMDB</span>
+                                <span className="font-mono text-ink-secondary">{movie.voteCount?.toLocaleString('vi-VN') ?? '—'}</span>
                             </div>
                         </div>
                     </div>
@@ -844,7 +890,7 @@ export default function MovieDetailPage() {
             <Footer />
 
             {/* Modal dat ve */}
-            {showBookingModal && movie && (
+            {showBookingModal && canBook && (
                 <BookingModal
                     movie={movie}
                     onClose={() => setShowBookingModal(false)}

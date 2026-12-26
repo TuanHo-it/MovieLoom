@@ -89,7 +89,7 @@ router.post('/', requireAuth, async (req, res) => {
     }
 
     // Tra cuu va xac thuc suat chieu
-    const showtimeResult = lookupShowtime(showtimeId);
+    const showtimeResult = await lookupShowtime(showtimeId);
     if (showtimeResult.error) {
         return res.status(showtimeResult.status || 400).json({ error: showtimeResult.error });
     }

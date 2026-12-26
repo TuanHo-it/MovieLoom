@@ -1,6 +1,8 @@
+import MovieScore from './MovieScore';
+import { catalogScore } from '../utils/movieStatus';
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Star, Plus, Check, ChevronRight } from 'lucide-react';
+import { Plus, Check, ChevronRight } from 'lucide-react';
 import { getPosterUrl } from '../utils/movieHelper';
 import { apiUrl } from '../config/api';
 import { getValidToken, handleAuthError } from '../utils/authHelper';
@@ -74,9 +76,6 @@ function Top3Card({ movie, rank, onSelectMovie }) {
     const poster = getPosterUrl(movie.posterPath || movie.poster_path, 'w342');
     const releaseDate = movie.releaseDate || movie.release_date;
     const year = releaseDate ? String(releaseDate).substring(0, 4) : null;
-
-    const voteAvg = movie.voteAverage ?? movie.vote_average;
-    const rating = voteAvg != null && Number(voteAvg) > 0 ? Number(voteAvg).toFixed(1) : null;
 
     const voteCnt = movie.voteCount ?? movie.vote_count;
     const voteCount = voteCnt != null && Number(voteCnt) > 0
@@ -153,17 +152,12 @@ function Top3Card({ movie, rank, onSelectMovie }) {
                         </div>
                     )}
 
-                    {rating && (
-                        <div className="flex items-center gap-1.5 text-xs font-mono mt-2">
-                            <span className="flex items-center gap-1 text-ink-primary font-bold">
-                                <Star size={12} className="fill-[#ffb800] text-[#ffb800]" />
-                                {rating}
-                            </span>
-                            {voteCount && (
-                                <span className="text-ink-muted">({voteCount})</span>
-                            )}
-                        </div>
-                    )}
+                    <div className="flex items-center gap-1.5 text-xs font-mono mt-2">
+                        <MovieScore movie={movie} size={12} className="text-ink-primary" />
+                        {voteCount && catalogScore(movie) && (
+                            <span className="text-ink-muted">({voteCount})</span>
+                        )}
+                    </div>
 
                     {movie.overview && (
                         <p className="text-xs text-ink-muted line-clamp-3 leading-relaxed mt-2.5 border-t border-line-subtle pt-2">

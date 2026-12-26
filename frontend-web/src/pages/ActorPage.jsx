@@ -1,6 +1,7 @@
+import MovieScore from '../components/MovieScore';
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Star, Film } from 'lucide-react';
+import { ArrowLeft, Film } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import Skeleton from '../components/ui/Skeleton';
@@ -166,8 +167,6 @@ export default function ActorPage() {
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
               {movies.map((movie) => {
                 const poster  = getPosterUrl(movie.posterPath || movie.poster_path, 'w342');
-                const voteAvg = movie.voteAverage ?? movie.vote_average;
-                const rating  = voteAvg && Number(voteAvg) > 0 ? Number(voteAvg).toFixed(1) : null;
                 const year    = movie.releaseDate ? String(movie.releaseDate).substring(0, 4) : '';
 
                 return (
@@ -188,11 +187,7 @@ export default function ActorPage() {
                       />
                       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent dark:from-[#0d1117]" />
 
-                      {rating && (
-                        <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/70 text-[#ffd34d] text-[11px] font-mono font-bold backdrop-blur-sm flex items-center gap-0.5">
-                          <Star size={9} className="fill-[#ffb800] text-[#ffb800]" /> {rating}
-                        </span>
-                      )}
+                      <MovieScore movie={movie} size={9} className="absolute top-2 left-2 rounded bg-black/75 px-1.5 py-0.5 text-[11px] text-[#ffd34d] backdrop-blur-sm" />
                     </div>
 
                     <div className="p-3 flex flex-col gap-0.5">

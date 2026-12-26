@@ -1,3 +1,4 @@
+import { catalogScore } from '../utils/movieStatus';
 import React, { useState, useEffect } from 'react';
 import {
     X, MapPin, Clock, ChevronRight, ChevronLeft,
@@ -37,6 +38,7 @@ export default function BookingModal({ movie, onClose }) {
     const [selectedDate, setSelectedDate] = useState(getNext7Days()[0]);
     const [showtimes, setShowtimes] = useState([]);
     const [showtimesLoading, setShowtimesLoading] = useState(false);
+    const [showtimesError, setShowtimesError] = useState(false);
     const [selectedShowtime, setSelectedShowtime] = useState(null);
 
     const [seats, setSeats] = useState([]);
@@ -68,51 +70,39 @@ export default function BookingModal({ movie, onClose }) {
         load();
     }, [movie.id]);
 
-    // Tai suat chieu khi doi rap hoac ngay
+    // Ticket Service đã lọc suất theo giờ Việt Nam. Bỏ qua phản hồi của ngày hoặc rạp cũ.
     useEffect(() => {
         if (!selectedCinema || step !== 2) return;
-        const load = async () => {
-            setShowtimesLoading(true);
-            setSelectedShowtime(null);
-            try {
-                const data = await getShowtimes(selectedCinema.id, movie.id, selectedDate);
-                const vnIso = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString();
-                const todayVN = vnIso.slice(0, 10);
-                const nowTimeVN = vnIso.slice(11, 16);
-                const rawList = data.showtimes || [];
-                const filteredList = selectedDate === todayVN
-                    ? rawList.filter(st => st.startTime > nowTimeVN)
-                    : rawList;
-                setShowtimes(filteredList);
-            } catch {
-                setShowtimes([]);
-            } finally {
-                setShowtimesLoading(false);
-            }
-        };
-        load();
+        let active = true;
+        setShowtimesLoading(true);
+        setShowtimesError(false);
+        setShowtimes([]);
+        setSelectedSeats([]);
+        setSeats([]);
+        setBookingError(null);
+        setSelectedShowtime(null);
+        getShowtimes(selectedCinema.id, movie.id, selectedDate)
+            .then(data => { if (active) setShowtimes(data.showtimes || []); })
+            .catch(() => { if (active) setShowtimesError(true); })
+            .finally(() => { if (active) setShowtimesLoading(false); });
+        return () => { active = false; };
     }, [selectedCinema, selectedDate, step, movie.id]);
 
-    // Tai so do ghe khi chon suat chieu
     useEffect(() => {
         if (!selectedShowtime) return;
-        const load = async () => {
-            setSeatsLoading(true);
-            setSelectedSeats([]);
-            try {
-                const data = await getSeats(selectedShowtime.id);
-                setSeats(data.seats || []);
-            } catch (e) {
-                setSeats([]);
-            } finally {
-                setSeatsLoading(false);
-            }
-        };
-        load();
-    }, [selectedShowtime]); // Chi tai lai khi suat chieu thay doi
+        let active = true;
+        setSeatsLoading(true);
+        setSeats([]);
+        setSelectedSeats([]);
+        getSeats(selectedShowtime.id)
+            .then(data => { if (active) setSeats(data.seats || []); })
+            .catch(() => { if (active) setSeats([]); })
+            .finally(() => { if (active) setSeatsLoading(false); });
+        return () => { active = false; };
+    }, [selectedShowtime]);
 
     const toggleSeat = (seat) => {
-        if (seat.status === 'BOOKED') return;
+        if (seat.status === 'BOOKED' || seatsLoading) return;
         setSelectedSeats(prev => {
             const exists = prev.find(s => s.code === seat.code);
             if (exists) return prev.filter(s => s.code !== seat.code);
@@ -192,6 +182,7 @@ export default function BookingModal({ movie, onClose }) {
         }
     };
 
+    const score = catalogScore(movie);
     const totalAmount = selectedSeats.reduce((sum, s) => sum + s.price, 0);
     const filteredCinemas = selectedCity === 'all'
         ? cinemas
@@ -382,7 +373,13 @@ export default function BookingModal({ movie, onClose }) {
                                     </div>
                                 )}
 
-                                {!showtimesLoading && showtimes.length === 0 && (
+                                {!showtimesLoading && showtimesError && (
+                                    <p role="alert" className="text-ink-secondary text-sm py-6 text-center">
+                                        Không thể tải lịch chiếu. Vui lòng chọn lại ngày hoặc rạp.
+                                    </p>
+                                )}
+
+                                {!showtimesLoading && !showtimesError && showtimes.length === 0 && (
                                     <p className="text-ink-muted text-sm py-6 text-center">Không có suất chiếu trong ngày này</p>
                                 )}
 
@@ -441,6 +438,10 @@ export default function BookingModal({ movie, onClose }) {
                                 <div className="flex items-center justify-center py-16">
                                     <Loader2 size={28} className="animate-spin text-[#ffb800]" />
                                 </div>
+                            ) : seats.length === 0 ? (
+                                <p role="alert" className="text-ink-secondary text-sm py-6 text-center">
+                                    Không thể tải sơ đồ ghế. Vui lòng quay lại chọn suất chiếu.
+                                </p>
                             ) : (
                                 <div className="overflow-x-auto">
                                     {/* Man hinh */}
@@ -556,10 +557,12 @@ export default function BookingModal({ movie, onClose }) {
                                         {movie.genresText && (
                                             <p className="text-ink-muted text-xs mt-1">{movie.genresText.split(' ').slice(0, 3).join(' • ')}</p>
                                         )}
-                                        <div className="flex items-center gap-1 mt-2">
-                                            <Star size={12} className="fill-[#ffb800] text-[#ffb800]" />
-                                            <span className="text-xs text-ink-secondary">{movie.voteAverage?.toFixed(1)}/10</span>
-                                        </div>
+                                        {score && (
+                                            <div className="flex items-center gap-1 mt-2" title="Điểm TMDB">
+                                                <Star size={12} className="fill-[#ffb800] text-[#ffb800]" />
+                                                <span className="text-xs text-ink-secondary">{score}/10</span>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
 
@@ -743,8 +746,8 @@ export default function BookingModal({ movie, onClose }) {
                                     onClick={() => setStep(step + 1)}
                                     disabled={
                                         (step === 1 && !selectedCinema) ||
-                                        (step === 2 && !selectedShowtime) ||
-                                        (step === 3 && selectedSeats.length === 0)
+                                        (step === 2 && (showtimesLoading || !selectedShowtime)) ||
+                                        (step === 3 && (seatsLoading || !seats.length || selectedSeats.length < 1 || selectedSeats.length > 8))
                                     }
                                     className="flex items-center gap-2 px-5 py-2 rounded-xl bg-[#ffb800] hover:bg-[#ffc72c] text-[#09090A] font-bold text-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                                 >

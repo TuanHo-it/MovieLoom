@@ -82,9 +82,10 @@ public class CollaborativeFilteringController {
             @RequestParam(defaultValue = "10") int topK
     ) {
         Long userId = getUserId(servletRequest);
+        int limit = Math.clamp(topK, 1, 50);
         CollaborativeRequestDTO request = new CollaborativeRequestDTO(
                 userId,
-                Math.max(1, Math.min(topK, 50))
+                Math.min(limit + 5, 50)
         );
 
         HttpHeaders headers = new HttpHeaders();
@@ -120,6 +121,7 @@ public class CollaborativeFilteringController {
         }
 
         List<Long> movieIds = body.recommendations().stream()
+                .filter(Objects::nonNull)
                 .map(CollaborativeRecommendationDTO::movieId)
                 .filter(Objects::nonNull)
                 .distinct()
@@ -134,13 +136,14 @@ public class CollaborativeFilteringController {
             if (recommendation == null || recommendation.movieId() == null) {
                 continue;
             }
-            Movie movie = movieMap.get(recommendation.movieId());
-            if (movie != null) {
+            Movie movie = movieMap.remove(recommendation.movieId());
+            if (movie != null && movie.canRecommend()) {
                 Map<String, Object> item = new HashMap<>();
                 item.put("movie", MovieDTO.fromEntity(movie));
                 item.put("predictedScore", recommendation.predictedScore());
                 item.put("similaritySupport", recommendation.similaritySupport());
                 results.add(item);
+                if (results.size() == limit) break;
             }
         }
 

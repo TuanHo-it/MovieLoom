@@ -1,5 +1,6 @@
 package com.moviestream.movie_service.repository;
 
+import com.moviestream.movie_service.service.ReleaseCalendar;
 import com.moviestream.movie_service.entity.Movie;
 import com.moviestream.movie_service.service.MovieSearchSupport;
 import jakarta.persistence.criteria.Predicate;
@@ -62,20 +63,24 @@ public class MovieSpecification {
             // Loc theo trang thai phat hanh
             if (StringUtils.hasText(status) && !"all".equalsIgnoreCase(status.trim())) {
                 String normalizedStatus = status.trim().toLowerCase();
-                LocalDate today = LocalDate.now();
+                // Support existing links to the former simulated screening list.
+                if ("showing".equals(normalizedStatus)) normalizedStatus = "released";
+                LocalDate today = ReleaseCalendar.today();
+                if ("upcoming".equals(normalizedStatus) || "released".equals(normalizedStatus)) {
+                    var stored = cb.lower(root.get("status"));
+                    predicates.add(cb.or(cb.isNull(root.get("status")), cb.equal(stored, ""),
+                            cb.equal(stored, "upcoming"), cb.equal(stored, "released"), cb.equal(stored, "showing")));
+                }
                 if ("upcoming".equals(normalizedStatus)) {
                     Predicate statusIsUpcoming = cb.equal(cb.lower(root.get("status")), "upcoming");
                     Predicate dateInFuture = cb.greaterThan(root.get("releaseDate"), today);
-                    predicates.add(cb.or(statusIsUpcoming, dateInFuture));
+                    predicates.add(cb.or(cb.and(cb.isNull(root.get("releaseDate")), statusIsUpcoming), dateInFuture));
                 } else if ("released".equals(normalizedStatus)) {
                     Predicate statusNull = cb.isNull(root.get("status"));
                     Predicate statusNotUpcoming = cb.notEqual(cb.lower(root.get("status")), "upcoming");
                     Predicate dateNull = cb.isNull(root.get("releaseDate"));
                     Predicate datePastOrEqual = cb.lessThanOrEqualTo(root.get("releaseDate"), today);
-                    predicates.add(cb.and(
-                            cb.or(statusNull, statusNotUpcoming),
-                            cb.or(dateNull, datePastOrEqual)
-                    ));
+                    predicates.add(cb.or(datePastOrEqual, cb.and(dateNull, cb.or(statusNull, statusNotUpcoming))));
                 }
             }
 
