@@ -229,20 +229,22 @@ select:focus-visible,
   }
 }
 
-.skeleton-shimmer {
-  position: relative;
-  overflow: hidden;
-  background-color: var(--skeleton-bg);
-}
+@layer components {
+  .skeleton-shimmer {
+    position: relative;
+    overflow: hidden;
+    background-color: var(--skeleton-bg);
+  }
 
-.skeleton-shimmer::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  transform: translateX(-100%);
-  background-image: linear-gradient(90deg,
-      transparent 0%,
-      var(--skeleton-shine) 50%,
-      transparent 100%);
-  animation: shimmer 1.8s infinite;
+  .skeleton-shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background-image: linear-gradient(90deg,
+        transparent 0%,
+        var(--skeleton-shine) 50%,
+        transparent 100%);
+    animation: shimmer 1.8s infinite;
+  }
 }

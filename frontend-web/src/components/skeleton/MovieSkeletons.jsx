@@ -241,11 +241,8 @@ export function MovieDetailSkeleton() {
       {/* Khung phat trailer (70% trai) va Official Media poster (30% phai) */}
       <div className="w-full max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-6">
         <div className="w-full rounded-2xl overflow-hidden bg-surface-elevated border border-line-subtle shadow-2xl light:shadow-black/10 flex flex-col lg:flex-row items-stretch">
-          <div className="w-full lg:w-[70%] relative aspect-[16/9] flex items-center justify-center shrink-0 border-b lg:border-b-0 lg:border-r border-line-subtle overflow-hidden">
-            <Skeleton className="absolute inset-0 w-full h-full rounded-none" />
-            <div className="relative z-10 w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-surface-overlay/80 border border-line-strong flex items-center justify-center">
-              <Skeleton className="w-6 h-6 sm:w-7 sm:h-7 rounded-md" />
-            </div>
+          <div className="w-full lg:w-[70%] aspect-[16/9] shrink-0 border-b lg:border-b-0 lg:border-r border-line-subtle overflow-hidden">
+            <Skeleton className="w-full h-full rounded-none" />
           </div>
 
           <div className="w-full lg:w-[30%] bg-surface-elevated p-4 sm:p-5 flex flex-col justify-between">
