@@ -221,6 +221,7 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=8004
+      - TZ=Asia/Ho_Chi_Minh
       - DB_HOST=${DB_HOST:-mysql}
       - DB_PORT=${DB_PORT:-3306}
       - DB_USER=${PAYMENT_DB_USER:-ml_payment}

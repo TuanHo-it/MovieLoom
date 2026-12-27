@@ -142,18 +142,23 @@ async function resolveAttemptAndBooking(txnRef) {
     };
 }
 
-const ACTIVE_PAYMENT_ATTEMPT_MS = 15 * 60 * 1000;
+const ACTIVE_PAYMENT_ATTEMPT_SECONDS = 15 * 60;
 
-// Kiem tra don ve co giao dich thanh cong hoac luot khac dang hoat dong khong
-function classifyOtherAttempts(rows, nowMs = Date.now()) {
+// Tính tuổi giao dịch bằng đồng hồ MySQL để tránh lệch múi giờ khi Node.js đọc TIMESTAMP.
+async function checkOtherAttempts(bookingId, excludedId) {
+    const [rows] = await pool.query(
+        `SELECT status, TIMESTAMPDIFF(SECOND, created_at, CURRENT_TIMESTAMP) AS age_seconds
+         FROM payment_transactions
+         WHERE booking_id = ? AND id != ?`,
+        [bookingId, excludedId]
+    );
     const hasRecordedSuccess = rows.some(row => row.status === 'SUCCESS');
-    const hasOtherActiveAttempt = rows.some(row => {
-        if (row.status !== 'INITIATED') return false;
-        const createdAtMs = new Date(row.created_at).getTime();
-        if (!Number.isFinite(createdAtMs)) return false;
-        const ageMs = nowMs - createdAtMs;
-        return ageMs >= 0 && ageMs < ACTIVE_PAYMENT_ATTEMPT_MS;
-    });
+    const hasOtherActiveAttempt = rows.some(row =>
+        row.status === 'INITIATED' &&
+        Number.isFinite(row.age_seconds) &&
+        row.age_seconds >= 0 &&
+        row.age_seconds < ACTIVE_PAYMENT_ATTEMPT_SECONDS
+    );
     return { hasRecordedSuccess, hasOtherActiveAttempt };
 }
 
@@ -613,11 +618,7 @@ async function processPaymentReturn(queryParams) {
         const failTxnId = txnRecord.id;
 
         // Kiem tra don ve co giao dich SUCCESS hoac luot khac dang hoat dong khong
-        const [otherAttempts] = await pool.query(
-            `SELECT id, status, created_at FROM payment_transactions WHERE booking_id = ? AND id != ?`,
-            [bookingId, failTxnId]
-        );
-        const { hasRecordedSuccess, hasOtherActiveAttempt } = classifyOtherAttempts(otherAttempts);
+        const { hasRecordedSuccess, hasOtherActiveAttempt } = await checkOtherAttempts(bookingId, failTxnId);
 
         // Khong huy don ve neu con luot thanh toan hop le khac
         if (hasRecordedSuccess || hasOtherActiveAttempt) {
@@ -924,11 +925,7 @@ async function processPaymentIpn(queryParams) {
         const failTxnId = txnRecord.id;
 
         // Kiem tra lai DB xem don ve co luot SUCCESS hoac dang hoat dong khong
-        const [otherAttempts] = await pool.query(
-            `SELECT id, status, created_at FROM payment_transactions WHERE booking_id = ? AND id != ?`,
-            [bookingId, failTxnId]
-        );
-        const { hasRecordedSuccess, hasOtherActiveAttempt } = classifyOtherAttempts(otherAttempts);
+        const { hasRecordedSuccess, hasOtherActiveAttempt } = await checkOtherAttempts(bookingId, failTxnId);
 
         if (hasRecordedSuccess || hasOtherActiveAttempt) {
             console.warn(`[IPN TERMINAL SUCCESS SHIELD] Đơn vé ${bookingId} có giao dịch SUCCESS hoặc attempt khác đang hoạt động. Chặn hủy đơn vé từ IPN FAILED.`);
@@ -1710,11 +1707,7 @@ async function reconcilePendingTransactions() {
                 }
             } else if (row.status === 'FAILED') {
                 // Kiem tra don ve co giao dich SUCCESS hoac luot khac dang hoat dong khong
-                const [otherAttempts] = await pool.query(
-                    `SELECT id, status, created_at FROM payment_transactions WHERE booking_id = ? AND id != ?`,
-                    [row.booking_id, row.id]
-                );
-                const { hasRecordedSuccess, hasOtherActiveAttempt } = classifyOtherAttempts(otherAttempts);
+                const { hasRecordedSuccess, hasOtherActiveAttempt } = await checkOtherAttempts(row.booking_id, row.id);
 
                 if (hasRecordedSuccess) {
                     console.warn(`[RECONCILIATION SAFEGUARD] Booking ${row.booking_id} has successful attempt. Marking FAILED txn ${row.id} as synced without cancelling.`);
